@@ -15,6 +15,7 @@
 - Fix: in the Windows UEFI and Legacy modes the progress bar no longer jumps to about 42 % right after partitioning: the preparation steps report 2–8 %, mounting and the copy announcement 9 %, and the copy runs from 10 % to the unchanged end points (85 % with SHA-256 verification, 96 % without); the mount step no longer steps back one point. Only the worker's percent values changed (writer fingerprint golden files regenerated through the INVARIANTS A6 gate with the maintainer's approval; the Linux RAW files are unchanged); a new test keeps the Windows percentages monotonic and at most 10 % before the copy.
 - Docs: `docs/LESSONS.md` records that `sbverify --cert` (sbsigntools 0.9.5) accepted unrelated certificates, so the chain was checked with `openssl verify` and counter-checks.
 - Docs: the I5 UEFI results link in the ISO test set section of `docs/TESTING.md` and `docs/TESTING.hu.md` points to `docs/history/0.5.0.md`, where the 0.5.0 records moved.
+- Docs: `docs/progress.md` records the maintainer's physical check of the Windows progress bar (UEFI and Legacy writes).
 
 ## 0.5.0 — 2026-11-28
 
