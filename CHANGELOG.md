@@ -20,6 +20,7 @@
 - Docs: `docs/progress.md` ticks T5 (writer fingerprint review: no new case needed for 0.5.0; the Windows golden files changed only through the progress-bar weighting).
 - Tests: new loop-device integration test `tests/integration/test_loop_windows_uefi_ovmf.py` (the OVMF check carried over from 0.5.0): the production Windows UEFI writer's media, with and without verification, boots in QEMU/OVMF without Secure Boot as a removable USB drive (xHCI) through UEFI:NTFS and its NTFS driver up to a test EFI program; the firmware is chosen from the QEMU firmware descriptors. With `BMK_INTEGRATION_REQUIRED=1` and `BMK_QEMU=1` a missing QEMU or OVMF is an error.
 - CI: the integration step fails on any skipped test, like the unit step (T2); both steps add a per-module table of run, passed, skipped and failed tests to the job summary (`tests/ci_test_summary.py`, checked against unittest's own totals). The runner installs `ovmf` and lists its firmware files and QEMU firmware descriptors.
+- CI: the OVMF listing step runs the boot test's own firmware selection and asks `dpkg -S` which package owns the chosen descriptor and firmware files, then lists that package (on ubuntu-26.04 `dpkg -L ovmf` showed none of them); no firmware found fails the step.
 
 ## 0.5.0 — 2026-11-28
 

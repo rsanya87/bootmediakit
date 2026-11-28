@@ -48,12 +48,19 @@ jobs:
           done
           python -m pip install --disable-pip-version-check PySide6
       # The OVMF boot test picks its firmware from the QEMU firmware
-      # descriptors; this lists what the installed package provides, so the
-      # documented paths come from the runner, not from memory.
-      - name: Show the OVMF firmware files and QEMU firmware descriptors
+      # descriptors. This step runs the same selection, then asks dpkg which
+      # package owns the chosen descriptor and firmware files (on
+      # ubuntu-26.04 "ovmf" itself lists none of them), so the documented
+      # paths come from the runner, not from memory. No firmware is an error.
+      - name: Show the OVMF firmware chosen by the boot test and its package
         run: |
-          dpkg -L ovmf | grep -E '\.(fd|json)$' || true
           ls -l /usr/share/qemu/firmware/ /etc/qemu/firmware/ 2>&1 || true
+          chosen="$(python3 -I tests/integration/test_loop_windows_uefi_ovmf.py --print-firmware)"
+          printf '%s\n' "$chosen"
+          test -n "$chosen"
+          LC_ALL=C dpkg -S $chosen
+          owner="$(LC_ALL=C dpkg -S "$(printf '%s\n' "$chosen" | sed -n 2p)" | cut -d: -f1)"
+          LC_ALL=C dpkg -L "$owner" | grep -E '\.(fd|json)$'
       # The offscreen layout tests run with both fonts; a missing font is an
       # error, never a silent skip (tests/test_layout.py fails as well).
       - name: Check layout test fonts

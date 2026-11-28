@@ -277,4 +277,12 @@ class LoopWindowsUefiOvmfBootTests(LoopIntegrationCase):
 
 
 if __name__ == "__main__":
+    # CI: print the descriptor, firmware and variable template the test
+    # would use (one per line); nothing and exit status 1 if none is found.
+    if sys.argv[1:] == ["--print-firmware"]:
+        found = firmware_from_descriptors()
+        if found is None:
+            sys.exit(1)
+        print("\n".join(str(path) for path in found))
+        sys.exit(0)
     unittest.main()

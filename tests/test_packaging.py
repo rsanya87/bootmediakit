@@ -316,9 +316,17 @@ class TestCommandDocumentationTests(unittest.TestCase):
         install = workflow.split("- name: Install system and Python test dependencies", 1)[1].split("- name:", 1)[0]
         self.assertRegex(install, r"packages=\"[^\"]*\bovmf\b")
         self.assertRegex(install, r"packages=\"[^\"]*\bqemu-system-x86\b")
-        listing = workflow.split("- name: Show the OVMF firmware files and QEMU firmware descriptors", 1)
+        listing = workflow.split("- name: Show the OVMF firmware chosen by the boot test and its package", 1)
         self.assertEqual(len(listing), 2)
-        self.assertIn("dpkg -L ovmf", listing[1].split("- name:", 1)[0])
+        step = listing[1].split("- name:", 1)[0]
+        # The same selection as the test, the owner of its files, and a
+        # failure when nothing is found.
+        self.assertIn("tests/integration/test_loop_windows_uefi_ovmf.py --print-firmware", step)
+        self.assertIn('test -n "$chosen"', step)
+        self.assertIn("dpkg -S $chosen", step)
+        self.assertIn('dpkg -L "$owner"', step)
+        self.assertLess(workflow.index("- name: Show the OVMF firmware chosen by the boot test and its package"),
+                        workflow.index("- name: Run loop-device integration tests as root"))
 
     def test_ci_retries_package_installs_but_still_fails_closed(self):
         workflow = (ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8")
