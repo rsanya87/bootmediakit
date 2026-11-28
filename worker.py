@@ -1190,7 +1190,7 @@ def scan_windows_iso(iso_root: Path, boot_mode: str = "uefi") -> tuple[Path, Pat
 
 def windows_copy_progress_span(verify: bool) -> int:
     """Reserve the second pass only when full file verification is enabled."""
-    return 43 if verify else 54
+    return 75 if verify else 86
 
 
 def copy_tree_progress(
@@ -1198,7 +1198,7 @@ def copy_tree_progress(
     destination_root: Path,
     total_bytes: int,
     *,
-    base_percent: int = 42,
+    base_percent: int = 10,
     span: int = 43,
     hash_files: bool = True,
 ) -> list[tuple[str, int, str]]:
@@ -1433,7 +1433,7 @@ def write_uefi_ntfs_image(image: Path, partition: str) -> None:
         raise RuntimeError(
             f"Az UEFI:NTFS partíció mérete ({actual}) nem egyezik a segédkép méretével ({expected})."
         )
-    emit("BMK_EFI FAT indítópartíció telepítése…", 38, msg_id="worker.windows.uefi.writing_efi_partition")
+    emit("BMK_EFI FAT indítópartíció telepítése…", 7, msg_id="worker.windows.uefi.writing_efi_partition")
     fd = os.open(partition, os.O_WRONLY)
     try:
         with image.open("rb", buffering=0) as source:
@@ -1478,7 +1478,7 @@ def write_uefi_ntfs_image(image: Path, partition: str) -> None:
             f"A pendrive FAT segédpartíciójának címkéje hibás: {actual_label!r}; "
             f"elvárt: {BOOTMEDIA_FAT_VOLUME_LABEL}."
         )
-    emit("BMK_EFI FAT segédpartíció SHA-256 és kötetcímke visszaellenőrzése sikeres.", 40, msg_id="worker.windows.uefi.efi_partition_verified")
+    emit("BMK_EFI FAT segédpartíció SHA-256 és kötetcímke visszaellenőrzése sikeres.", 8, msg_id="worker.windows.uefi.efi_partition_verified")
 
 
 
@@ -1523,7 +1523,7 @@ def mount_ntfs_volume(partition: str, mountpoint: Path) -> str:
     common = ["-o", "rw,nosuid,nodev", partition, str(mountpoint)]
     try:
         command(["mount", "-t", "ntfs3", *common], timeout=120)
-        emit("NTFS kötet csatolása a Linux kernel NTFS3 driverével…", 41, msg_id="worker.ntfs.mounting_ntfs3")
+        emit("NTFS kötet csatolása a Linux kernel NTFS3 driverével…", 9, msg_id="worker.ntfs.mounting_ntfs3")
         return "ntfs3"
     except RuntimeError as kernel_error:
         if not shutil.which("ntfs-3g"):
@@ -1534,7 +1534,7 @@ def mount_ntfs_volume(partition: str, mountpoint: Path) -> str:
             ) from kernel_error
         emit(
             "A kernel NTFS3 driver nem érhető el; kompatibilitási tartalék: ntfs-3g…",
-            41,
+            9,
             log=str(kernel_error),
             msg_id="worker.ntfs.ntfs3g_fallback",
         )
@@ -1596,12 +1596,12 @@ def copy_windows_files(
 ) -> None:
     """Copy the ISO tree, flush, recheck boot files and optionally verify SHA-256."""
     copy_span = windows_copy_progress_span(verify)
-    copy_end_percent = 42 + copy_span
+    copy_end_percent = 10 + copy_span
     manifest = copy_tree_progress(
         iso_mount,
         usb_mount,
         total_copy_bytes,
-        base_percent=42,
+        base_percent=10,
         span=copy_span,
         hash_files=verify,
     )
@@ -1708,7 +1708,7 @@ def write_windows_uefi(
         )
         emit(
             "ISO előellenőrzés kész; a pendrive-ot még nem módosítottam.",
-            8,
+            2,
             log=(
                 f"Windows PE: {boot_wim.relative_to(iso_mount)}; "
                 f"telepítőkép: {install_image.relative_to(iso_mount)}; "
@@ -1730,7 +1730,7 @@ def write_windows_uefi(
         check_cancelled()
         ensure_source_not_on_target(image, device)
         validate_target(device, expected_identity)
-        emit("USB lemez leválasztása és GPT partíciók létrehozása…", 10, msg_id="worker.windows.uefi.partitioning")
+        emit("USB lemez leválasztása és GPT partíciók létrehozása…", 3, msg_id="worker.windows.uefi.partitioning")
         unmount_disk(device)
         # Last-moment identity and source checks after unmounting but before wipefs.
         validate_target(device, expected_identity)
@@ -1746,7 +1746,7 @@ def write_windows_uefi(
         emit(
             "GPT ellenőrzése sikeres: két Microsoft Basic Data partíció; "
             "az UEFI:NTFS segédpartíció automatikus meghajtóbetűjel nélkül.",
-            22,
+            4,
             msg_id="worker.windows.uefi.layout_verified",
         )
 
@@ -1757,12 +1757,12 @@ def write_windows_uefi(
             "A GPT elkészült, de a kernel nem hozta létre időben a két partíció-eszközt.",
         )
 
-        emit("NTFS fájlrendszer létrehozása…", 25, msg_id="worker.windows.formatting_ntfs")
+        emit("NTFS fájlrendszer létrehozása…", 5, msg_id="worker.windows.formatting_ntfs")
         format_ntfs(ntfs_partition, iso_label, layout["first_start"])
         validate_ntfs_boot_sector(ntfs_partition, layout["first_start"])
         write_uefi_ntfs_image(bmk_efi_image, uefi_partition)
 
-        emit("Windows ISO fájlok másolása az NTFS partícióra…", 42, msg_id="worker.windows.copying")
+        emit("Windows ISO fájlok másolása az NTFS partícióra…", 9, msg_id="worker.windows.copying")
         usb_mount.mkdir(parents=True, exist_ok=True)
         check_cancelled()
         validate_target(device, expected_identity)
@@ -1849,7 +1849,7 @@ def write_windows_bios(
             )
         emit(
             "ISO előellenőrzés kész; a pendrive-ot még nem módosítottam.",
-            8,
+            2,
             log=(
                 f"Windows PE: {boot_wim.relative_to(iso_mount)}; "
                 f"telepítőkép: {install_image.relative_to(iso_mount)}; "
@@ -1868,7 +1868,7 @@ def write_windows_bios(
         check_cancelled()
         ensure_source_not_on_target(image, device)
         validate_target(device, expected_identity)
-        emit("USB lemez leválasztása és MBR partíció létrehozása…", 10, msg_id="worker.windows.bios.partitioning")
+        emit("USB lemez leválasztása és MBR partíció létrehozása…", 3, msg_id="worker.windows.bios.partitioning")
         unmount_disk(device)
         # Last-moment identity and source checks after unmounting but before wipefs.
         validate_target(device, expected_identity)
@@ -1881,7 +1881,7 @@ def write_windows_bios(
         command(["wipefs", "--all", "--force", device])
         write_partition_table(device, make_mbr_sfdisk_script(layout))
         verify_mbr_layout(device, layout)
-        emit("MBR ellenőrzése sikeres: egy aktív NTFS partíció.", 22, msg_id="worker.windows.bios.layout_verified")
+        emit("MBR ellenőrzése sikeres: egy aktív NTFS partíció.", 4, msg_id="worker.windows.bios.layout_verified")
 
         ntfs_partition = partition_path(device, 1)
         wait_for_partition_nodes(
@@ -1889,11 +1889,11 @@ def write_windows_bios(
             "Az MBR elkészült, de a kernel nem hozta létre időben a partíció-eszközt.",
         )
 
-        emit("NTFS fájlrendszer létrehozása…", 25, msg_id="worker.windows.formatting_ntfs")
+        emit("NTFS fájlrendszer létrehozása…", 5, msg_id="worker.windows.formatting_ntfs")
         format_ntfs(ntfs_partition, iso_label, layout["start"])
         validate_ntfs_boot_sector(ntfs_partition, layout["start"])
 
-        emit("Windows ISO fájlok másolása az NTFS partícióra…", 42, msg_id="worker.windows.copying")
+        emit("Windows ISO fájlok másolása az NTFS partícióra…", 9, msg_id="worker.windows.copying")
         usb_mount.mkdir(parents=True, exist_ok=True)
         check_cancelled()
         validate_target(device, expected_identity)

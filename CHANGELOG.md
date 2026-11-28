@@ -12,6 +12,7 @@
 - Docs: `docs/progress.md` records, as an internal note valid only for the maintainer's main computer, a read-only check of the pinned UEFI:NTFS image signatures against that computer's `db` and `dbx`.
 - Docs: `docs/LESSONS.md` records that the version-number guard let version-numbered file names through, and how it was tightened.
 - Docs: the new `docs/LESSONS.md` entry on the version guard names INVARIANTS D8; `docs/progress.md` records the maintainer's check of the turning status icon on the installed development build.
+- Fix: in the Windows UEFI and Legacy modes the progress bar no longer jumps to about 42 % right after partitioning: the preparation steps report 2–8 %, mounting and the copy announcement 9 %, and the copy runs from 10 % to the unchanged end points (85 % with SHA-256 verification, 96 % without); the mount step no longer steps back one point. Only the worker's percent values changed (writer fingerprint golden files regenerated through the INVARIANTS A6 gate with the maintainer's approval; the Linux RAW files are unchanged); a new test keeps the Windows percentages monotonic and at most 10 % before the copy.
 
 ## 0.5.0 — 2026-11-28
 

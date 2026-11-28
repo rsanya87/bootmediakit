@@ -1072,13 +1072,23 @@ class GuiPipeBrokenTests(unittest.TestCase):
 
 
 class ProgressCalculationTests(unittest.TestCase):
+    # The copy starts at 10 % (progress-bar weighting, docs/progress.md); the
+    # end points 96 (no verification) and 85 (SHA-256 read-back follows) stay.
+    COPY_BASE_PERCENT = 10
+
     def test_windows_copy_progress_uses_full_range_without_sha256(self):
-        self.assertEqual(worker.windows_copy_progress_span(False), 54)
-        self.assertEqual(42 + worker.windows_copy_progress_span(False), 96)
+        self.assertEqual(worker.windows_copy_progress_span(False), 86)
+        self.assertEqual(self.COPY_BASE_PERCENT + worker.windows_copy_progress_span(False), 96)
 
     def test_windows_copy_progress_reserves_range_for_sha256(self):
-        self.assertEqual(worker.windows_copy_progress_span(True), 43)
-        self.assertEqual(42 + worker.windows_copy_progress_span(True), 85)
+        self.assertEqual(worker.windows_copy_progress_span(True), 75)
+        self.assertEqual(self.COPY_BASE_PERCENT + worker.windows_copy_progress_span(True), 85)
+
+    def test_copy_tree_progress_starts_at_the_lowered_copy_base(self):
+        import inspect
+
+        default = inspect.signature(worker.copy_tree_progress).parameters["base_percent"].default
+        self.assertEqual(default, self.COPY_BASE_PERCENT)
 
 
 class CopyVerificationTests(unittest.TestCase):
