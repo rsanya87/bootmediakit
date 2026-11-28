@@ -26,6 +26,7 @@
 - Docs: `docs/progress.md` records the maintainer's decision on every open physical and manual test (T0): which run in 0.6.0, which are release gates (Windows 11 26H2 with Secure Boot on, the regression checks related to the 0.6.0 changes), which are optional, closed or not a goal.
 - Docs: `docs/REGRESSION_CHECKLIST.md`: the mandatory items can be narrowed to those a release's changes touch, proposed per item from the release diff and approved by the maintainer; skipped items and the reason go into the test record.
 - Docs: `docs/progress.md` names the next code item (the GRUB leftover on UEFI media, A6 gate), the remaining order, the release gates and the open questions; the CHANGELOG lists the history move as its own line.
+- Docs: `docs/progress.md` notes the owner package of the OVMF files on Ubuntu CI measured by the `dpkg -S` step (`ovmf-generic`, run 46202860744); documenting it is the next item.
 
 ## 0.5.0 — 2026-11-28
 
