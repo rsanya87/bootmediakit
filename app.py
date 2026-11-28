@@ -42,7 +42,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from iso_utils import is_windows_install_iso
+from iso_utils import (
+    UEFI_BLOCK_32_BIT,
+    UEFI_BLOCK_NO_X64_LOADER,
+    UEFI_BLOCK_WINDOWS_7,
+    is_windows_install_iso,
+    windows_uefi_block,
+)
 from theme import (
     ThemeController,
     build_stylesheet,
@@ -236,6 +242,12 @@ class ElidedLabel(QLabel):
         hint.setWidth(0)
         return hint
 
+    def changeEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().changeEvent(event)
+        # A style sheet may change the font (for example to bold): measure again.
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self._elide()
+
     def _elide(self) -> None:
         width = max(0, self.contentsRect().width())
         shown = self.fontMetrics().elidedText(self._full_text, Qt.TextElideMode.ElideMiddle, width)
@@ -418,6 +430,14 @@ PKEXEC_DISMISSED = 126
 PKEXEC_NOT_AUTHORIZED = 127
 
 
+# Why the Windows UEFI mode is not offered (iso_utils.windows_uefi_block, T1).
+UEFI_BLOCK_TEXTS = {
+    UEFI_BLOCK_WINDOWS_7: "gui.boot_mode.legacy_only_windows7",
+    UEFI_BLOCK_32_BIT: "gui.boot_mode.legacy_only_x86",
+    UEFI_BLOCK_NO_X64_LOADER: "gui.boot_mode.legacy_only_no_x64_loader",
+}
+
+
 def gui_text(msg_id: str) -> str:
     """A user text of the GUI by its identifier (docs/MESSAGES.md, GUI texts)."""
     texts = {
@@ -459,8 +479,34 @@ def gui_text(msg_id: str) -> str:
         ),
         "gui.interrupt.complete": tr("BootMediaKit: megszakítva (Ctrl+C). A művelet előtte sikeresen befejeződött."),
         "gui.interrupt.partial": tr("BootMediaKit: megszakítva (Ctrl+C). A célmeghajtó részleges állapotban maradhat."),
+        "gui.boot_mode.legacy_only_windows7": tr(
+            "Windows 7: csak Legacy BIOS mód, az UEFI nem támogatott."
+        ),
+        "gui.boot_mode.legacy_only_x86": tr(
+            "32 bites Windows: csak Legacy BIOS mód, a 32 bites UEFI nem támogatott."
+        ),
+        "gui.boot_mode.legacy_only_no_x64_loader": tr(
+            "Nincs x64 UEFI-indítófájl (efi/boot/bootx64.efi): csak Legacy BIOS mód."
+        ),
+        "gui.boot_mode.uefi_unavailable_title": tr("Az UEFI mód nem használható"),
+        "gui.grub.missing_legacy_only": tr(
+            "A Legacy BIOS módhoz szükséges GRUB (i386-pc) nem található a gépen.\n\n"
+            "Ehhez az ISO-hoz csak a Legacy BIOS mód használható. Telepítsd a grub csomagot "
+            "(sudo pacman -S grub), majd indítsd újra a programot."
+        ),
+        "gui.mode.windows_legacy_only": tr(
+            "MBR, aktív NTFS partíció, GRUB a /grub könyvtárban; UEFI-s gépen CSM-mel indul."
+        ),
+        "gui.confirm.windows_bios_legacy_only": tr(
+            "Írási mód: Windows telepítő, indítási mód: Legacy BIOS (MBR).\n"
+            "MBR-t hoz létre egy aktív NTFS partícióval, és a GRUB láncbetöltőt a pendrive "
+            "/grub könyvtárába telepíti. A Windows ISO eredeti fájljai másolódnak.\n\n"
+            "FIGYELEM: ez a pendrive Legacy BIOS / CSM indításhoz készül. Ehhez az ISO-hoz az "
+            "UEFI (GPT) mód nem használható; UEFI-s gépen a CSM (Legacy) indítást kell bekapcsolni."
+        ),
     }
     return texts[msg_id]
+
 
 
 def describe_privilege_failure(exit_code: int) -> tuple[str, str, str]:
@@ -547,6 +593,10 @@ class MainWindow(QMainWindow):
         # Resolved path of the last image recognised as a Windows installer
         # ISO; the boot mode selector is only active for that image.
         self._windows_iso_path: str | None = None
+        # Why the UEFI mode is not offered for that ISO (iso_utils, T1), and
+        # whether Legacy was selected for that reason rather than by the user.
+        self._uefi_block: str | None = None
+        self._legacy_forced = False
         self._bios_grub_available = bios_grub_available()
 
         # Start timing on the first worker progress event, not while pkexec
@@ -784,14 +834,33 @@ class MainWindow(QMainWindow):
         self.boot_mode_combo.setMinimumHeight(30)
         self.boot_mode_combo.currentIndexChanged.connect(self.boot_mode_changed)
         self.boot_mode_label.setBuddy(self.boot_mode_combo)
-        self.grub_hint = ElidedLabel()
-        self.grub_hint.setObjectName("muted")
+        # Shape-coded warning icon next to the hint, so the missing GRUB is
+        # not told by colour alone (the status icon convention).
+        self.boot_mode_hint_icon = QLabel()
+        self.boot_mode_hint_icon.setObjectName("bootModeHintIcon")
+        self.boot_mode_hint_icon.setFixedSize(16, 16)
+        self.boot_mode_hint_icon.hide()
+        # A wrapping line under the selector, in place of the general Legacy
+        # note: next to the selector the command was always elided (about
+        # 115 px; regression check, 2026-11-28), and an extra line did not
+        # fit the minimum size. Without GRUB the Legacy note says nothing
+        # usable, so the hint replaces it; hidden while empty.
+        self.grub_hint = QLabel()
+        self.grub_hint.setObjectName("bootModeHint")
+        self.grub_hint.setWordWrap(True)
+        self.grub_hint.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         self.grub_hint.setMinimumWidth(0)
-        self.grub_hint.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.grub_hint.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
+        self.grub_hint.hide()
         boot_mode_row.addWidget(self.boot_mode_label)
         boot_mode_row.addWidget(self.boot_mode_combo)
-        boot_mode_row.addWidget(self.grub_hint, 1)
+        boot_mode_row.addStretch(1)
         mode_layout.addLayout(boot_mode_row)
+        hint_row = QHBoxLayout()
+        hint_row.setSpacing(6)
+        hint_row.addWidget(self.boot_mode_hint_icon, 0, Qt.AlignmentFlag.AlignTop)
+        hint_row.addWidget(self.grub_hint, 1)
+        mode_layout.addLayout(hint_row)
         self.boot_mode_note = QLabel(
             "A Legacy BIOS mód régebbi gépekhez készült. Az újabb Windows telepítők "
             "a hardverkövetelményeik miatt régi gépen megtagadhatják a telepítést."
@@ -1251,6 +1320,7 @@ class MainWindow(QMainWindow):
             widget.update()
         self.update_theme_button(tokens)
         self.set_status_state(self._status_state)
+        self.update_boot_mode_hint_icon()
 
     def update_theme_button(self, tokens=None) -> None:
         tokens = tokens or self.theme.tokens()
@@ -1332,6 +1402,9 @@ class MainWindow(QMainWindow):
                 and is_windows_install_iso(selected)
             )
             self._windows_iso_path = str(selected.resolve()) if is_windows else None
+            # Decided before the password prompt: Windows 7 and 32-bit Windows
+            # are Legacy BIOS only (T1). The worker's pre-check stays.
+            self._uefi_block = windows_uefi_block(selected) if is_windows else None
             self.update_boot_mode_controls()
             description = f"{selected.name} • {human_size(size)}"
             if is_windows:
@@ -1344,6 +1417,7 @@ class MainWindow(QMainWindow):
             self.file_info.setToolTip(description)
         except OSError:
             self._windows_iso_path = None
+            self._uefi_block = None
             self.update_boot_mode_controls()
             self.file_info.setText("A fájl nem olvasható.")
             self.file_info.setToolTip("A kiválasztott fájl nem olvasható.")
@@ -1584,23 +1658,60 @@ class MainWindow(QMainWindow):
         item = self.boot_mode_combo.model().item(1)
         item.setEnabled(self._bios_grub_available)
         if self._bios_grub_available:
-            self.grub_hint.setText("")
-            self.grub_hint.setToolTip("")
+            item.setToolTip("")
+        else:
+            if self.boot_mode_combo.currentData() == "bios" and not self.active_uefi_block():
+                self.boot_mode_combo.setCurrentIndex(0)
+            item.setToolTip(
+                "A Legacy BIOS módhoz a GRUB (i386-pc) szükséges. "
+                "Telepítsd: sudo pacman -S grub, majd indítsd újra a programot."
+            )
+        self.apply_boot_mode_hint()
+
+    def update_boot_mode_hint_icon(self) -> None:
+        """Warning icon (shape and colour) only while the hint shows a problem."""
+        shown = bool(self.grub_hint.text())
+        if shown:
+            ratio = self.devicePixelRatioF() if hasattr(self, "devicePixelRatioF") else 1.0
+            self.boot_mode_hint_icon.setPixmap(status_icon_pixmap("warning", self.theme.tokens(), 16, ratio))
+            self.boot_mode_hint_icon.setAccessibleName(status_accessible_name("warning"))
+        self.boot_mode_hint_icon.setVisible(shown)
+        self.grub_hint.setVisible(shown)
+        self.boot_mode_note.setVisible(not shown)
+
+    def active_uefi_block(self) -> str | None:
+        """The UEFI restriction of the selected Windows ISO in Windows mode, or None."""
+        if self._selected_mode != "windows" or not self.windows_iso_selected():
+            return None
+        return self._uefi_block
+
+    def apply_boot_mode_hint(self) -> None:
+        """Hint and tooltips of the selector: missing GRUB and/or the UEFI restriction.
+
+        The reason of the restriction is shown in full in the mode description
+        (it wraps); the one-line hint next to the selector is elided.
+        """
+        block = self.active_uefi_block()
+        texts, tips = [], []
+        if block:
+            tips.append(gui_text(UEFI_BLOCK_TEXTS[block]))
+        if not self._bios_grub_available:
+            texts.append("Legacy nem elérhető: sudo pacman -S grub")
+            tips.append(
+                "A Legacy BIOS módhoz a GRUB (i386-pc) szükséges. "
+                "Telepítsd: sudo pacman -S grub, majd indítsd újra a programot."
+            )
+        self.grub_hint.setText(" ".join(texts))
+        self.grub_hint.setToolTip("\n\n".join(tips))
+        self.update_boot_mode_hint_icon()
+        uefi_item = self.boot_mode_combo.model().item(0)
+        uefi_item.setToolTip(tips[0] if block else "")
+        if tips:
+            self.boot_mode_combo.setToolTip("\n\n".join(tips))
+        else:
             self.boot_mode_combo.setToolTip(
                 "UEFI (GPT): újabb gépekhez. Legacy BIOS (MBR): UEFI nélküli vagy CSM módú gépekhez."
             )
-            self.request_relayout()
-            return
-        if self.boot_mode_combo.currentData() == "bios":
-            self.boot_mode_combo.setCurrentIndex(0)
-        hint = (
-            "A Legacy BIOS módhoz a GRUB (i386-pc) szükséges. "
-            "Telepítsd: sudo pacman -S grub, majd indítsd újra a programot."
-        )
-        self.grub_hint.setText("Legacy nem elérhető: sudo pacman -S grub")
-        self.grub_hint.setToolTip(hint)
-        item.setToolTip(hint)
-        self.boot_mode_combo.setToolTip(hint)
         self.request_relayout()
 
     def windows_iso_selected(self) -> bool:
@@ -1613,13 +1724,32 @@ class MainWindow(QMainWindow):
         return current == self._windows_iso_path
 
     def update_boot_mode_controls(self) -> None:
-        """The boot mode selector is active only for a recognised Windows ISO."""
+        """The boot mode selector is active only for a recognised Windows ISO.
+
+        For Windows 7 and 32-bit Windows ISOs the UEFI item is disabled and
+        Legacy BIOS is selected (T1); another ISO re-evaluates it.
+        """
         active = self._selected_mode == "windows" and self.windows_iso_selected()
-        if not active and self.boot_mode_combo.currentIndex() != 0:
-            # Without a Windows ISO the Windows mode always means UEFI.
-            self.boot_mode_combo.setCurrentIndex(0)
-        self.boot_mode_combo.setEnabled(active)
-        self.boot_mode_label.setEnabled(active)
+        block = self.active_uefi_block()
+        self.boot_mode_combo.model().item(0).setEnabled(block is None)
+        if block:
+            if self.boot_mode_combo.currentIndex() != 1:
+                self.boot_mode_combo.setCurrentIndex(1)
+                self._legacy_forced = True
+        else:
+            if self._legacy_forced and self.boot_mode_combo.currentIndex() != 0:
+                # Legacy was chosen for the previous ISO, not by the user.
+                self.boot_mode_combo.setCurrentIndex(0)
+            self._legacy_forced = False
+            if not active and self.boot_mode_combo.currentIndex() != 0:
+                # Without a Windows ISO the Windows mode always means UEFI.
+                self.boot_mode_combo.setCurrentIndex(0)
+        # With UEFI not offered and no GRUB nothing can be chosen: the whole
+        # selector looks disabled, Legacy stays the (unusable) mode.
+        selectable = active and (block is None or self._bios_grub_available)
+        self.boot_mode_combo.setEnabled(selectable)
+        self.boot_mode_label.setEnabled(selectable)
+        self.apply_boot_mode_hint()
         if self._selected_mode == "windows":
             self.update_windows_description()
         self.request_relayout()
@@ -1630,7 +1760,12 @@ class MainWindow(QMainWindow):
             self.request_relayout()
 
     def update_windows_description(self) -> None:
-        if self.selected_boot_mode() == "bios":
+        block = self.active_uefi_block()
+        if self.selected_boot_mode() == "bios" and block:
+            self.mode_description.setText(
+                gui_text(UEFI_BLOCK_TEXTS[block]) + " " + gui_text("gui.mode.windows_legacy_only")
+            )
+        elif self.selected_boot_mode() == "bios":
             self.mode_description.setText(
                 "Windows Legacy BIOS: MBR, egy aktív NTFS partíció, GRUB láncbetöltő a /grub "
                 "könyvtárban. Legacy BIOS / CSM indításhoz; UEFI-s géphez az UEFI (GPT) mód kell."
@@ -1642,7 +1777,9 @@ class MainWindow(QMainWindow):
             )
 
     def selected_boot_mode(self) -> str:
-        if self.boot_mode_combo.isEnabled() and self.boot_mode_combo.currentData() == "bios":
+        if self.boot_mode_combo.currentData() == "bios" and (
+            self.boot_mode_combo.isEnabled() or self.active_uefi_block()
+        ):
             return "bios"
         return "uefi"
 
@@ -1710,7 +1847,17 @@ class MainWindow(QMainWindow):
         if mode == "windows" and image.suffix.lower() != ".iso":
             QMessageBox.warning(self, "Windows ISO szükséges", "A Windows telepítő módhoz ISO fájlt válassz.")
             return
+        uefi_block = self.active_uefi_block()
+        if worker_mode == "windows" and uefi_block:
+            QMessageBox.warning(
+                self, gui_text("gui.boot_mode.uefi_unavailable_title"), gui_text(UEFI_BLOCK_TEXTS[uefi_block])
+            )
+            return
         if worker_mode == "windows-bios" and not bios_grub_available():
+            if uefi_block:
+                # UEFI is not offered for this ISO: do not suggest it.
+                QMessageBox.warning(self, "Hiányzó GRUB", gui_text("gui.grub.missing_legacy_only"))
+                return
             QMessageBox.warning(
                 self,
                 "Hiányzó GRUB",
@@ -1761,6 +1908,8 @@ class MainWindow(QMainWindow):
                 "A Windows mód GPT-t hoz létre: nagy NTFS telepítőpartíció és "
                 "1 MiB BMK_EFI FAT UEFI:NTFS segédpartíció. A Windows ISO eredeti fájljai másolódnak."
             )
+        elif worker_mode == "windows-bios" and uefi_block:
+            details += "\n\n" + gui_text("gui.confirm.windows_bios_legacy_only")
         elif worker_mode == "windows-bios":
             details += (
                 "\n\nÍrási mód: Windows telepítő, indítási mód: Legacy BIOS (MBR).\n"

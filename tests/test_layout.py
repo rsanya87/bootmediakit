@@ -62,6 +62,7 @@ UI_STATES = (
     "windows-uefi",
     "windows-legacy",
     "windows-legacy-grub-missing",
+    "windows-legacy-only",
 )
 _ISO_DIR = tempfile.mkdtemp(prefix="bmk-test-iso-")
 WINDOWS_ISO = Path(_ISO_DIR) / "Win11_25H2_Hungarian_x64.iso"
@@ -79,6 +80,9 @@ def apply_ui_state(window, state):
     if state != "windows-no-iso":
         window.iso_edit.setText(str(WINDOWS_ISO))
         window._windows_iso_path = str(WINDOWS_ISO.resolve())
+    # UEFI not offered (T1): Legacy selected, the reason in the description.
+    # The 32-bit reason is the longest of the three texts.
+    window._uefi_block = "x86" if state == "windows-legacy-only" else None
     window.select_mode("windows")
     if state == "windows-legacy" or state == "windows-legacy-grub-missing":
         # With GRUB missing the Legacy item is disabled; the hint is shown
@@ -346,6 +350,7 @@ class ResponsiveLayoutTests(LayoutTestCase):
             "windows-uefi": ("windows", True, ""),
             "windows-legacy": ("windows-bios", True, ""),
             "windows-legacy-grub-missing": ("windows", True, "Legacy nem elérhető: sudo pacman -S grub"),
+            "windows-legacy-only": ("windows-bios", True, ""),
         }
         self.assertEqual(set(expected), set(UI_STATES))
         for state in UI_STATES:
@@ -522,9 +527,10 @@ class MeasuredMinimumTests(unittest.TestCase):
         self.assertLessEqual(gui.MIN_WINDOW_HEIGHT, 640 - 44 - 40)
 
     def test_minimum_is_documented(self):
-        testing = (ROOT / "docs" / "TESTING.md").read_text(encoding="utf-8")
         size = f"{gui.MIN_WINDOW_WIDTH}×{gui.MIN_WINDOW_HEIGHT}"
-        self.assertTrue(size in testing, msg=f"docs/TESTING.md nem említi: {size}")
+        for guide in ("TESTING.md", "TESTING.hu.md"):
+            testing = (ROOT / "docs" / guide).read_text(encoding="utf-8")
+            self.assertTrue(size in testing, msg=f"docs/{guide} nem említi: {size}")
         for readme in ("README.md", "README.hu.md"):
             text = (ROOT / readme).read_text(encoding="utf-8")
             self.assertTrue(size in text, msg=f"{readme} nem említi: {size}")

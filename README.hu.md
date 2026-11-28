@@ -1,12 +1,14 @@
+[English](README.md) | Magyar
+
 # BootMediaKit
 
 **BootMediaKit** egy grafikus, nyílt forráskódú Linuxos USB-készítő. A grafikus felület Python és PySide6 alapú; a lemezre írást külön, root tulajdonú wrapperen és saját Polkit-szabályon át indított, izolált Python worker végzi.
 
-**Verzió:** `0.4.0` (stabil kiadás, 2026-11-27)  
+**Verzió:** `0.5.0` (stabil kiadás, 2026-11-28)  
 **Elsődleges platform:** Arch Linux család (elsőként CachyOS)  
 **Az alkalmazás licence:** GNU GPL-3.0-only
 
-> A 0.4.0 a felületet függetleníti az asztali környezettől; új írási funkciót nem ad. A megjelenés a rendszer világos/sötét beállítását követi, ahogy a Qt jelzi (ha ez nem állapítható meg, sötét), és a nap/hold gombbal kézi világos vagy sötét mód választható; az elrendezés a képernyőhöz igazodik, a dokumentált legkisebb ablakméret 880×550 logikai képpont; polkit hitelesítési ügynök nélkül a program érthető hibát ad. A három írási mód (Linux DD/RAW, Windows UEFI, Windows Legacy BIOS) nem változott, a parancssorrendjüket új writer-ujjlenyomat tesztek rögzítik. Az automatizált GitHub Actions ellenőrzések sikeresek (384 egység-, csomagolási és offscreen GUI-teszt; 10 rootként futó loop-eszközös integrációs teszt, köztük a Legacy pendrive QEMU/SeaBIOS alatti indítása), és ugyanezek a tesztek a fejlesztő CachyOS gépén is sikeresek. A 0.4.0-val fizikailag ellenőrizve: KDE Plasma (Wayland) a fő gépen, virtuális gépben GNOME (Wayland), XFCE, Cinnamon és MATE (X11), valamint LXQt: világos, sötét és automatikus megjelenés, 1280×800 és 1366×768 100% és 125% skálázással görgetősáv nélkül, és felbontásváltás futás közben. A fő gépen az ezzel a kiadással írt Linux Mint DD/RAW pendrive (UEFI és Legacy BIOS), valamint a Windows 11 26H2 UEFI és Legacy pendrive elindult. Ezek a teszteredmények a kipróbált konfigurációkra vonatkoznak, nem általános kompatibilitási garanciát. A BootMediaKit nem teljes Rufus-funkciópótlás.
+> A 0.5.0 a Windows 7 és Windows 8.1 telepítőket külön-külön ellenőrzi, és csak azt ígéri, amit mértünk (lásd: [Kipróbált Windows-verziók](#kipróbált-windows-verziók)): Windows 7 SP1 csak Legacy BIOS módban, Windows 8.1 with Update x64 Legacy BIOS és UEFI módban, Windows 8.1 x86 csak Legacy BIOS módban. A felület a jelszókérés előtt megvizsgálja az ISO-t, és Windows 7-nél, 32 bites Windowsnál és `efi/boot/bootx64.efi` nélküli ISO-nál fel sem kínálja az UEFI módot; a darabolt telepítőképet (`install.swm`) is felismeri. A három írási mód (Linux DD/RAW, Windows UEFI, Windows Legacy BIOS) nem változott, ezt a writer-ujjlenyomat tesztek mutatják. Az automatizált GitHub Actions ellenőrzések sikeresek (418 egység-, csomagolási és offscreen GUI-teszt; 10 rootként futó loop-eszközös integrációs teszt, köztük a Legacy pendrive QEMU/SeaBIOS alatti indítása), és az egységtesztek a fejlesztő CachyOS gépén is sikeresek. A 0.5.0-val fizikailag ellenőrizve a fő gépen: Linux Mint DD/RAW pendrive (UEFI és Legacy BIOS), Windows UEFI (Windows 10/11) és Windows Legacy pendrive, valamint a felület a 880×550-es minimumon; a Windows 7 és 8.1 eredményei virtuális gépből és két fizikai gépről származnak. Ezek a teszteredmények a kipróbált konfigurációkra vonatkoznak, nem általános kompatibilitási garanciát. A BootMediaKit nem teljes Rufus-funkciópótlás.
 
 ## Jelenlegi funkciók
 
@@ -17,7 +19,7 @@
 - Partíciók és címkék részletes megjelenítése a megerősítés előtt; dupla megerősítés nagy vagy nem-removable USB-meghajtóknál.
 
 
-- Reszponzív PySide6 felület, amely a rendszer betűtípusát és a Qt saját nagy DPI-s méretezését használja: magas képernyőn egy oszlop, alacsonyon két oszlop tömörebb térközökkel. A legkisebb ablakméret 880×550 logikai képpont (XFCE alatt elfér 1024×640 logikai képponton – ennyi egy 1280×800-as kijelző 125%-on – ablakkerettel és panellel, KDE Plasma alatt 1280×720-on 125%-on; valódi laptopkijelzőn nincs ellenőrizve); ekkora vagy nagyobb ablakban a felületen nincs görgetősáv, csak a napló görgethető a saját dobozában. Ennél kisebb méretnél (például nagyon nagy rendszer-betűméretnél) a felület görgethető, de egyetlen vezérlő sem tűnik el. Ezt offscreen tesztek ellenőrzik két betűtípussal. Valódi asztali környezetben KDE Plasma alatt (Wayland, CachyOS), virtuális gépben GNOME (Wayland), XFCE, Cinnamon és MATE (X11), valamint LXQt alatt ellenőriztük (lásd [docs/progress.md](docs/progress.md) és [docs/TESTING.md](docs/TESTING.md)).
+- Reszponzív PySide6 felület, amely a rendszer betűtípusát és a Qt saját nagy DPI-s méretezését használja: magas képernyőn egy oszlop, alacsonyon két oszlop tömörebb térközökkel. A legkisebb ablakméret 880×550 logikai képpont (XFCE alatt elfér 1024×640 logikai képponton – ennyi egy 1280×800-as kijelző 125%-on – ablakkerettel és panellel, KDE Plasma alatt 1280×720-on 125%-on; valódi laptopkijelzőn nincs ellenőrizve); ekkora vagy nagyobb ablakban a felületen nincs görgetősáv, csak a napló görgethető a saját dobozában. Ennél kisebb méretnél (például nagyon nagy rendszer-betűméretnél) a felület görgethető, de egyetlen vezérlő sem tűnik el. Ezt offscreen tesztek ellenőrzik két betűtípussal. Valódi asztali környezetben KDE Plasma alatt (Wayland, CachyOS), virtuális gépben GNOME (Wayland), XFCE, Cinnamon és MATE (X11), valamint LXQt alatt ellenőriztük (lásd [docs/history/0.4.0.md](docs/history/0.4.0.md) és [docs/TESTING.hu.md](docs/TESTING.hu.md)).
 - Világos/sötét megjelenés, amely a rendszert követi (ha az nem állapítható meg, sötét), jobb felül nap/hold gyorsváltóval; a gomb menüje visszaállítja a rendszer szerinti módot.
 - Élő elteltidő-kijelzés a pendrive készítésének tényleges futási idejéről.
 - Saját BootMediaKit alkalmazásikon az ablakhoz, a tálcához és az alkalmazásmenühöz.
@@ -30,7 +32,7 @@
   - egy nagy NTFS Microsoft Basic Data partíció az eredeti Windows ISO fájljainak;
   - egy 1 MiB-os FAT `BMK_EFI` UEFI:NTFS segédpartíció a pendrive végén. A GPT-típusa Microsoft Basic Data (nem EFI System), be van állítva a NoDriveLetter (GUID-specifikus 63-as) attribútum, és a GPT partíciónév, valamint a FAT kötetcímke is `BMK_EFI`.
 - Windows telepítő pendrive **Legacy BIOS/CSM** indításhoz, az „Indítási mód” választóval: MBR lemez egyetlen aktív NTFS partícióval az eredeti Windows ISO fájljainak, és GNU GRUB i386-pc indító, amely az ISO saját Windows `bootmgr`-ét indítja. Lásd: [Windows Legacy BIOS/MBR – hogyan működik?](#windows-legacy-biosmbr--hogyan-működik).
-- Az eredeti `install.esd`, `install.wim` és a többi Windows telepítőfájl változatlanul kerül át. Nincs ESD→WIM konvertálás és SWM-darabolás.
+- Az eredeti `install.esd`, `install.wim` és a többi Windows telepítőfájl változatlanul kerül át. Nincs ESD→WIM konvertálás és SWM-darabolás; a már darabolt képet (`install.swm`, `install2.swm`, …) a program felismeri, és változatlanul másolja.
 - A hivatalos UEFI:NTFS segédkép méretének és Git-blob SHA-1 azonosítójának ellenőrzése telepítéskor és használat előtt.
 - A Windows telepítő nagy NTFS partíciója megőrzi az ISO eredeti kötetcímkéjét; a `BMK_EFI` név kizárólag a kis segédpartícióhoz tartozik.
 - A segédkép visszaolvasásos ellenőrzése a pendrive-ra írás után.
@@ -60,13 +62,13 @@ A kiadás fizikai tesztje során a normál Windows 11 26H2 x64 telepítő Secure
 
 ## Windows Legacy BIOS/MBR – hogyan működik?
 
-UEFI nélküli, vagy CSM (legacy) módban használt UEFI-s géphez válaszd a Windows módot, és az **Indítási mód** legyen **Legacy BIOS (MBR)**. A választó csak felismert Windows telepítő ISO-nál aktív; az alapérték továbbra is az UEFI (GPT).
+UEFI nélküli, vagy CSM (legacy) módban használt UEFI-s géphez válaszd a Windows módot, és az **Indítási mód** legyen **Legacy BIOS (MBR)**. A választó csak felismert Windows telepítő ISO-nál aktív; az alapérték továbbra is az UEFI (GPT). Windows 7 ISO-nál, 32 bites (x86) Windows ISO-nál és `efi/boot/bootx64.efi` nélküli ISO-nál az UEFI (GPT) nem választható: az ISO kiválasztásakor a program automatikusan a Legacy BIOS (MBR) módot állítja be, és a mód leírása megmondja, miért.
 
 A BootMediaKit ekkor MBR partíciós táblát készít egyetlen aktív NTFS partícióval (típus: `7`), amely 1 MiB-tól a pendrive végéig tart. Erre másolja az eredeti Windows ISO fájljait, majd lefuttatja a gépre telepített `grub` csomag `grub-install` programját. A BIOS az MBR-ből a GRUB indítókódját tölti be, a partíció előtti résből a GRUB magját, az NTFS partíció `/grub` könyvtárából pedig a modulokat és a `grub.cfg`-t. A `grub.cfg` az `ntldr /bootmgr` paranccsal elindítja a Windows rendszerindító-kezelőjét, onnan a Windows Telepítő a megszokott módon folytatódik. Az SHA-256 ellenőrzés csak az ISO fájljaira vonatkozik; a `/grub` könyvtár utána kerül fel.
 
 - **Nincs beépített indítókód.** A BootMediaKit ehhez a módhoz nem tartalmaz és nem tölt le indítókódot, és más projektből sem másol Microsoft MBR- vagy boot-szektor-kódot. Az indítókódot a gép saját `grub-install` programja írja ki.
 - **A gép rendszere érintetlen marad.** A `grub-install` csak `--target=i386-pc` kapcsolóval fut, a `--boot-directory` a pendrive saját NTFS csatolási pontjára mutat, utolsó argumentuma pedig az újraellenőrzött USB-eszköz. A BootMediaKit soha nem futtat EFI-s `grub-install`-t, `grub-mkconfig`-ot vagy `efibootmgr`-t, és indítókönyvtárként elutasítja a gép gyökérkönyvtárát, valamint a `/boot`, az `/efi` és az alattuk lévő könyvtárakat; indítókönyvtár csak a pendrive NTFS partíciójának csatolási pontja lehet.
-- **Legacy indításhoz készül.** A pendrive Legacy BIOS/CSM indításhoz készül. NTFS-driver nélküli UEFI firmware-en (például a QEMU OVMF-en) **nem** indul. Az ISO saját `efi/boot/bootx64.efi` fájlja azonban a pendrive-ra kerül, ezért olyan gépen, amelynek UEFI firmware-e olvassa az NTFS-t, UEFI módban is elindulhat. Erre ne építs: UEFI-s géphez az UEFI (GPT) indítási módot használd. A megerősítő ablak is figyelmeztet erre.
+- **Legacy indításhoz készül.** A pendrive Legacy BIOS/CSM indításhoz készül. NTFS-driver nélküli UEFI firmware-en (például a QEMU OVMF-en) **nem** indul. Az ISO saját `efi/boot/bootx64.efi` fájlja azonban a pendrive-ra kerül, ezért olyan gépen, amelynek UEFI firmware-e olvassa az NTFS-t, UEFI módban is elindulhat. Erre ne építs: UEFI-s géphez az UEFI (GPT) indítási módot használd, ahol az ISO ezt engedi; a csak Legacy módban használható Windows 7-hez és 32 bites Windowshoz helyette a CSM (Legacy) indítást kapcsold be. A megerősítő ablak is figyelmeztet erre.
 - **Régebbi gépekhez.** A mód régebbi gépekhez készült. Az újabb Windows telepítők ellenőrzik a hardverkövetelményeket, és régi gépen megtagadhatják a telepítést; ez a Windows Telepítő döntése, nem a pendrive hibája.
 - Feltételek és elutasítások: 2 TiB-os vagy nagyobb meghajtót nem fogad el (az MBR korlátja); 512 bájtos logikai szektor kell, mint az UEFI módban; Windows XP / Server 2003 jellegű ISO (`i386` könyvtár `bootmgr` nélkül) nem támogatott; ha az ISO gyökerében már van `grub` nevű elem, a program megáll, nem írja felül. `grub-install` és `/usr/lib/grub/i386-pc` nélkül a Legacy érték a felületen tiltott.
 - Tesztelés: az automatikus tesztek a termelési íróval loop-eszközre írják a pendrive-ot, és QEMU/SeaBIOS alatt egy teszt-`bootmgr`-ig indítják. A valódi Windows ISO-kkal és gépeken végzett fizikai teszteket az aktuális verzióra a [docs/progress.md](docs/progress.md), a korábbiakra a [docs/history/](docs/history/) követi.
@@ -80,6 +82,18 @@ A BootMediaKit ekkor MBR partíciós táblát készít egyetlen aktív NTFS part
 - A Windows 10 és Windows 11 IoT Enterprise LTSC x64 UEFI telepítése a tesztelt rendszeren sikeresen befejeződött. A normál Windows 11 26H2 x64 ISO Secure Boot be- és kikapcsolt állapotában is eljutott a partícióválasztó képernyőig; a telepítés további része nem lett igazolva.
 - A fájl-ellenőrzés a másolt fájlok méretét és SHA-256 hashét ellenőrzi. Az ISO eredetiségét vagy kiadói aláírását nem vizsgálja.
 - Az automatikus világos/sötét mód a Qt jelzését követi. GNOME alatt a Qt ezt a GTK-téma nevéből veheti: sötét GTK-témánál (például `adw-gtk3-dark`) az Automatikus mód akkor is sötét, ha a GNOME Beállításokban a világos megjelenés van kiválasztva (GNOME 51.1 alatt mérve). A menü kézi Világos/Sötét módja ezt felülírja.
+
+### Kipróbált Windows-verziók
+
+A Windows-támogatás csak az alábbi kombinációkra vonatkozik. A méréseket a karbantartó magyar nyelvű telepítőképekkel végezte; más nyelveket külön nem teszteltünk. A „lemezválasztó” azt jelenti, hogy a Windows Telepítő betöltött, és eljutott a lemezválasztó képernyőig; fizikai gépen a telepítést innen nem folytattuk.
+
+- **Windows 7 SP1:** csak Legacy BIOS (MBR) módban; az UEFI mód nem támogatott, és a program Windows 7 ISO-nál fel sem kínálja. Mérve a hivatalos x64 és x86 képpel (virtuális gépben a telepítés befejeződött, és az asztal elindult; fizikai gépen a Telepítő eljutott a lemezválasztóig), valamint egy harmadik féltől származó, integrált x64 képpel (két fizikai gépen a Telepítő eljutott a lemezválasztóig; virtuális gépben a fájlmásolás eljutott a Telepítő első újraindításáig). A hivatalos Windows 7 adathordozón nincs USB 3-driver, ezért USB 3 porton a Telepítő nem biztos, hogy megtalálja a pendrive-ot, vagy drivert kérhet (egy gépen az integrált képpel is előfordult); használj USB 2 portot. Ez ismert Windows 7-korlát, nem BootMediaKit-hiba.
+- **Windows 8.1 with Update x64:** Legacy BIOS és UEFI módban. UEFI: virtuális gépben a telepítés befejeződött, és a Windows elindult; fizikai gépen a Telepítő eljutott a lemezválasztóig. Legacy: virtuális gépben és fizikai gépen a Telepítő eljutott a lemezválasztóig; a virtuális gépben a fájlmásolás eljutott a Telepítő első újraindításáig.
+- **Windows 8.1 with Update x86:** csak Legacy BIOS módban (a Telepítő virtuális gépben és fizikai gépen is eljutott a lemezválasztóig). A 32 bites UEFI egyik képnél sem támogatott.
+- **Windows 8 (8.1 nélkül):** nem próbáltuk ki.
+- **Secure Boot:** Windows 7 és Windows 8.1 adathordozóval nem tesztelt.
+
+A részletes jegyzőkönyv: [docs/progress.md](docs/progress.md), az ISO-k listája: [docs/TESTING.hu.md](docs/TESTING.hu.md).
 
 ## Telepítés Arch-alapú Linuxon
 
@@ -126,11 +140,11 @@ Az egységtesztek ellenőrzik a célmeghajtó-védelmet, a forrás/cél ütköz�
 sudo -E env BMK_INTEGRATION=1 QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests/integration -v
 ```
 
-`BMK_INTEGRATION=1`, root jog és a szükséges programok nélkül ezek kimaradnak; részletek: [docs/TESTING.md](docs/TESTING.md). Egyik szint sem helyettesíti a valódi USB-s, firmware-es és Windows Telepítő tesztet.
+`BMK_INTEGRATION=1`, root jog és a szükséges programok nélkül ezek kimaradnak; részletek: [docs/TESTING.hu.md](docs/TESTING.hu.md). Egyik szint sem helyettesíti a valódi USB-s, firmware-es és Windows Telepítő tesztet.
 
 ## Fejlesztési irány
 
-Elsőként az Arch/CachyOS változatot stabilizáljuk. A Debian/Ubuntu csomag ezután következik; a Fedora nem része az 1.0.0-nak. Részletek: [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md). A minden változtatásnál kötelező szabályok, a korábbi hibák tanulságai és a kiadás előtti fizikai ellenőrzőlista: [docs/INVARIANTS.md](docs/INVARIANTS.md), [docs/LESSONS.md](docs/LESSONS.md), [docs/REGRESSION_CHECKLIST.md](docs/REGRESSION_CHECKLIST.md).
+Elsőként az Arch/CachyOS változatot stabilizáljuk. A Debian/Ubuntu csomag ezután következik; a Fedora nem része az 1.0.0-nak. Részletek: [ROADMAP.hu.md](ROADMAP.hu.md), [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.hu.md](CONTRIBUTING.hu.md). A minden változtatásnál kötelező szabályok, a korábbi hibák tanulságai és a kiadás előtti fizikai ellenőrzőlista: [docs/INVARIANTS.md](docs/INVARIANTS.md), [docs/LESSONS.md](docs/LESSONS.md), [docs/REGRESSION_CHECKLIST.md](docs/REGRESSION_CHECKLIST.md).
 
 ## Windows Telepítő több belső meghajtó esetén
 
@@ -145,3 +159,5 @@ Ha a grafikus felület írás közben bezárul vagy megszakad a kapcsolata a wor
 ## Külső összetevők
 
 A BootMediaKit nem tartalmaz átmásolt Rufus alkalmazás-forráskódot. Telepítéskor a hivatalos Rufus tárolóból külön licencű UEFI:NTFS segédképet tölt le; ez harmadik féltől származó UEFI bootloader- és fájlrendszer-driver binárisokat tartalmaz. A forrásokra, szerzői jogokra és licencekre vonatkozó részletek: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+A BootMediaKit független projekt, nem áll kapcsolatban a Rufus projekttel és a Microsofttal. A Windows a Microsoft védjegye.

@@ -1,6 +1,6 @@
 """Light/dark appearance for the BootMediaKit GUI (T2, theme work; see CHANGELOG.md).
 
-Rules (T2 in docs/progress.md, docs/INVARIANTS.md C1):
+Rules (T2 in docs/history/0.4.0.md, docs/INVARIANTS.md C1):
 
 * Colours in the style sheet are semantic tokens computed from the active
   QPalette, so a light, dark or high-contrast system palette is followed.
@@ -325,6 +325,8 @@ QMainWindow {{ background: {window}; }}
 QLabel#appTitle {{ font-size: 27px; font-weight: 750; }}
 QLabel#subtitle {{ color: {secondary_text}; font-size: 9pt; }}
 QLabel#muted {{ color: {secondary_text}; }}
+QLabel#bootModeHint {{ color: {warning_text}; font-weight: 700; }}
+QLabel#bootModeHint:disabled {{ color: {disabled_text}; }}
 QLabel#version {{ color: {accent_text}; font-size: 9pt; font-weight: 650; padding-right: 10px; }}
 QLabel#sectionTitle {{ font-size: 15px; font-weight: 650; }}
 QLabel#status {{ font-weight: 600; }}

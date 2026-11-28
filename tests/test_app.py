@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QApplication
 from shiboken6 import isValid
 
 import app as gui
+import theme as gui_theme
 import ui_helpers
 import worker
 
@@ -245,8 +246,10 @@ class BootModeSelectorTests(unittest.TestCase):
         image.write_bytes(b"\0" * 4096)
         return image
 
-    def select_image(self, window, image, windows_iso):
-        with patch.object(gui, "is_windows_install_iso", return_value=windows_iso) as probe:
+    def select_image(self, window, image, windows_iso, uefi_block=None):
+        with patch.object(gui, "is_windows_install_iso", return_value=windows_iso) as probe, patch.object(
+            gui, "windows_uefi_block", return_value=uefi_block
+        ):
             window.iso_edit.setText(str(image))
             window.inspect_image(str(image))
         return probe
@@ -313,6 +316,167 @@ class BootModeSelectorTests(unittest.TestCase):
         self.assertIn("sudo pacman -S grub", window.grub_hint.text())
         self.assertIn("sudo pacman -S grub", legacy.toolTip())
         self.assertEqual(window.selected_worker_mode(), "windows")
+
+    # T1: Windows 7 and 32-bit Windows ISOs are Legacy BIOS only; decided
+    # from the ISO (iso_utils, fake here) before the password prompt.
+    BLOCK_HINTS = {
+        "windows7": "Windows 7: csak Legacy BIOS mód",
+        "x86": "32 bites Windows: csak Legacy BIOS mód",
+        "no_x64_loader": "Nincs x64 UEFI-indítófájl (efi/boot/bootx64.efi)",
+    }
+
+    def test_uefi_is_disabled_and_legacy_selected_for_legacy_only_isos(self):
+        for block, hint in self.BLOCK_HINTS.items():
+            with self.subTest(block=block):
+                window = self.make_window(grub_available=True)
+                window.select_mode("windows")
+                self.select_image(window, self.make_image("win.iso"), True, uefi_block=block)
+                uefi = window.boot_mode_combo.model().item(0)
+                legacy = window.boot_mode_combo.model().item(1)
+                self.assertTrue(window.boot_mode_combo.isEnabled())
+                self.assertFalse(uefi.isEnabled())
+                self.assertTrue(legacy.isEnabled())
+                self.assertEqual(window.boot_mode_combo.currentData(), "bios")
+                self.assertEqual(window.selected_worker_mode(), "windows-bios")
+                # The reason is shown in full in the wrapping description, not elided.
+                self.assertTrue(window.mode_description.text().startswith(hint))
+                self.assertTrue(window.mode_description.text().endswith(gui.gui_text("gui.mode.windows_legacy_only")))
+                self.assertEqual(window.grub_hint.text(), "")
+                self.assertIn(hint, uefi.toolTip())
+                self.assertIn(hint, window.boot_mode_combo.toolTip())
+                self.assertIsNone(window.process)
+
+    def test_uefi_stays_available_for_a_windows_8_1_x64_iso(self):
+        window = self.make_window(grub_available=True)
+        window.select_mode("windows")
+        self.select_image(window, self.make_image("win81.iso"), True, uefi_block=None)
+        self.assertTrue(window.boot_mode_combo.model().item(0).isEnabled())
+        self.assertTrue(window.boot_mode_combo.model().item(1).isEnabled())
+        self.assertEqual(window.selected_worker_mode(), "windows")
+        self.assertEqual(window.grub_hint.text(), "")
+        window.boot_mode_combo.setCurrentIndex(1)
+        self.assertEqual(window.selected_worker_mode(), "windows-bios")
+
+    def test_changing_the_iso_re_evaluates_the_uefi_restriction(self):
+        window = self.make_window(grub_available=True)
+        window.select_mode("windows")
+        win7, win81, win81_x86 = (self.make_image(name) for name in ("win7.iso", "win81.iso", "win81x86.iso"))
+        self.select_image(window, win7, True, uefi_block="windows7")
+        self.assertEqual(window.selected_worker_mode(), "windows-bios")
+        # Another ISO that allows UEFI: the item is enabled again and the
+        # default (UEFI) comes back, Legacy was not the user's choice.
+        self.select_image(window, win81, True, uefi_block=None)
+        self.assertTrue(window.boot_mode_combo.model().item(0).isEnabled())
+        self.assertEqual(window.selected_worker_mode(), "windows")
+        self.assertEqual(window.grub_hint.text(), "")
+        # And back to a restricted one: UEFI must not stay selected.
+        self.select_image(window, win81_x86, True, uefi_block="x86")
+        self.assertFalse(window.boot_mode_combo.model().item(0).isEnabled())
+        self.assertEqual(window.selected_worker_mode(), "windows-bios")
+        # A non-Windows image: selector inactive, UEFI item enabled, no hint.
+        self.select_image(window, self.make_image("linux.iso"), False)
+        self.assertFalse(window.boot_mode_combo.isEnabled())
+        self.assertTrue(window.boot_mode_combo.model().item(0).isEnabled())
+        self.assertEqual(window.grub_hint.text(), "")
+
+    def test_restriction_re_evaluated_without_a_text_change(self):
+        # inspect_image() alone (no textChanged in between) must also lift it.
+        window = self.make_window(grub_available=True)
+        window.select_mode("windows")
+        image = self.make_image("win.iso")
+        self.select_image(window, image, True, uefi_block="windows7")
+        with patch.object(gui, "is_windows_install_iso", return_value=True), patch.object(
+            gui, "windows_uefi_block", return_value=None
+        ):
+            window.inspect_image(str(image))
+        self.assertTrue(window.boot_mode_combo.model().item(0).isEnabled())
+        self.assertEqual(window.selected_worker_mode(), "windows")
+
+    def test_raw_mode_ignores_the_restriction_and_windows_mode_restores_it(self):
+        window = self.make_window(grub_available=True)
+        window.select_mode("windows")
+        self.select_image(window, self.make_image("win7.iso"), True, uefi_block="windows7")
+        window.select_mode("raw")
+        self.assertEqual(window.selected_worker_mode(), "raw")
+        self.assertFalse(window.boot_mode_combo.isEnabled())
+        self.assertEqual(window.grub_hint.text(), "")
+        window.select_mode("windows")
+        self.assertFalse(window.boot_mode_combo.model().item(0).isEnabled())
+        self.assertEqual(window.selected_worker_mode(), "windows-bios")
+
+    def test_legacy_only_iso_without_grub_offers_no_mode_and_cannot_start(self):
+        window = self.make_window(grub_available=False)
+        window.select_mode("windows")
+        image = self.make_image("win7.iso")
+        self.select_image(window, image, True, uefi_block="windows7")
+        self.assertFalse(window.boot_mode_combo.model().item(0).isEnabled())
+        self.assertFalse(window.boot_mode_combo.model().item(1).isEnabled())
+        self.assertIn(self.BLOCK_HINTS["windows7"], window.mode_description.text())
+        self.assertIn("sudo pacman -S grub", window.grub_hint.text())
+        self.assertIn(self.BLOCK_HINTS["windows7"], window.boot_mode_combo.toolTip())
+        self.assertIn("sudo pacman -S grub", window.boot_mode_combo.toolTip())
+        # Nothing can be chosen: the whole selector looks disabled (regression
+        # check, 2026-11-28: it looked selectable), Legacy stays the mode.
+        self.assertFalse(window.boot_mode_combo.isEnabled())
+        self.assertFalse(window.boot_mode_label.isEnabled())
+        self.assertEqual(window.selected_worker_mode(), "windows-bios")
+        warning = self.start_and_capture(window, image, grub_available=False).warning
+        self.assertIsNone(window.process)
+        self.assertEqual(warning.call_args.args[1], "Hiányzó GRUB")
+        # UEFI is not offered for this ISO, so the dialog must not suggest it.
+        self.assertEqual(warning.call_args.args[2], gui.gui_text("gui.grub.missing_legacy_only"))
+        self.assertIn("sudo pacman -S grub", warning.call_args.args[2])
+        self.assertIn("csak a Legacy BIOS mód használható", warning.call_args.args[2])
+        self.assertNotIn("UEFI (GPT) indítási módot", warning.call_args.args[2])
+
+    def test_without_grub_changing_the_iso_re_enables_the_selector(self):
+        window = self.make_window(grub_available=False)
+        window.select_mode("windows")
+        self.select_image(window, self.make_image("win7.iso"), True, uefi_block="windows7")
+        self.assertFalse(window.boot_mode_combo.isEnabled())
+        self.select_image(window, self.make_image("win81.iso"), True, uefi_block=None)
+        self.assertTrue(window.boot_mode_combo.isEnabled())
+        self.assertTrue(window.boot_mode_combo.model().item(0).isEnabled())
+        self.assertFalse(window.boot_mode_combo.model().item(1).isEnabled())
+        self.assertEqual(window.selected_worker_mode(), "windows")
+        self.select_image(window, self.make_image("win81x86.iso"), True, uefi_block="x86")
+        self.assertFalse(window.boot_mode_combo.isEnabled())
+        self.assertEqual(window.selected_worker_mode(), "windows-bios")
+        window.select_mode("raw")
+        self.assertEqual(window.selected_worker_mode(), "raw")
+        window.select_mode("windows")
+        self.assertFalse(window.boot_mode_combo.isEnabled())
+        self.assertEqual(window.selected_worker_mode(), "windows-bios")
+
+    def test_missing_grub_hint_is_bold_warning_coloured_with_a_warning_icon(self):
+        # Not by colour alone: bold text and the shape-coded warning icon, in both themes.
+        for mode in ("light", "dark"):
+            with self.subTest(mode=mode):
+                window = self.make_window(grub_available=False)
+                window.theme.set_mode(mode)
+                window.select_mode("windows")
+                self.select_image(window, self.make_image("win7.iso"), True, uefi_block="windows7")
+                window.show()
+                QApplication.processEvents()
+                hint = window.grub_hint
+                self.assertEqual(hint.objectName(), "bootModeHint")
+                self.assertTrue(hint.font().bold())
+                # The colour is the theme's warning text token (contrast-checked
+                # in tests/test_theme.py), and it is readable on this window.
+                color = hint.palette().color(hint.foregroundRole())
+                self.assertIn(f"QLabel#bootModeHint {{ color: {color.name()}; font-weight: 700; }}", window.styleSheet())
+                background = window.palette().color(window.backgroundRole())
+                self.assertGreaterEqual(gui_theme.contrast_ratio(color, background), gui_theme.TEXT_CONTRAST)
+                self.assertFalse(window.boot_mode_hint_icon.isHidden())
+                self.assertFalse(window.boot_mode_hint_icon.pixmap().isNull())
+                self.assertEqual(window.boot_mode_hint_icon.accessibleName(), gui.status_accessible_name("warning"))
+
+    def test_hint_icon_is_hidden_while_there_is_nothing_to_warn_about(self):
+        window = self.make_window(grub_available=True)
+        window.select_mode("windows")
+        self.select_image(window, self.make_image("win7.iso"), True, uefi_block="windows7")
+        self.assertEqual(window.grub_hint.text(), "")
+        self.assertTrue(window.boot_mode_hint_icon.isHidden())
 
     def test_legacy_item_is_enabled_without_hint_when_grub_is_present(self):
         window = self.make_window(grub_available=True)
@@ -492,6 +656,44 @@ class BootModeSelectorTests(unittest.TestCase):
         self.assertIn("UEFI (GPT) indítási módot használd", details)
         self.assertNotIn("UEFI módban NEM", details)
 
+    def test_legacy_only_iso_starts_the_bios_worker_with_its_own_warning(self):
+        window = self.make_window()
+        window.select_mode("windows")
+        image = self.make_image("win7.iso")
+        self.select_image(window, image, True, uefi_block="windows7")
+        warning = self.start_and_capture(window, image)
+        args = window.process.arguments()
+        self.assertEqual(args[1], "windows-bios")
+        details = warning.call_args_list[0].args[1]
+        self.assertIn("indítási mód: Legacy BIOS (MBR)", details)
+        self.assertIn("Ehhez az ISO-hoz az UEFI (GPT) mód nem használható", details)
+        self.assertNotIn("UEFI (GPT) indítási módot használd", details)
+
+    def test_uefi_start_is_refused_for_a_legacy_only_iso_before_the_password_prompt(self):
+        # The selector does not offer it; this guards the start itself.
+        window = self.make_window()
+        window.select_mode("windows")
+        image = self.make_image("win7.iso")
+        self.select_image(window, image, True, uefi_block="windows7")
+        window.boot_mode_combo.setCurrentIndex(0)
+        self.assertEqual(window.selected_worker_mode(), "windows")
+        confirm = self.start_and_capture(window, image)
+        self.assertIsNone(window.process)
+        confirm.assert_not_called()
+        self.assertEqual(confirm.warning.call_args.args[1], gui.gui_text("gui.boot_mode.uefi_unavailable_title"))
+        self.assertIn(self.BLOCK_HINTS["windows7"], confirm.warning.call_args.args[2])
+
+    def test_finished_operation_keeps_the_uefi_restriction(self):
+        window = self.make_window()
+        window.select_mode("windows")
+        image = self.make_image("win7.iso")
+        self.select_image(window, image, True, uefi_block="x86")
+        self.start_and_capture(window, image)
+        window.set_busy(False)
+        self.assertTrue(window.boot_mode_combo.isEnabled())
+        self.assertFalse(window.boot_mode_combo.model().item(0).isEnabled())
+        self.assertEqual(window.selected_worker_mode(), "windows-bios")
+
     def test_legacy_start_is_refused_when_grub_disappeared(self):
         window, image = self.windows_iso_window()
         window.boot_mode_combo.setCurrentIndex(1)
@@ -499,6 +701,8 @@ class BootModeSelectorTests(unittest.TestCase):
         self.assertIsNone(window.process)
         self.assertEqual(warning.call_args.args[1], "Hiányzó GRUB")
         self.assertIn("sudo pacman -S grub", warning.call_args.args[2])
+        # For an ISO that allows UEFI the earlier advice stays.
+        self.assertIn("vagy válaszd az UEFI (GPT) indítási módot", warning.call_args.args[2])
 
     def test_raw_mode_still_passes_the_raw_worker_mode(self):
         window = self.make_window()

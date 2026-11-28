@@ -1,12 +1,14 @@
+English | [Magyar](README.hu.md)
+
 # BootMediaKit
 
 BootMediaKit is an open-source Linux desktop application for creating bootable USB media from ISO and raw disk-image files. The interface is built with Python and PySide6. Disk-writing operations are delegated to a dedicated root-owned worker wrapper through a BootMediaKit-specific Polkit action. The GUI itself remains unprivileged.
 
-**Version:** `0.4.0` (stable release, 2026-11-27)  
+**Version:** `0.5.0` (stable release, 2026-11-28)  
 **Current platform target:** Arch Linux family (initial development and testing on CachyOS)  
 **Application license:** GNU GPL-3.0-only
 
-> 0.4.0 makes the interface independent of the desktop environment; it adds no new write function. The appearance follows the system's light/dark setting as reported by Qt (dark when it cannot be determined), with a sun/moon switch for a manual light or dark mode; the layout adapts to the screen, with a documented minimum window of 880×550 logical pixels; without a polkit authentication agent the program shows a clear error. The three write modes (Linux DD/RAW, Windows UEFI, Windows Legacy BIOS) are unchanged, and new writer fingerprint tests pin their command sequences. The automated GitHub Actions checks passed (384 unit, packaging and offscreen GUI tests; 10 loop-device integration tests as root, including QEMU/SeaBIOS boots of Legacy media), and the same tests passed on the maintainer's CachyOS system. Physically checked for 0.4.0: KDE Plasma (Wayland) on the main computer and, in virtual machines, GNOME (Wayland), XFCE, Cinnamon and MATE (X11) and LXQt: light, dark and automatic appearance, 1280×800 and 1366×768 at 100 % and 125 % without a page scrollbar, and resolution changes while running. On the main computer, Linux Mint DD/RAW media (UEFI and Legacy BIOS) and Windows 11 26H2 UEFI and Legacy media written with this release booted. These results describe the tested configurations, not universal compatibility. BootMediaKit is not a full Rufus feature replacement.
+> 0.5.0 checks the Windows 7 and Windows 8.1 installers on their own and promises only what was measured (see [Tested Windows versions](#tested-windows-versions)): Windows 7 SP1 in Legacy BIOS mode only, Windows 8.1 with Update x64 in Legacy BIOS and UEFI mode, Windows 8.1 x86 in Legacy BIOS mode only. The interface reads the ISO before the password prompt and does not offer the UEFI mode for Windows 7, 32-bit Windows or an ISO without `efi/boot/bootx64.efi`; a split install image (`install.swm`) is recognised. The three write modes (Linux DD/RAW, Windows UEFI, Windows Legacy BIOS) are unchanged, as the writer fingerprint tests show. The automated GitHub Actions checks passed (418 unit, packaging and offscreen GUI tests; 10 loop-device integration tests as root, including QEMU/SeaBIOS boots of Legacy media), and the unit tests passed on the maintainer's CachyOS system. Physically checked for 0.5.0 on the main computer: Linux Mint DD/RAW media (UEFI and Legacy BIOS), Windows UEFI (Windows 10/11) and Windows Legacy media, and the GUI at the 880×550 minimum; the Windows 7 and 8.1 results come from a virtual machine and two physical computers. These results describe the tested configurations, not universal compatibility. BootMediaKit is not a full Rufus feature replacement.
 
 ## Current capabilities
 
@@ -17,7 +19,7 @@ BootMediaKit is an open-source Linux desktop application for creating bootable U
 - Partition/filesystem/label details in the destructive confirmation, plus a second confirmation for large or non-removable USB devices.
 
 
-- Responsive PySide6 interface that uses the system font and Qt's own high-DPI scaling: one column on tall screens, two columns with compact spacing on short ones. The minimum window size is 880×550 logical pixels (it fits at 1024×640 logical pixels, the size of a 1280×800 screen at 125 %, with the window frame and a panel under XFCE, and at 1280×720 with 125 % under KDE Plasma; not checked on a real laptop screen); at or above it the page has no scrollbar and only the log scrolls inside its box. Below it (for example with a very large system font) the page scrolls instead of hiding a control. This is checked by offscreen tests with two fonts. On real desktops it was checked on KDE Plasma (Wayland, CachyOS) and, in virtual machines, on GNOME (Wayland), XFCE, Cinnamon and MATE (X11) and LXQt (see [docs/progress.md](docs/progress.md) and [docs/TESTING.md](docs/TESTING.md)).
+- Responsive PySide6 interface that uses the system font and Qt's own high-DPI scaling: one column on tall screens, two columns with compact spacing on short ones. The minimum window size is 880×550 logical pixels (it fits at 1024×640 logical pixels, the size of a 1280×800 screen at 125 %, with the window frame and a panel under XFCE, and at 1280×720 with 125 % under KDE Plasma; not checked on a real laptop screen); at or above it the page has no scrollbar and only the log scrolls inside its box. Below it (for example with a very large system font) the page scrolls instead of hiding a control. This is checked by offscreen tests with two fonts. On real desktops it was checked on KDE Plasma (Wayland, CachyOS) and, in virtual machines, on GNOME (Wayland), XFCE, Cinnamon and MATE (X11) and LXQt (see [docs/history/0.4.0.md](docs/history/0.4.0.md) and [docs/TESTING.md](docs/TESTING.md)).
 - Light/dark appearance that follows the system (dark when it cannot be determined), with a sun/moon quick switch at the top right; its menu restores the system mode.
 - Live elapsed-time display for the actual USB creation operation.
 - Original BootMediaKit application icon for the window, taskbar and application menu.
@@ -30,7 +32,7 @@ BootMediaKit is an open-source Linux desktop application for creating bootable U
   - a large NTFS Basic Data partition containing the original Windows ISO files;
   - a 1 MiB FAT `BMK_EFI` UEFI:NTFS helper partition at the end of the drive. Its GPT type is Microsoft Basic Data (not EFI System), with NoDriveLetter (GUID-specific bit 63); its GPT partition name and FAT volume label are both `BMK_EFI`.
 - Prepare Windows installation media for **Legacy BIOS/CSM** boot, selected with the "Indítási mód" (boot mode) control: an MBR disk with one active NTFS partition holding the original Windows ISO files, and the GNU GRUB i386-pc boot loader, which starts the ISO's own Windows `bootmgr`. See [Windows Legacy BIOS/MBR workflow](#windows-legacy-biosmbr-workflow).
-- Keep `install.esd`, `install.wim`, and all other Windows setup files unchanged. No ESD-to-WIM conversion or SWM splitting is needed in this mode.
+- Keep `install.esd`, `install.wim`, and all other Windows setup files unchanged. No ESD-to-WIM conversion or SWM splitting is needed in this mode; an already split image (`install.swm`, `install2.swm`, …) is recognised and copied unchanged.
 - Verify the upstream UEFI:NTFS image before use and verify the written helper partition by reading it back.
 - Preserve the source Windows ISO volume label on the large NTFS partition; reserve `BMK_EFI` for the small helper partition.
 - Prefer the in-kernel NTFS3 driver for Windows ISO file copying, with ntfs-3g as a compatibility fallback.
@@ -57,13 +59,13 @@ On the hardware used for release validation, the standard Windows 11 26H2 x64 in
 
 ## Windows Legacy BIOS/MBR workflow
 
-For computers without UEFI, or with UEFI in CSM (legacy) mode, choose the Windows mode and set **Indítási mód** to **Legacy BIOS (MBR)**. The selector is active only for a recognised Windows installation ISO; UEFI (GPT) stays the default.
+For computers without UEFI, or with UEFI in CSM (legacy) mode, choose the Windows mode and set **Indítási mód** to **Legacy BIOS (MBR)**. The selector is active only for a recognised Windows installation ISO; UEFI (GPT) stays the default. For a Windows 7 ISO, a 32-bit (x86) Windows ISO or an ISO without `efi/boot/bootx64.efi`, UEFI (GPT) cannot be selected: Legacy BIOS (MBR) is chosen automatically when the ISO is selected, and the mode description says why.
 
 BootMediaKit then creates an MBR partition table with a single active NTFS partition (type `7`) from 1 MiB to the end of the drive, copies the original Windows ISO files to it, and runs `grub-install` from the `grub` package installed on your computer. The BIOS loads GRUB's boot code from the MBR, GRUB's core image from the gap before the partition, and its modules and `grub.cfg` from the `/grub` directory on the NTFS partition. `grub.cfg` starts the Windows Boot Manager with `ntldr /bootmgr`, and Windows Setup continues from there. The SHA-256 verification covers the ISO files only; `/grub` is added afterwards.
 
 - **No bundled boot code.** BootMediaKit neither contains nor downloads boot code for this mode, and it does not copy Microsoft MBR/boot-sector code from any project. The boot code is written by your system's own `grub-install`.
 - **The host stays untouched.** `grub-install` runs only with `--target=i386-pc`, with `--boot-directory` pointing at the USB drive's own NTFS mountpoint, and with the re-validated USB device as its last argument. BootMediaKit never runs an EFI `grub-install`, `grub-mkconfig` or `efibootmgr`, and it refuses the computer's root directory, `/boot`, `/efi` and anything below them as the boot directory; the boot directory must be the USB partition's own mountpoint.
-- **Made for Legacy boot.** The drive is made for Legacy BIOS/CSM boot. It does **not** boot on UEFI firmware without an NTFS driver (for example QEMU's OVMF). The ISO's own `efi/boot/bootx64.efi` is copied too, however, so on a computer whose UEFI firmware reads NTFS it may also start in UEFI mode. Do not rely on that: for UEFI computers use the UEFI (GPT) boot mode. The confirmation dialog repeats this.
+- **Made for Legacy boot.** The drive is made for Legacy BIOS/CSM boot. It does **not** boot on UEFI firmware without an NTFS driver (for example QEMU's OVMF). The ISO's own `efi/boot/bootx64.efi` is copied too, however, so on a computer whose UEFI firmware reads NTFS it may also start in UEFI mode. Do not rely on that: for UEFI computers use the UEFI (GPT) boot mode where the ISO allows it; for Windows 7 and 32-bit Windows, which are Legacy only, enable CSM (Legacy) boot instead. The confirmation dialog repeats this.
 - **Older computers.** The mode is meant for older machines. Newer Windows installers check hardware requirements and may refuse to install on an old computer; that is Windows Setup's decision, not a problem of the USB drive.
 - Requirements and refusals: drives of 2 TiB or more are refused (MBR limit); 512-byte logical sectors are required, as in the UEFI mode; Windows XP/Server 2003-style ISOs (an `i386` directory without `bootmgr`) are not supported; an ISO that already has a `grub` entry in its root is refused rather than overwritten. Without `grub-install` and `/usr/lib/grub/i386-pc` the Legacy option is disabled in the GUI.
 - Testing: automated tests write the media to a loop device with the production writer and boot it in QEMU/SeaBIOS up to a test `bootmgr`. Physical tests with real Windows ISOs and computers are tracked in [docs/progress.md](docs/progress.md) for the current version and in [docs/history/](docs/history/) for earlier ones.
@@ -77,6 +79,18 @@ BootMediaKit then creates an MBR partition table with a single active NTFS parti
 - Physical UEFI installation tests for Windows 10 and Windows 11 IoT Enterprise LTSC x64 completed successfully on the tested system(s). The standard Windows 11 26H2 x64 ISO was also tested with Secure Boot enabled and disabled and reached the Setup disk-selection screen; installation beyond that point was not verified.
 - USB file verification checks file sizes and SHA-256 hashes after copying. It does not validate the Windows ISO publisher signature or the authenticity of the ISO itself.
 - The automatic light/dark mode follows what Qt reports. Under GNOME, Qt may take it from the GTK theme name: with a dark GTK theme (for example `adw-gtk3-dark`) the automatic mode is dark even when GNOME Settings select the light appearance (measured on GNOME 51.1). The manual light or dark mode in the menu overrides it.
+
+### Tested Windows versions
+
+Windows support covers only the combinations below. They were measured by the maintainer with Hungarian-language installer images; other languages were not tested separately. "Disk selection" means that Windows Setup loaded and reached its disk-selection screen; on physical machines the installation was not continued from there.
+
+- **Windows 7 SP1:** Legacy BIOS (MBR) mode only; the UEFI mode is not supported, and the program does not offer it for a Windows 7 ISO. Measured with the official x64 and x86 images (in a virtual machine the installation finished and the desktop started; on a physical machine Setup reached disk selection) and with a third-party integrated x64 image (on two physical machines Setup reached disk selection; in a virtual machine the file copy reached Setup's first restart). The official Windows 7 media contains no USB 3 driver, so on a USB 3 port Setup may not find the drive or may ask for a driver (seen on one machine even with the integrated image); use a USB 2 port. This is a known Windows 7 limitation, not a BootMediaKit fault.
+- **Windows 8.1 with Update x64:** Legacy BIOS and UEFI mode. UEFI: in a virtual machine the installation finished and Windows started; on a physical machine Setup reached disk selection. Legacy: in a virtual machine and on a physical machine Setup reached disk selection; in the virtual machine the file copy reached Setup's first restart.
+- **Windows 8.1 with Update x86:** Legacy BIOS mode only (Setup reached disk selection in a virtual machine and on a physical machine). 32-bit UEFI is not supported for any image.
+- **Windows 8 (without 8.1):** not tried.
+- **Secure Boot:** not tested with Windows 7 or Windows 8.1 media.
+
+The detailed records are in [docs/progress.md](docs/progress.md) (in Hungarian) and the ISO list in [docs/TESTING.md](docs/TESTING.md).
 
 ## Install on Arch-based systems
 
@@ -142,3 +156,5 @@ If the graphical interface is closed or its connection to the worker is lost whi
 ## Third-party components
 
 BootMediaKit does not contain copied Rufus application source code. It downloads a separately licensed UEFI:NTFS helper image from the pinned upstream Rufus repository at install time; that image contains third-party UEFI bootloader and filesystem-driver binaries. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution, source repositories and license references.
+
+BootMediaKit is an independent project; it is not affiliated with the Rufus project or with Microsoft. Windows is a trademark of Microsoft.
