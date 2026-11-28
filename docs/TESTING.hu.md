@@ -2,6 +2,44 @@
 
 # Tesztelés
 
+## BootMediaKit 0.5.0 — Stabil kiadás (2026-11-28)
+
+A 0.5.0 a Windows 7 és Windows 8.1 telepítőket külön-külön ellenőrzi, és csak azt ígéri, amit mértünk. A GUI az indítási módot az ISO alapján, a jelszókérés előtt dönti el (Windows 7 és 32 bites Windows: csak Legacy BIOS). A három writer nem változott: a writer-ujjlenyomat tesztek változatlanul sikeresek; a worker egyetlen változása egy tájékoztató üzenet szövege.
+
+### Automatizált ellenőrzések
+
+A GitHub Actions tesztsor sikeres a kiadási commit előtti utolsó commiton, amelynek programfájljai azonosak a kiadáséval: [46183090068-as futás](https://github.com/rsanya87/bootmediakit/actions/runs/46183090068) (`998cd98`). A kiadási commit csak a dokumentációt és a verziószámot változtatja. A munkafolyamat ezeket futtatja:
+
+- 418 egység-, csomagolási, offscreen GUI-, téma-, elrendezési, pszeudo-locale, üzenetazonosító-, célállapot-, terminál-megszakítás- és writer-ujjlenyomat teszt (a 0.5.0 elején 390); új: a GUI-oldali ISO-vizsgálat hamis 7z-kimenettel, az indítási mód választójának UEFI-korlátozása és egy „csak Legacy” elrendezési állapot, a worker UEFI-előellenőrzése a teszt-ISO-k szerkezetét követő fájlfákon, valamint a kétnyelvű dokumentum-ellenőrzések.
+- A tíz loop-eszközös integrációs teszt rootként, `BMK_INTEGRATION_REQUIRED=1` és `BMK_QEMU=1` mellett, változatlanul; a CI-ben nincs OVMF-indítási teszt (a 0.6.0-ra került).
+
+Ugyanezek az egység- és GUI-tesztek (418, kihagyás nélkül) a karbantartó CachyOS gépén is sikeresek 2026-11-28-án (Python 3.14.10, PySide6 6.12.0, Qt 6.12.1), a kiadáséval azonos programfájlokkal; a Claude Code futtatta őket ott. A rootként futó integrációs teszteket ehhez a kiadáshoz azon a gépen nem futtattuk (root kell hozzájuk); a CI-ben sikeresek.
+
+### Fizikai ellenőrzés a 0.5.0-hoz
+
+A karbantartó jelentése, 2026-11-28. A pendrive-ok a 0.4.0 kiadással készültek (a writerek a 0.5.0-ban nem változtak); magyar nyelvű képek; az ISO-k listája: [ISO-tesztkészlet (0.5.0)](#iso-tesztkészlet-050). VM: QEMU/KVM, a pendrive USB 2.0 EHCI-n (`removable=on`), Legacy = SeaBIOS, UEFI = OVMF Secure Boot nélkül. Fizikai gépeken a Secure Boot nem volt bekapcsolva (a gyári alapállapot nem ellenőrzött).
+
+- **I1, Windows 7 SP1 x64, Legacy:** VM: a Telepítő kiadáslista és termékkulcs nélkül eljutott a lemezválasztóig, a telepítés befejeződött, és a 64 bites asztal elindult. Fizikai (Lenovo G565): a Telepítő eljutott a lemezválasztóig.
+- **I2, Windows 7 SP1 x86, Legacy:** VM: a Telepítő eljutott a lemezválasztóig; a telepítés (a célról folytatva) befejeződött, és az asztal elindult. Fizikai (Lenovo G565): a Telepítő eljutott a lemezválasztóig.
+- **I3, Windows 8.1 with Update x64:** Legacy: VM-ben és fizikai gépen (Lenovo G565) a Telepítő termékkulcsot kért (kiadáslista nélkül), és eljutott a lemezválasztóig; a VM-ben a fájlmásolás eljutott az első újraindításig. UEFI: VM: a teljes telepítés befejeződött, és az első újraindítás után a Windows 8.1 Pro x64 a célról elindult; fizikai (Gigabyte 970A-DS3P, UEFI CSM nélkül): a Telepítő eljutott a lemezválasztóig.
+- **I4, Windows 8.1 with Update x86, Legacy:** VM-ben és fizikai gépen (Lenovo G565) a Telepítő termékkulcsot kért, és eljutott a lemezválasztóig; a VM-ben a fájlmásolás eljutott az első újraindításig.
+- **I5, harmadik féltől származó, integrált Windows 7 SP1 x64 kép, Legacy:** VM: kiadáslista, a Telepítő eljutott a lemezválasztóig, és a nagy `install.wim` másolása eljutott az első újraindításig (27 perc). Fizikai: a Gigabyte alaplap USB 3 portján a Telepítő drivert kért; az USB 2 portján és a Lenovo G565-ön (csak USB 2) eljutott a lemezválasztóig.
+- **I5 UEFI módban (extra, támogatási ígéret nélkül):** mindhárom környezetben sikertelen (VM: „BlInitializeLibrary failed”; két fizikai gép a „Starting Windows” feliratnál megállt).
+- **UEFI-elutasítás a GUI-ban (fejlesztői build, a jelszókérés előtt):** az I1, I2, I4 és I5 esetén az UEFI-elem szürke, a Legacy BIOS van kiválasztva, és a leírás megadja az okot; az I3 és egy Windows 11 x64 ISO esetén az UEFI választható és kiválasztott marad.
+- **Megfigyelés:** a Legacy-írás után UEFI módban írt pendrive BIOS-os laptopon „GRUB” felirattal és villogó kurzorral megáll; az első 440 bájtban a korábbi GRUB boot-kód maradt (kezelés: 0.6.0).
+- **Írási regresszió a fő gépen** (`docs/REGRESSION_CHECKLIST.md`, fejlesztői build), jelentve 2026-11-28: (1) Linux RAW (Linux Mint XFCE): kiírás visszaolvasással és ellenőrzéssel, hibátlan; a pendrive Legacy BIOS és UEFI módban is elindult; RAW módban kiválasztott Windows ISO-nál megjelent a „Windows ISO észlelve” figyelmeztetés (várt viselkedés). (2) Windows UEFI (Windows 10/11): az `sfdisk -d` GPT-t mutatott, az adatpartíció az ISO címkéjével, mellette a `BMK_EFI` (2048 szektor, `attrs=GUID:63`); UEFI-s gépen a Telepítő eljutott a lemezválasztóig; az UEFI az alapértelmezett, a Legacy is választható; a másolás közben az új `copy_file_range` tartalék-üzenet egyszer megjelent, az új szöveggel. (3) Windows Legacy: a `wipefs` csak `dos` sort mutatott; `sfdisk -d`: `dos`, egy NTFS partíció, `type=7`, bootable; Windows 7 ISO-nál a Legacy automatikusan kiválasztódott; Legacy gépen a Telepítő eljutott a lemezválasztóig. (4) Minden gép normálisan elindult a pendrive-ról indítás és a Telepítő megszakítása után; a karbantartó gépén nem történt változás. (6) GUI a 880×550-es minimumon: minden szöveg és elem a helyén, nincs levágott vagy lelógó szöveg, nincs görgetősáv (az 5. pont javítása után újra ellenőrzendő). (5) GRUB nélkül, Windows 7 ISO-val: a letiltás működött (semmi nem választható; az „USB elkészítése” jelszókérés nélkül a „Hiányzó GRUB” ablakot adta), de három dolog megtévesztő volt: az ablak az UEFI módot javasolta, amelyet ez az ISO nem enged; az összecsukott választó választhatónak látszott; a „Legacy nem elérhető: sudo pacman -S grub” tipp kipontozva, nehezen észrevehetően jelent meg. A kiadás előtt javítva (az ablak szövege a csak Legacy-ISO-knál, letiltott választó, a tipp külön sorban, félkövéren, figyelmeztető színnel és ikonnal); a javítást a karbantartó 880×550-en képernyőképekkel megerősítette (Windows 7 ISO-nál az új „Hiányzó GRUB” szöveg UEFI-tanács nélkül, a letiltott választó, a tipp és az ISO-csere); az UEFI-t engedő ISO-k ablakszövegét automatizált teszt fedi, élőben nem ellenőriztük. Windows Legacy megfigyelés: a folyamatjelző a partíciók után 42%-ra ugrik, mint UEFI módban.
+
+### Kiadási elfogadási jegyzőkönyv
+
+- Minden Windows-verzió legalább egy Legacy konfigurációban tesztelt; a Windows 8.1 UEFI külön dokumentálva: sikeres (fizikai/VM).
+- A Windows 7 UEFI-elutasítás tesztelt és érthető: sikeres (GUI, a karbantartó ellenőrzése; a worker előellenőrzésének egységtesztjei).
+- Az ISO-k hash-e és pontos verziója rögzítve: sikeres ([ISO-tesztkészlet (0.5.0)](#iso-tesztkészlet-050)).
+- A Windows 10/11 és a Linux RAW út nem regresszált; a writer-ujjlenyomat tesztek változatlanok: sikeres (regressziós ellenőrzőlista, CI).
+- A README-k csak bizonyított kompatibilitást állítanak: sikeres (átnézés).
+- Jóváhagyott eltérések (a T3 OVMF-ellenőrzése a 0.6.0-ra került; a worker UEFI-hibaüzenete változatlan): lásd [docs/progress.md](progress.md) (a kiadás után a `docs/history/0.5.0.md`-be kerül).
+- Ismert szépséghibák, javításuk a 0.6.0-ban: az állapotsor kék folyamatjelző ikonja nem animál (minden fázisban statikus ikon); Windows módokban a folyamatjelző a partíciók után rögtön kb. 42%-ra ugrik, és a vége felé, az adatok kiírása alatt megáll. Funkcionális hatásuk nincs.
+- Nem tesztelt: Secure Boot Windows 7 / 8.1 adathordozóval; Windows 8 (8.1 nélkül); a magyartól eltérő nyelvek; teljes telepítés fizikai gépen; a Windows 8.1 x64 teljes telepítése Legacy módban (a VM-futás az első újraindításnál megállt); az UEFI-t engedő ISO-k régi „Hiányzó GRUB” szövege élőben.
+
 ## BootMediaKit 0.4.0 — Stabil kiadás (2026-11-27)
 
 A 0.4.0 a grafikus felületet függetleníti az asztali környezettől (megjelenés, elrendezés, DPI, a polkit-ügynök hibái), és azonosítókat ad a worker eseményeihez. A három writer nem változott: a writer-ujjlenyomat tesztek, amelyek a 0.3.0-s kóddal, minden más változtatás előtt készültek, a kiadáson változtatás nélkül sikeresek.

@@ -4,7 +4,7 @@ Ez a fájl a fejlesztés belső állapotkövetője: az aktuális verzió feladat
 
 A feladat akkor tekinthető késznek, ha az automatizált ellenőrzések és a hozzájuk tartozó valós eszközös tesztek eredménye is rögzítve van.
 
-## 0.5.0 — Fejlesztés alatt: Windows 7 (Legacy) és Windows 8/8.1 (Legacy és UEFI) minősítése
+## 0.5.0 — Stabil kiadás (2026-11-28): Windows 7 (Legacy) és Windows 8/8.1 (Legacy és UEFI) minősítése
 
 A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák: [docs/LESSONS.md](LESSONS.md), a kiadás előtti fizikai ellenőrzőlista: [docs/REGRESSION_CHECKLIST.md](REGRESSION_CHECKLIST.md).
 
@@ -17,7 +17,7 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 - [x] T2. Windows 7 UEFI elutasítása érthető hibával (fail-closed) — *a GUI-oldali elutasítást a T1 adja (a gazda ellenőrizte, 2026-11-28), a worker `scan_windows_iso` UEFI-elutasítását fájlfás tesztek rögzítik; a worker hibaüzenete a 0.5.0-ban változatlan (jóváhagyott eltérés, lent)*
 - [ ] T3. Loop/QEMU ellenőrzés a termelési íróval (SeaBIOS, OVMF) a minősített változatokra, ahol lehetséges — *a 0.6.0-ra halasztva (jóváhagyott eltérés, lent)*
 - [x] T4. Dokumentáció: csak bizonyított kompatibilitás — *README-k „Tested Windows versions” / „Kipróbált Windows-verziók”, ROADMAP „Decisions made” / „Meghozott döntések” (2026-11-28)*
-- [ ] T5. Kiadási commit
+- [x] T5. Kiadási commit
 
 ### Meghozott döntések
 
@@ -94,4 +94,4 @@ A VM-es és a fizikai eredményt csak a gazda jelentheti; a jegyzőkönyvben kü
 
 **Minden kiadás előtt**
 
-- [ ] A [REGRESSION_CHECKLIST.md](REGRESSION_CHECKLIST.md) kötelező pontjai.
+- [x] A [REGRESSION_CHECKLIST.md](REGRESSION_CHECKLIST.md) kötelező pontjai. *(A gazda jelentése, 2026-11-28, a fejlesztői build a fő gépen: az 1–4. és a 6. pont rendben; az 5. pont (GRUB nélkül, Windows 7 ISO) három megtévesztő jelensége a `998cd98`-ban javítva, és a gazda képernyőképen megerősítette (az új „Hiányzó GRUB” szöveg, a letiltott választó, a tipp, az ISO-csere, 880×550-en); a régi szöveg ágát az automatizált teszt fedi. Részletek: [TESTING.hu.md](TESTING.hu.md), 0.5.0.)*

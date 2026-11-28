@@ -2,6 +2,44 @@ English | [Magyar](TESTING.hu.md)
 
 # Testing
 
+## BootMediaKit 0.5.0 — Stable release (2026-11-28)
+
+0.5.0 checks the Windows 7 and Windows 8.1 installers on their own and promises only what was measured. The GUI decides the boot mode from the ISO before the password prompt (Windows 7 and 32-bit Windows: Legacy BIOS only). The three writers are unchanged: the writer fingerprint tests pass unmodified; the only worker change is the text of one informational message.
+
+### Automated checks
+
+The GitHub Actions suite passed on the last commit before the release commit, whose program files are identical to the release: [run 46183090068](https://github.com/rsanya87/bootmediakit/actions/runs/46183090068) (`998cd98`). The release commit changes only documentation and the version number. The workflow runs:
+
+- 418 unit, packaging, offscreen GUI, theme, layout, pseudo-locale, message identifier, target state, terminal interrupt and writer fingerprint tests (390 at the start of 0.5.0); new: GUI-side ISO inspection with fake 7z output, the UEFI restriction of the boot mode selector and a "Legacy only" layout state, the worker's UEFI pre-check on file trees shaped like the test ISOs, and the bilingual document checks.
+- The ten loop-device integration tests as root with `BMK_INTEGRATION_REQUIRED=1` and `BMK_QEMU=1`, unchanged; CI has no OVMF boot test (moved to 0.6.0).
+
+The same unit and GUI tests (418, none skipped) passed on the maintainer's CachyOS system on 2026-11-28 (Python 3.14.10, PySide6 6.12.0, Qt 6.12.1), with program files identical to the release; Claude Code ran them there. The root integration tests were not run on that machine for this release (they need root); they passed in CI.
+
+### Physical validation confirmed for 0.5.0
+
+Reported by the maintainer on 2026-11-28. Drives written with the 0.4.0 release (the writers are unchanged in 0.5.0); Hungarian-language images; the ISO list is in [ISO test set (0.5.0)](#iso-test-set-050). VM: QEMU/KVM, drive on USB 2.0 EHCI (`removable=on`), Legacy = SeaBIOS, UEFI = OVMF without Secure Boot. On physical machines Secure Boot was not enabled (the factory default was not checked).
+
+- **I1, Windows 7 SP1 x64, Legacy:** VM: Setup reached disk selection without an edition list or product key, the installation finished and the 64-bit desktop started. Physical (Lenovo G565): Setup reached disk selection.
+- **I2, Windows 7 SP1 x86, Legacy:** VM: Setup reached disk selection; the installation finished (after continuing from the target disk) and the desktop started. Physical (Lenovo G565): Setup reached disk selection.
+- **I3, Windows 8.1 with Update x64:** Legacy: VM and physical (Lenovo G565): Setup asked for a product key (no edition list) and reached disk selection; in the VM the file copy reached the first restart. UEFI: VM: the full installation finished and Windows 8.1 Pro x64 started from the target after the first restart; physical (Gigabyte 970A-DS3P, UEFI without CSM): Setup reached disk selection.
+- **I4, Windows 8.1 with Update x86, Legacy:** VM and physical (Lenovo G565): Setup asked for a product key and reached disk selection; in the VM the file copy reached the first restart.
+- **I5, third-party integrated Windows 7 SP1 x64 image, Legacy:** VM: edition list, Setup reached disk selection, and the copy of the large `install.wim` reached the first restart (27 minutes). Physical: on the Gigabyte board's USB 3 port Setup asked for a driver; on its USB 2 port and on the Lenovo G565 (USB 2 only) Setup reached disk selection.
+- **I5 in UEFI mode (extra, no support promise):** failed in all three environments (VM: "BlInitializeLibrary failed"; two physical machines stopped at "Starting Windows").
+- **UEFI rejection in the GUI (development build, before the password prompt):** for I1, I2, I4 and I5 the UEFI item is greyed out, Legacy BIOS is selected and the description gives the reason; for I3 and a Windows 11 x64 ISO the UEFI mode stays selectable and selected.
+- **Observation:** a drive written in UEFI mode after a Legacy write, started on a BIOS-only laptop, stops at a "GRUB" text with a blinking cursor; the first 440 bytes still held the earlier GRUB boot code (handling: 0.6.0).
+- **Write regression on the main computer** (`docs/REGRESSION_CHECKLIST.md`, development build), reported 2026-11-28: (1) Linux RAW (Linux Mint XFCE): written with read-back and verification, no error; the drive started in Legacy BIOS and in UEFI mode; a Windows ISO selected in RAW mode showed the "Windows ISO észlelve" warning (expected). (2) Windows UEFI (Windows 10/11): `sfdisk -d` showed GPT with the data partition named after the ISO label and `BMK_EFI` (2048 sectors, `attrs=GUID:63`); on a UEFI computer Setup reached disk selection; UEFI is the default and Legacy can be chosen; during the copy the new `copy_file_range` fallback message appeared once with the new text. (3) Windows Legacy: `wipefs` showed only `dos`; `sfdisk -d`: `dos`, one NTFS partition `type=7`, bootable; a Windows 7 ISO selected Legacy automatically; on a Legacy computer Setup reached disk selection. (4) Every computer started normally after booting from the drive and leaving Setup; nothing changed on the maintainer's computer. (6) GUI at the 880×550 minimum: every text and control in place, nothing cut off or overflowing, no scrollbar (to be checked again after the item 5 fix). (5) Without GRUB, with a Windows 7 ISO: the restriction worked (nothing selectable; "USB elkészítése" gave the "Hiányzó GRUB" dialog without a password prompt), but three things were misleading: the dialog suggested the UEFI mode, which this ISO does not allow; the closed selector looked selectable; the "Legacy nem elérhető: sudo pacman -S grub" hint was elided and easy to miss. Fixed before the release (dialog text for Legacy-only ISOs, disabled selector, the hint on its own line in bold with the warning colour and icon); the maintainer confirmed the fix from screenshots at 880×550 (the new "Hiányzó GRUB" text for a Windows 7 ISO without the UEFI suggestion, the disabled selector, the hint and ISO changes); the dialog text for ISOs that allow UEFI is covered by an automated test, not checked live. Windows Legacy observation: the progress bar jumps to 42 % after partitioning, as in UEFI mode.
+
+### Release acceptance record
+
+- Every Windows version tested in at least one Legacy configuration; Windows 8.1 UEFI documented separately: passed (physical/VM).
+- Windows 7 UEFI rejection tested and understandable: passed (GUI, maintainer's check; worker pre-check unit tests).
+- ISO hashes and exact versions recorded: passed ([ISO test set (0.5.0)](#iso-test-set-050)).
+- Windows 10/11 and Linux RAW paths not regressed; writer fingerprint tests unchanged: passed (regression checklist, CI).
+- The READMEs state only proven compatibility: passed (review).
+- Approved deviations (T3 OVMF check moved to 0.6.0; the worker's UEFI error text unchanged): see [docs/progress.md](progress.md) (moved to `docs/history/0.5.0.md` after the release).
+- Known cosmetic issues, planned for 0.6.0: the blue progress icon in the status area does not animate (a static icon in every phase); the progress bar jumps to about 42 % right after partitioning in the Windows modes and stays near the end while data is flushed. No functional effect.
+- Not tested: Secure Boot with Windows 7 / 8.1 media; Windows 8 (without 8.1); other languages than Hungarian; full installations on physical machines; Windows 8.1 x64 full installation in Legacy mode (the VM run stopped at the first restart); the old "Hiányzó GRUB" text for ISOs that allow UEFI, live.
+
 ## BootMediaKit 0.4.0 — Stable release (2026-11-27)
 
 0.4.0 makes the GUI independent of the desktop environment (appearance, layout, DPI, polkit agent errors) and adds message identifiers to the worker events. The three writers are unchanged: the writer fingerprint tests, generated with the 0.3.0 code before any other change, pass unmodified on the release.

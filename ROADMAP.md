@@ -13,12 +13,13 @@ This overview shows the direction; it is not a promise: the plan can change with
 - **0.2.2 (2026-11-10):** a maintenance release without new features: a more precise source file system check, a single version source, shell checks in CI, and loop-device integration tests with the real writers.
 - **0.3.0 (2026-11-24):** a new Windows Legacy BIOS/MBR mode: one active NTFS partition with the GNU GRUB (i386-pc) chainloader installed on the computer. The Linux RAW and the Windows UEFI modes did not change.
 - **0.4.0 (2026-11-27):** a responsive interface independent of the desktop environment: it follows the system's light/dark setting with a dark fallback and a manual switch, has a documented 880×550 minimum window size, and gives a clear error without an authentication agent. Fingerprint tests pin the behaviour of the three disk writers; it did not change. Physically checked under KDE Plasma, GNOME, XFCE, Cinnamon, MATE and LXQt.
+- **0.5.0 (2026-11-28):** Windows 7 and Windows 8.1 checked on their own: Windows 7 SP1 in Legacy BIOS mode only, Windows 8.1 x64 in Legacy BIOS and UEFI mode, Windows 8.1 x86 in Legacy BIOS mode only. The interface does not offer the UEFI mode for Windows 7 and 32-bit Windows, before the password prompt. The three disk writers did not change.
 
 The detailed development records of the closed versions: [docs/history/](docs/history/).
 
 ## Where we are
 
-**0.5.0 – in development.** Goal: checking Windows 7 (Legacy only) and Windows 8/8.1 (Legacy and UEFI); support will cover only the versions actually tried. The previous release, 0.4.0, was completed on 2026-11-27.
+**0.5.0 was completed (2026-11-28).** Next is **0.6.0**: reliability regression closure before packaging: the open physical tests, installation, upgrade and removal.
 
 The detailed development status: [docs/progress.md](docs/progress.md).
 
@@ -27,7 +28,7 @@ The detailed development status: [docs/progress.md](docs/progress.md).
 | Version | Goal | Status |
 |---|---|---|
 | 0.4.0 | Responsive interface independent of the desktop environment, with a light/dark theme; the disk writers' behaviour pinned by tests; identifiers on the worker messages | done |
-| 0.5.0 | Checking Windows 7 (Legacy only) and Windows 8/8.1 (Legacy and UEFI) | in development |
+| 0.5.0 | Checking Windows 7 (Legacy only) and Windows 8/8.1 (Legacy and UEFI) | done |
 | 0.6.0 | Reliability regression closure before packaging: open physical tests, installation, upgrade, removal | planned |
 | 0.7.0 | Common installation contract: file list, dependency inventory, only the files needed at run time in the package | planned |
 | 0.8.0 | Hungarian language catalogue and translation infrastructure | planned |
@@ -45,7 +46,7 @@ An intermediate fix version (for example 0.5.1) is made only for a real bug that
 
 - **Windows UEFI from Windows 8.1 x64 up (maintainer decision, 2026-11-28):** the Windows UEFI mode is supported from Windows 8.1 x64 up. Windows 7 and every 32-bit (x86) Windows ISO are Legacy BIOS (MBR) only; the program does not offer the UEFI mode for them. 32-bit (IA32) UEFI is not supported anywhere. Measured reason: Windows 7 in UEFI mode did not start in any of the three environments tried in 0.5.0 (a VM and two physical machines, with an integrated image that does contain `efi/boot/bootx64.efi`); the official Windows 7 SP1 ISO has no UEFI boot loader at all, and changing the installer image is not a goal.
 - **Windows 8.1:** x64 in Legacy and UEFI mode, x86 in Legacy mode only. Windows 8 (without .1) has not been tried; support covers only the versions actually tried.
-- **Secure Boot with Windows 7 / 8.1 media:** not tested in this release; it moves to the Secure Boot checks of the next release. The Windows measurements were made with Hungarian-language images.
+- **Secure Boot with Windows 7 / 8.1 media:** not tested in 0.5.0; it moves to the 0.6.0 Secure Boot checks. The Windows measurements were made with Hungarian-language images.
 - **Distributions in 1.0.0:** Arch/CachyOS and Debian/Ubuntu, with native packages. The project adds one distribution family at a time and extends only after the previous one is stable.
 - **Fedora (RPM):** not part of 1.0.0; it will be considered again after a bug-free 1.0.0.
 - **AppImage:** not planned.
