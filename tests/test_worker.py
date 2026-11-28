@@ -15,6 +15,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import iso_utils
 import worker
 from iso_utils import is_windows_install_iso
 
@@ -72,6 +73,173 @@ class WorkerSafetyTests(unittest.TestCase):
             "subprocess.run", return_value=result
         ):
             self.assertFalse(is_windows_install_iso(Path("fake.iso")))
+
+
+def seven_zip_listing(files, folders=("sources", "efi", "efi/boot")):
+    """A fake `7z l -slt` output: the archive block, then one block per member."""
+    blocks = ["Path = fake.iso\nType = Udf\n"]
+    for folder in folders:
+        blocks.append(f"Path = {folder}\nFolder = +\nSize = 0\n")
+    for name, size in files.items():
+        blocks.append(f"Path = {name}\nFolder = -\nSize = {size}\n")
+    return "\n".join(blocks)
+
+
+def idwbinfo(branch, arch):
+    return (
+        "[BUILDINFO]\r\nBuildArch=%s\r\nBuildType=fre\r\nBuildBranch=%s\r\n"
+        "OfficialBuild=TRUE\r\n[HostBuild]\r\nMinClient=7601.0\r\n" % (arch, branch)
+    ).encode("ascii")
+
+
+class FakeSevenZip:
+    """Answers `7z l -slt` and `7z e -so` like 7z would, without an ISO."""
+
+    def __init__(self, files, build_info=None, extract_returncode=0, list_returncode=0):
+        self.files = files
+        self.build_info = build_info
+        self.extract_returncode = extract_returncode
+        self.list_returncode = list_returncode
+        self.calls = []
+
+    def __call__(self, args, **kwargs):
+        self.calls.append((list(args), kwargs))
+        if args[1] == "l":
+            return subprocess.CompletedProcess(args, self.list_returncode, seven_zip_listing(self.files), "")
+        if args[1] == "e":
+            data = self.build_info if self.build_info is not None else b""
+            return subprocess.CompletedProcess(args, self.extract_returncode, data, b"")
+        raise AssertionError(f"unexpected 7z call: {args}")
+
+
+# The measured ISO layouts of the T0 ISO test set (docs/TESTING.md, "ISO test set"):
+# BuildBranch/BuildArch from sources/idwbinfo.txt, efi/boot/ contents.
+WIN7_X64 = {"sources/install.wim": 100, "sources/idwbinfo.txt": 180, "efi/microsoft/boot/bcd": 10, "bootmgr.efi": 10}
+WIN7_X86 = {"sources/install.wim": 100, "sources/idwbinfo.txt": 180, "efi/microsoft/boot/bcd": 10}
+WIN81_X64 = {"sources/install.wim": 100, "sources/idwbinfo.txt": 180, "efi/boot/bootx64.efi": 10}
+WIN81_X86 = {"sources/install.wim": 100, "sources/idwbinfo.txt": 180, "efi/boot/bootia32.efi": 10}
+WIN7_INTEGRATED_X64 = {"sources/install.wim": 100, "sources/idwbinfo.txt": 180, "efi/boot/bootx64.efi": 10}
+
+
+class WindowsIsoInspectionTests(unittest.TestCase):
+    """iso_utils: GUI-side ISO inspection (T1). Proof level: fake 7z output only."""
+
+    def inspect(self, fake):
+        with patch("shutil.which", return_value="/usr/bin/7z"), patch("subprocess.run", side_effect=fake):
+            return iso_utils.inspect_windows_iso(Path("fake.iso"))
+
+    def uefi_block(self, fake):
+        with patch("shutil.which", return_value="/usr/bin/7z"), patch("subprocess.run", side_effect=fake):
+            return iso_utils.windows_uefi_block(Path("fake.iso"))
+
+    def test_split_wim_is_a_windows_install_image(self):
+        fake = FakeSevenZip({"sources/install.swm": 100, "sources/install2.swm": 100, "efi/boot/bootx64.efi": 10})
+        with patch("shutil.which", return_value="/usr/bin/7z"), patch("subprocess.run", side_effect=fake):
+            self.assertTrue(is_windows_install_iso(Path("fake.iso")))
+
+    def test_only_a_later_split_part_is_not_an_install_image(self):
+        # The worker needs sources/install.swm (the first part); install2.swm alone is not enough.
+        fake = FakeSevenZip({"sources/install2.swm": 100})
+        with patch("shutil.which", return_value="/usr/bin/7z"), patch("subprocess.run", side_effect=fake):
+            self.assertFalse(is_windows_install_iso(Path("fake.iso")))
+
+    def test_install_image_names_are_case_insensitive_and_folders_do_not_count(self):
+        for files, expected in (
+            ({"SOURCES/Install.SWM": 1}, True),
+            ({"Sources/INSTALL.ESD": 1}, True),
+        ):
+            with self.subTest(files=files):
+                fake = FakeSevenZip(files)
+                with patch("shutil.which", return_value="/usr/bin/7z"), patch("subprocess.run", side_effect=fake):
+                    self.assertEqual(is_windows_install_iso(Path("fake.iso")), expected)
+        # A folder named like an install image is not one.
+        listing = seven_zip_listing({}, folders=("sources", "sources/install.wim"))
+        with patch("shutil.which", return_value="/usr/bin/7z"), patch(
+            "subprocess.run", return_value=subprocess.CompletedProcess(["7z"], 0, listing, "")
+        ):
+            self.assertFalse(is_windows_install_iso(Path("fake.iso")))
+
+    def test_windows_install_check_does_not_read_the_build_info(self):
+        fake = FakeSevenZip(WIN7_X64, idwbinfo("win7sp1_rtm", "amd64"))
+        with patch("shutil.which", return_value="/usr/bin/7z"), patch("subprocess.run", side_effect=fake):
+            self.assertTrue(is_windows_install_iso(Path("fake.iso")))
+        self.assertEqual([call[0][1] for call in fake.calls], ["l"])
+
+    def test_measured_layouts_are_classified(self):
+        cases = (
+            ("Windows 7 SP1 x64", WIN7_X64, ("win7sp1_rtm", "amd64"), iso_utils.UEFI_BLOCK_WINDOWS_7),
+            ("Windows 7 SP1 x86", WIN7_X86, ("win7sp1_rtm", "x86"), iso_utils.UEFI_BLOCK_WINDOWS_7),
+            ("integrated Windows 7 SP1 x64 with bootx64.efi", WIN7_INTEGRATED_X64, ("win7sp1_gdr", "amd64"),
+             iso_utils.UEFI_BLOCK_WINDOWS_7),
+            ("Windows 8.1 x64", WIN81_X64, ("winblue_rtm", "amd64"), None),
+            ("Windows 8.1 x86", WIN81_X86, ("winblue_rtm", "x86"), iso_utils.UEFI_BLOCK_32_BIT),
+        )
+        for name, files, (branch, arch), expected in cases:
+            with self.subTest(name):
+                info = self.inspect(FakeSevenZip(files, idwbinfo(branch, arch)))
+                self.assertEqual((info.build_branch, info.build_arch), (branch, arch))
+                self.assertEqual(info.uefi_block, expected)
+                self.assertEqual(self.uefi_block(FakeSevenZip(files, idwbinfo(branch, arch))), expected)
+
+    def test_x86_build_with_an_x64_loader_is_still_32_bit(self):
+        files = dict(WIN81_X64)
+        info = self.inspect(FakeSevenZip(files, idwbinfo("winblue_rtm", "x86")))
+        self.assertEqual(info.uefi_block, iso_utils.UEFI_BLOCK_32_BIT)
+
+    def test_missing_or_unreadable_build_info_falls_back_to_the_bootx64_rule(self):
+        without_info = {name: size for name, size in WIN81_X64.items() if name != "sources/idwbinfo.txt"}
+        win7_without_info = {name: size for name, size in WIN7_X64.items() if name != "sources/idwbinfo.txt"}
+        cases = (
+            ("missing, x64 loader present", FakeSevenZip(without_info), None),
+            ("missing, no x64 loader", FakeSevenZip(win7_without_info), iso_utils.UEFI_BLOCK_NO_X64_LOADER),
+            ("ia32 loader only", FakeSevenZip({"sources/install.wim": 1, "efi/boot/bootia32.efi": 1}),
+             iso_utils.UEFI_BLOCK_NO_X64_LOADER),
+            ("7z cannot extract", FakeSevenZip(WIN81_X64, idwbinfo("win7sp1_rtm", "amd64"), extract_returncode=2), None),
+            ("empty file", FakeSevenZip(WIN81_X64, b""), None),
+            ("garbage", FakeSevenZip(WIN81_X64, b"\x00\xff\x10not an ini"), None),
+            ("too large in the listing", FakeSevenZip({**WIN81_X64, "sources/idwbinfo.txt": 10**6},
+                                                      idwbinfo("win7sp1_rtm", "amd64")), None),
+            ("larger than announced", FakeSevenZip(WIN81_X64, idwbinfo("win7sp1_rtm", "amd64") + b"x" * 70000), None),
+        )
+        for name, fake, expected in cases:
+            with self.subTest(name):
+                self.assertEqual(self.uefi_block(fake), expected)
+
+    def test_oversized_build_info_is_not_extracted(self):
+        fake = FakeSevenZip({**WIN81_X64, "sources/idwbinfo.txt": 10**6}, idwbinfo("win7sp1_rtm", "amd64"))
+        self.inspect(fake)
+        self.assertEqual([call[0][1] for call in fake.calls], ["l"])
+
+    def test_build_info_path_is_case_insensitive_and_read_without_mounting(self):
+        files = {"SOURCES/INSTALL.WIM": 1, "Sources/IDWBINFO.TXT": 180, "EFI/BOOT/BOOTX64.EFI": 1}
+        fake = FakeSevenZip(files, idwbinfo("win7sp1_rtm", "amd64"))
+        self.assertEqual(self.uefi_block(fake), iso_utils.UEFI_BLOCK_WINDOWS_7)
+        commands = [call[0] for call in fake.calls]
+        self.assertEqual(commands[0][1:4], ["l", "-slt", "--"])
+        self.assertEqual(commands[1][1:4], ["e", "-so", "--"])
+        self.assertEqual(commands[1][-1], "Sources/IDWBINFO.TXT")
+        for args, kwargs in fake.calls:
+            self.assertEqual(kwargs["env"]["LC_ALL"], "C")
+            self.assertEqual(kwargs["timeout"], iso_utils.SEVEN_ZIP_TIMEOUT)
+            self.assertNotIn("mount", " ".join(args))
+
+    def test_utf16_build_info_is_read(self):
+        data = idwbinfo("win7sp1_rtm", "x86").decode("ascii").encode("utf-16")
+        info = self.inspect(FakeSevenZip(WIN7_X86, data))
+        self.assertEqual((info.build_branch, info.build_arch), ("win7sp1_rtm", "x86"))
+
+    def test_uninspectable_iso_blocks_nothing(self):
+        self.assertIsNone(self.uefi_block(FakeSevenZip(WIN7_X64, list_returncode=2)))
+        with patch("shutil.which", return_value=None):
+            self.assertIsNone(iso_utils.windows_uefi_block(Path("fake.iso")))
+        with patch("shutil.which", return_value="/usr/bin/7z"), patch(
+            "subprocess.run", side_effect=subprocess.TimeoutExpired(["7z"], 15)
+        ):
+            self.assertIsNone(iso_utils.windows_uefi_block(Path("fake.iso")))
+
+    def test_non_windows_iso_blocks_nothing(self):
+        fake = FakeSevenZip({"casper/filesystem.squashfs": 1, "efi/boot/bootia32.efi": 1})
+        self.assertIsNone(self.uefi_block(fake))
 
 
 class P0SecurityTests(unittest.TestCase):
