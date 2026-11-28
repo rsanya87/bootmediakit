@@ -11,6 +11,7 @@
 - Fix: the blue "in progress" status icon turns while an operation runs (it was a static icon in every phase); a timer runs only in that state and every other state, the end of the operation, an error, a cancellation and closing the window stop it. The icon is still drawn from the theme colours and the device pixel ratio and follows a theme change; the accessible name and the status texts are unchanged.
 - Docs: `docs/progress.md` records, as an internal note valid only for the maintainer's main computer, a read-only check of the pinned UEFI:NTFS image signatures against that computer's `db` and `dbx`.
 - Docs: `docs/LESSONS.md` records that the version-number guard let version-numbered file names through, and how it was tightened.
+- Docs: the new `docs/LESSONS.md` entry on the version guard names INVARIANTS D8; `docs/progress.md` records the maintainer's check of the turning status icon on the installed development build.
 
 ## 0.5.0 — 2026-11-28
 

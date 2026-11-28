@@ -23,7 +23,7 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 A munkaleírás első tételei, a T0–T6 előtt:
 
 - [x] Szerzői jogi sor a README-kben (`d3ce5f7`; a gazda lezárta, 2026-11-28).
-- [ ] A „Művelet állapota” pörgő jelzője: a „folyamatban” ikon íve 90 ms-onként 30 fokot fordul (`QTimer`, csak ebben az állapotban; minden más állapot, a művelet vége, a hiba, a megszakítás és az ablak bezárása leállítja); a téma tokenjeiből és a DPI-arányból rajzol, témaváltáskor az új színnel; az akadálymentes név és az állapotszövegek változatlanok; a csökkentett mozgás a munkaleírás szerint kimarad. — *kód és offscreen tesztek: 2026-11-28; a gazda ellenőrzése a valódi ablakban (forog írás közben, megáll a végén, témaváltáskor is) nyitott*
+- [x] A „Művelet állapota” pörgő jelzője: a „folyamatban” ikon íve 90 ms-onként 30 fokot fordul (`QTimer`, csak ebben az állapotban; minden más állapot, a művelet vége, a hiba, a megszakítás és az ablak bezárása leállítja); a téma tokenjeiből és a DPI-arányból rajzol, témaváltáskor az új színnel; az akadálymentes név és az állapotszövegek változatlanok; a csökkentett mozgás a munkaleírás szerint kimarad. — *kód és offscreen tesztek: 2026-11-28 (`363e7a9`). A gazda jelentése (2026-11-28, telepített fejlesztői build a fő gépen): „a pörgő állapotjelző jó, minden állapotban az elvárt a működése, az ablak átméretezésekor sem áll le, akkor sem, ha a legkisebb megengedett méretig zsugorítom, és közben átrendezi az ablakot.”*
 - [ ] A folyamatsáv súlyozása a két Windows writerben (1. lépés: a rögzített százalékok lenyomása; 2. lépés opcionális), a T5-tel együtt.
 
 ### Meghozott döntések
