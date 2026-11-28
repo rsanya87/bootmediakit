@@ -17,6 +17,7 @@
 - Docs: the I5 UEFI results link in the ISO test set section of `docs/TESTING.md` and `docs/TESTING.hu.md` points to `docs/history/0.5.0.md`, where the 0.5.0 records moved.
 - Docs: `docs/progress.md` records the maintainer's physical check of the Windows progress bar (UEFI and Legacy writes).
 - Tests: a small x86-64 test EFI program for the coming OVMF boot test (T2), built from bytes at test time (`tests/integration/efi_test_app.py`, no binary in the repository); it writes a marker to the QEMU debug port. Unit tests check its PE32+ headers and code (`tests/test_efi_test_app.py`).
+- Docs: `docs/progress.md` ticks T5 (writer fingerprint review: no new case needed for 0.5.0; the Windows golden files changed only through the progress-bar weighting).
 
 ## 0.5.0 — 2026-11-28
 

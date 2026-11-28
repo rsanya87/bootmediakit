@@ -17,7 +17,7 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 - [ ] T2. CI-jelentés: a kötelező loop/QEMU tesztek nem lehetnek csendben kihagyva
 - [ ] T3. Hibadiagnosztika (gyűjthető napló személyes adat nélkül)
 - [ ] T4. Dokumentáció és függőséglista egységesítése
-- [ ] T5. Writer-ujjlenyomat tesztek ellenőrzése és szükség szerinti bővítése
+- [x] T5. Writer-ujjlenyomat tesztek ellenőrzése és szükség szerinti bővítése — *2026-11-28, `c7f228b`: új ujjlenyomat-eset nem kell; a 0.5.0 GUI-oldali Windows 7 / x86 / darabolt WIM szűrése nem writer-kód, a `copy_file_range` tartalék-üzenet szövege (a 0.5.0 egyetlen worker-változása) csak másolási hibánál jelenik meg, a golden fájlokban nem szerepel, a `test_worker` és a `test_messages` fedi; a négy Windows golden fájl a folyamatsáv súlyozása miatt az A6 kapun át frissült (a gazda jóváhagyásával), a RAW golden fájlok változatlanok; új teszt: `WindowsProgressPercentTests`*
 - [ ] T6. Kiadási commit
 
 A munkaleírás első tételei, a T0–T6 előtt:
