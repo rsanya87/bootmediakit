@@ -328,11 +328,14 @@ class NoVersionNumberInPythonFilesTests(unittest.TestCase):
 
     SingleVersionSourceTests only looks for the current version; this guard
     also catches older and future ones (a comment once named an old release).
-    It uses the same boundaries as that guard, so longer number sequences such
-    as 0.0.0.0 or 10.0.1.0 are not matched.
+    Longer number sequences such as 0.0.0.0 or 10.0.1.0 are not matched, but
+    a version followed by a dot and a non-digit is (a file name such as
+    docs/history/<version>.md, or a version at the end of a sentence): a
+    comment once named a history file that the earlier boundary (no dot of
+    any kind after the version) let through.
     """
 
-    PATTERN = re.compile(r"(?<![\d.])v?0\.\d+\.\d+(?![\d.])")
+    PATTERN = re.compile(r"(?<![\d.])v?0\.\d+\.\d+(?!\d|\.\d)")
     # Justified exceptions only: (path relative to the repository, exact
     # matched text, reason). The list may only shrink: MAX_EXCEPTIONS is the
     # length it had when the guard was added, and a stale entry fails.
@@ -374,10 +377,12 @@ class NoVersionNumberInPythonFilesTests(unittest.TestCase):
             return ".".join(parts)
 
         for text in (f"({v('0', '4', '0')} T3)", "v" + v("0", "3", "0"), v("0", "1", "2") + ";",
-                     f"a {v('0', '8', '0')}-tól"):
+                     f"a {v('0', '8', '0')}-tól", "docs/history/" + v("0", "5", "0") + ".md",
+                     v("0", "4", "0") + ".md):", "release " + v("0", "6", "0") + ".", v("0", "2", "1") + ".txt"):
             self.assertRegex(text, self.PATTERN)
         for text in (v("0", "0", "0", "0"), v("10", "0", "1", "0"), v("10", "3", "0"), v("192", "0", "2", "1"),
-                     v("1", "0", "0"), v("0", "3"), "PySide6 " + v("6", "12", "0")):
+                     v("1", "0", "0"), v("0", "3"), "PySide6 " + v("6", "12", "0"),
+                     v("0", "0", "0", "0") + ".md", "//" + v("10", "0", "0", "5") + "/Kozos", v("0", "1", "2", "3") + "."):
             self.assertNotRegex(text, self.PATTERN)
 
 

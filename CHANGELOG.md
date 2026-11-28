@@ -7,6 +7,7 @@
 - Docs: `README.md` and `README.hu.md` state the copyright line "Copyright (C) 2026 rsanya87" under the application license line, identical in both languages; no copyright or SPDX headers are added to the source files.
 - Docs: the `uefi_block` docstring in `iso_utils.py` refers to `docs/history/` without a version number (comment rules, docstring only).
 - Docs: four older comments and docstrings (`tests/test_i18n.py`, `theme.py`, `ui_helpers.py`) refer to `docs/history/` without a version number; no code change.
+- Tests: the version-number guard for `.py` files also catches a version followed by a dot and a non-digit (a file name such as `docs/history/<version>.md`, or a version at the end of a sentence); four-part numbers such as IP addresses are still not matched.
 
 ## 0.5.0 — 2026-11-28
 
