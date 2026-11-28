@@ -1846,6 +1846,105 @@ class WindowsIsoScanTests(unittest.TestCase):
                 worker.scan_windows_iso(root)
 
 
+class WindowsUefiRejectionLayoutTests(unittest.TestCase):
+    """T2: the worker's UEFI pre-check on file trees shaped like the T0 ISO set.
+
+    Proof level: real files in a temporary directory (no ISO, no mount); the
+    layouts follow the efi/ listings of I1, I2, I4 and I3 (docs/TESTING.md,
+    "ISO test set"). The worker is unchanged; this pins its behaviour.
+    """
+
+    COMMON = {
+        "bootmgr": b"bootmgr",
+        "boot/bcd": b"bcd",
+        "sources/boot.wim": b"boot-image",
+        "sources/install.wim": b"install-image",
+    }
+    LAYOUTS = {
+        # I1-like: no efi/boot/, but efi/microsoft/boot/ and a root bootmgr.efi.
+        "windows7_x64": {
+            "bootmgr.efi": b"bootmgr-efi",
+            "efi/microsoft/boot/bcd": b"bcd",
+            "efi/microsoft/boot/cdboot.efi": b"cdboot",
+            "efi/microsoft/boot/efisys.bin": b"efisys",
+            "efi/microsoft/boot/fonts/wgl4_boot.ttf": b"font",
+        },
+        # I2-like: no efi/boot/, no root bootmgr.efi, only bcd and fonts.
+        "windows7_x86": {
+            "efi/microsoft/boot/bcd": b"bcd",
+            "efi/microsoft/boot/fonts/wgl4_boot.ttf": b"font",
+        },
+        # I4-like: efi/boot/ holds only the 32-bit loader.
+        "windows81_x86": {
+            "bootmgr.efi": b"bootmgr-efi",
+            "efi/boot/bootia32.efi": b"ia32-loader",
+            "efi/microsoft/boot/bcd": b"bcd",
+            "efi/microsoft/boot/cdboot.efi": b"cdboot",
+        },
+    }
+    # I3-like: the positive case.
+    POSITIVE = {
+        "bootmgr.efi": b"bootmgr-efi",
+        "efi/boot/bootx64.efi": b"x64-loader",
+        "efi/microsoft/boot/bcd": b"bcd",
+        "efi/microsoft/boot/cdboot.efi": b"cdboot",
+    }
+
+    @staticmethod
+    def make_tree(root: Path, files: dict[str, bytes]) -> None:
+        for relative, data in files.items():
+            path = root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+
+    def test_layouts_without_the_x64_loader_are_refused_in_uefi_mode(self):
+        for name, extra in self.LAYOUTS.items():
+            for kwargs in ({}, {"boot_mode": "uefi"}):
+                with self.subTest(layout=name, kwargs=kwargs), tempfile.TemporaryDirectory() as temp:
+                    root = Path(temp)
+                    self.make_tree(root, {**self.COMMON, **extra})
+                    with self.assertRaisesRegex(
+                        RuntimeError, "^Az ISO nem tartalmazza az EFI/BOOT/BOOTX64.EFI x64 UEFI indítófájlt\\.$"
+                    ):
+                        worker.scan_windows_iso(root, **kwargs)
+
+    def test_the_same_layouts_pass_the_legacy_pre_check(self):
+        # Legacy BIOS stays available for them: bootmgr, boot/bcd, no grub entry.
+        for name, extra in self.LAYOUTS.items():
+            with self.subTest(layout=name), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                self.make_tree(root, {**self.COMMON, **extra})
+                install_image, boot_wim, _total = worker.scan_windows_iso(root, boot_mode="bios")
+                self.assertEqual(install_image.name, "install.wim")
+                self.assertEqual(boot_wim.name, "boot.wim")
+
+    def test_x64_loader_layout_is_accepted_in_uefi_mode(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_tree(root, {**self.COMMON, **self.POSITIVE})
+            expected_total = sum(p.stat().st_size for p in root.rglob("*") if p.is_file())
+            install_image, boot_wim, total = worker.scan_windows_iso(root, boot_mode="uefi")
+            self.assertEqual(install_image.name, "install.wim")
+            self.assertEqual(boot_wim.name, "boot.wim")
+            self.assertEqual(total, expected_total)
+
+    def test_other_efi_files_do_not_replace_the_x64_loader(self):
+        # bootia32.efi, efi/microsoft/boot/ or a root bootmgr.efi never count,
+        # neither does a directory named bootx64.efi.
+        substitutes = (
+            {"efi/boot/bootia32.efi": b"ia32"},
+            {"efi/microsoft/boot/bootx64.efi": b"wrong-place"},
+            {"bootx64.efi": b"wrong-place"},
+            {"efi/boot/bootx64.efi/placeholder": b"directory, not a file"},
+        )
+        for extra in substitutes:
+            with self.subTest(extra=list(extra)), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                self.make_tree(root, {**self.COMMON, **extra})
+                with self.assertRaisesRegex(RuntimeError, "BOOTX64.EFI"):
+                    worker.scan_windows_iso(root, boot_mode="uefi")
+
+
 class WindowsBiosIsoScanTests(unittest.TestCase):
     """scan_windows_iso(boot_mode="bios") for the Legacy BIOS/MBR mode (Legacy BIOS work, T1)."""
 
