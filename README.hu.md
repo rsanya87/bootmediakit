@@ -6,7 +6,8 @@
 
 **Verzió:** `0.5.0` (stabil kiadás, 2026-11-28)  
 **Elsődleges platform:** Arch Linux család (elsőként CachyOS)  
-**Az alkalmazás licence:** GNU GPL-3.0-only
+**Az alkalmazás licence:** GNU GPL-3.0-only  
+Copyright (C) 2026 rsanya87
 
 > A 0.5.0 a Windows 7 és Windows 8.1 telepítőket külön-külön ellenőrzi, és csak azt ígéri, amit mértünk (lásd: [Kipróbált Windows-verziók](#kipróbált-windows-verziók)): Windows 7 SP1 csak Legacy BIOS módban, Windows 8.1 with Update x64 Legacy BIOS és UEFI módban, Windows 8.1 x86 csak Legacy BIOS módban. A felület a jelszókérés előtt megvizsgálja az ISO-t, és Windows 7-nél, 32 bites Windowsnál és `efi/boot/bootx64.efi` nélküli ISO-nál fel sem kínálja az UEFI módot; a darabolt telepítőképet (`install.swm`) is felismeri. A három írási mód (Linux DD/RAW, Windows UEFI, Windows Legacy BIOS) nem változott, ezt a writer-ujjlenyomat tesztek mutatják. Az automatizált GitHub Actions ellenőrzések sikeresek (418 egység-, csomagolási és offscreen GUI-teszt; 10 rootként futó loop-eszközös integrációs teszt, köztük a Legacy pendrive QEMU/SeaBIOS alatti indítása), és az egységtesztek a fejlesztő CachyOS gépén is sikeresek. A 0.5.0-val fizikailag ellenőrizve a fő gépen: Linux Mint DD/RAW pendrive (UEFI és Legacy BIOS), Windows UEFI (Windows 10/11) és Windows Legacy pendrive, valamint a felület a 880×550-es minimumon; a Windows 7 és 8.1 eredményei virtuális gépből és két fizikai gépről származnak. Ezek a teszteredmények a kipróbált konfigurációkra vonatkoznak, nem általános kompatibilitási garanciát. A BootMediaKit nem teljes Rufus-funkciópótlás.
 

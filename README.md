@@ -6,7 +6,8 @@ BootMediaKit is an open-source Linux desktop application for creating bootable U
 
 **Version:** `0.5.0` (stable release, 2026-11-28)  
 **Current platform target:** Arch Linux family (initial development and testing on CachyOS)  
-**Application license:** GNU GPL-3.0-only
+**Application license:** GNU GPL-3.0-only  
+Copyright (C) 2026 rsanya87
 
 > 0.5.0 checks the Windows 7 and Windows 8.1 installers on their own and promises only what was measured (see [Tested Windows versions](#tested-windows-versions)): Windows 7 SP1 in Legacy BIOS mode only, Windows 8.1 with Update x64 in Legacy BIOS and UEFI mode, Windows 8.1 x86 in Legacy BIOS mode only. The interface reads the ISO before the password prompt and does not offer the UEFI mode for Windows 7, 32-bit Windows or an ISO without `efi/boot/bootx64.efi`; a split install image (`install.swm`) is recognised. The three write modes (Linux DD/RAW, Windows UEFI, Windows Legacy BIOS) are unchanged, as the writer fingerprint tests show. The automated GitHub Actions checks passed (418 unit, packaging and offscreen GUI tests; 10 loop-device integration tests as root, including QEMU/SeaBIOS boots of Legacy media), and the unit tests passed on the maintainer's CachyOS system. Physically checked for 0.5.0 on the main computer: Linux Mint DD/RAW media (UEFI and Legacy BIOS), Windows UEFI (Windows 10/11) and Windows Legacy media, and the GUI at the 880×550 minimum; the Windows 7 and 8.1 results come from a virtual machine and two physical computers. These results describe the tested configurations, not universal compatibility. BootMediaKit is not a full Rufus feature replacement.
 
