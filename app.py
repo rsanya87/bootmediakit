@@ -209,6 +209,12 @@ COMPOSITOR_RESIZE_CORRECTIONS = 2
 TERMINAL_INTERRUPT_POLL_MS = 200
 EXIT_INTERRUPTED = 130
 
+# Spinner of the "progress" status icon: one step every 90 ms, 30 degrees per
+# step (one turn in about 1.1 s). Reduced motion is not detected: Qt offers no
+# dedicated setting for it (docs/progress.md, spinner fix).
+STATUS_SPIN_INTERVAL_MS = 90
+STATUS_SPIN_STEP_DEGREES = 30
+
 
 class ElidedLabel(QLabel):
     """One-line label that shortens long text with "…" instead of clipping."""
@@ -575,6 +581,12 @@ class MainWindow(QMainWindow):
             theme_controller.apply()
         self.theme = theme_controller
         self._status_state = "idle"
+        # The "progress" icon turns while an operation runs (spinner); the
+        # timer runs only in that state and is stopped by every other one.
+        self._status_phase = 0
+        self.status_spin_timer = QTimer(self)
+        self.status_spin_timer.setInterval(STATUS_SPIN_INTERVAL_MS)
+        self.status_spin_timer.timeout.connect(self.advance_status_spinner)
         self.setWindowTitle(f"{APP_NAME} – bootolható USB készítő")
         self._layout_profile = ""
         self._single_column_height = 0
@@ -1346,10 +1358,20 @@ class MainWindow(QMainWindow):
             action.setChecked(mode == self.theme.mode)
 
     def set_status_state(self, state: str) -> None:
-        """Status icon and colour; the shape and the text tell the state too."""
+        """Status icon and colour; the shape and the text tell the state too.
+
+        Only the "progress" state animates its icon; entering any other state
+        stops the timer and resets the arc. A theme change calls this again,
+        so a running spinner continues in the new colours.
+        """
         self._status_state = state
-        ratio = self.devicePixelRatioF() if hasattr(self, "devicePixelRatioF") else 1.0
-        self.status_icon.setPixmap(status_icon_pixmap(state, self.theme.tokens(), 16, ratio))
+        if state == "progress":
+            if not self.status_spin_timer.isActive():
+                self.status_spin_timer.start()
+        else:
+            self.status_spin_timer.stop()
+            self._status_phase = 0
+        self.draw_status_icon()
         self.status_icon.setAccessibleName(status_accessible_name(state))
         self.status_icon.setToolTip(status_accessible_name(state))
         if self.status_label.property("state") != state:
@@ -2040,8 +2062,23 @@ class MainWindow(QMainWindow):
         ):
             self._send_cancel_request()
 
+    def draw_status_icon(self) -> None:
+        """Status icon from the current theme tokens and device pixel ratio."""
+        ratio = self.devicePixelRatioF() if hasattr(self, "devicePixelRatioF") else 1.0
+        self.status_icon.setPixmap(
+            status_icon_pixmap(self._status_state, self.theme.tokens(), 16, ratio, self._status_phase)
+        )
+
+    def advance_status_spinner(self) -> None:
+        if self._status_state != "progress":
+            self.status_spin_timer.stop()
+            return
+        self._status_phase = (self._status_phase + STATUS_SPIN_STEP_DEGREES) % 360
+        self.draw_status_icon()
+
     def closeEvent(self, event) -> None:
         if self.process is None:
+            self.status_spin_timer.stop()
             event.accept()
             return
         if self._worker_started:

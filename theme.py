@@ -413,8 +413,15 @@ def theme_icon(scheme: str, color: QColor, size: int = 20, ratio: float = 1.0) -
 STATUS_STATES = ("idle", "progress", "success", "warning", "error")
 
 
-def status_icon_pixmap(state: str, tokens: dict[str, QColor], size: int = 16, ratio: float = 1.0) -> QPixmap:
-    """Shape-coded status icon: the state is not told by colour alone."""
+def status_icon_pixmap(
+    state: str, tokens: dict[str, QColor], size: int = 16, ratio: float = 1.0, phase: int = 0
+) -> QPixmap:
+    """Shape-coded status icon: the state is not told by colour alone.
+
+    phase (degrees) turns the open arc of the "progress" state clockwise, so
+    the window can animate it (spinner); 0 draws the resting icon, and the
+    other states ignore it.
+    """
     pixmap = _pixmap(size, ratio)
     if state == "idle":
         return pixmap
@@ -431,7 +438,7 @@ def status_icon_pixmap(state: str, tokens: dict[str, QColor], size: int = 16, ra
     inset = size * 0.1
     box = QRectF(inset, inset, size - 2 * inset, size - 2 * inset)
     if state == "progress":
-        painter.drawArc(box, 90 * 16, -270 * 16)
+        painter.drawArc(box, (90 - phase) * 16, -270 * 16)
     elif state == "success":
         painter.drawEllipse(box)
         path = QPainterPath(QPointF(size * 0.3, size * 0.52))

@@ -20,7 +20,11 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 - [ ] T5. Writer-ujjlenyomat tesztek ellenőrzése és szükség szerinti bővítése
 - [ ] T6. Kiadási commit
 
-A munkaleírás első tételei, a T0–T6 előtt: szerzői jogi sor a README-kben; a „Művelet állapota” pörgő jelzője (ma statikus ikon); a folyamatsáv súlyozása a két Windows writerben (1. lépés: a rögzített százalékok lenyomása; 2. lépés opcionális).
+A munkaleírás első tételei, a T0–T6 előtt:
+
+- [x] Szerzői jogi sor a README-kben (`d3ce5f7`; a gazda lezárta, 2026-11-28).
+- [ ] A „Művelet állapota” pörgő jelzője: a „folyamatban” ikon íve 90 ms-onként 30 fokot fordul (`QTimer`, csak ebben az állapotban; minden más állapot, a művelet vége, a hiba, a megszakítás és az ablak bezárása leállítja); a téma tokenjeiből és a DPI-arányból rajzol, témaváltáskor az új színnel; az akadálymentes név és az állapotszövegek változatlanok; a csökkentett mozgás a munkaleírás szerint kimarad. — *kód és offscreen tesztek: 2026-11-28; a gazda ellenőrzése a valódi ablakban (forog írás közben, megáll a végén, témaváltáskor is) nyitott*
+- [ ] A folyamatsáv súlyozása a két Windows writerben (1. lépés: a rögzített százalékok lenyomása; 2. lépés opcionális), a T5-tel együtt.
 
 ### Meghozott döntések
 
