@@ -90,7 +90,7 @@ Windows support covers only the combinations below. They were measured by the ma
 - **Windows 8 (without 8.1):** not tried.
 - **Secure Boot:** not tested with Windows 7 or Windows 8.1 media.
 
-The detailed records are in [docs/progress.md](docs/progress.md) (in Hungarian) and the ISO list in [docs/TESTING.md](docs/TESTING.md).
+The detailed records are in [docs/history/0.5.0.md](docs/history/0.5.0.md) (in Hungarian) and the ISO list in [docs/TESTING.md](docs/TESTING.md).
 
 ## Install on Arch-based systems
 

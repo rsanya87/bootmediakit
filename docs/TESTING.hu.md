@@ -36,7 +36,7 @@ A karbantartó jelentése, 2026-11-28. A pendrive-ok a 0.4.0 kiadással készül
 - Az ISO-k hash-e és pontos verziója rögzítve: sikeres ([ISO-tesztkészlet (0.5.0)](#iso-tesztkészlet-050)).
 - A Windows 10/11 és a Linux RAW út nem regresszált; a writer-ujjlenyomat tesztek változatlanok: sikeres (regressziós ellenőrzőlista, CI).
 - A README-k csak bizonyított kompatibilitást állítanak: sikeres (átnézés).
-- Jóváhagyott eltérések (a T3 OVMF-ellenőrzése a 0.6.0-ra került; a worker UEFI-hibaüzenete változatlan): lásd [docs/progress.md](progress.md) (a kiadás után a `docs/history/0.5.0.md`-be kerül).
+- Jóváhagyott eltérések (a T3 OVMF-ellenőrzése a 0.6.0-ra került; a worker UEFI-hibaüzenete változatlan): lásd [docs/history/0.5.0.md](history/0.5.0.md).
 - Ismert szépséghibák, javításuk a 0.6.0-ban: az állapotsor kék folyamatjelző ikonja nem animál (minden fázisban statikus ikon); Windows módokban a folyamatjelző a partíciók után rögtön kb. 42%-ra ugrik, és a vége felé, az adatok kiírása alatt megáll. Funkcionális hatásuk nincs.
 - Nem tesztelt: Secure Boot Windows 7 / 8.1 adathordozóval; Windows 8 (8.1 nélkül); a magyartól eltérő nyelvek; teljes telepítés fizikai gépen; a Windows 8.1 x64 teljes telepítése Legacy módban (a VM-futás az első újraindításnál megállt); az UEFI-t engedő ISO-k régi „Hiányzó GRUB” szövege élőben.
 

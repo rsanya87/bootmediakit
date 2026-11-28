@@ -36,7 +36,7 @@ Reported by the maintainer on 2026-11-28. Drives written with the 0.4.0 release 
 - ISO hashes and exact versions recorded: passed ([ISO test set (0.5.0)](#iso-test-set-050)).
 - Windows 10/11 and Linux RAW paths not regressed; writer fingerprint tests unchanged: passed (regression checklist, CI).
 - The READMEs state only proven compatibility: passed (review).
-- Approved deviations (T3 OVMF check moved to 0.6.0; the worker's UEFI error text unchanged): see [docs/progress.md](progress.md) (moved to `docs/history/0.5.0.md` after the release).
+- Approved deviations (T3 OVMF check moved to 0.6.0; the worker's UEFI error text unchanged): see [docs/history/0.5.0.md](history/0.5.0.md).
 - Known cosmetic issues, planned for 0.6.0: the blue progress icon in the status area does not animate (a static icon in every phase); the progress bar jumps to about 42 % right after partitioning in the Windows modes and stays near the end while data is flushed. No functional effect.
 - Not tested: Secure Boot with Windows 7 / 8.1 media; Windows 8 (without 8.1); other languages than Hungarian; full installations on physical machines; Windows 8.1 x64 full installation in Legacy mode (the VM run stopped at the first restart); the old "Hiányzó GRUB" text for ISOs that allow UEFI, live.
 

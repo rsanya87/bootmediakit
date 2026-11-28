@@ -93,7 +93,7 @@ A Windows-támogatás csak az alábbi kombinációkra vonatkozik. A méréseket 
 - **Windows 8 (8.1 nélkül):** nem próbáltuk ki.
 - **Secure Boot:** Windows 7 és Windows 8.1 adathordozóval nem tesztelt.
 
-A részletes jegyzőkönyv: [docs/progress.md](docs/progress.md), az ISO-k listája: [docs/TESTING.hu.md](docs/TESTING.hu.md).
+A részletes jegyzőkönyv: [docs/history/0.5.0.md](docs/history/0.5.0.md), az ISO-k listája: [docs/TESTING.hu.md](docs/TESTING.hu.md).
 
 ## Telepítés Arch-alapú Linuxon
 
