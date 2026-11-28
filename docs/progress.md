@@ -16,7 +16,7 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 - [x] T1. ISO-felismerés ellenőrzése az összes tesztelt változaton (csak `scan_windows_iso`/GUI-módválasztás) — *kód és automatizált tesztek: 2026-11-28; a gazda GUI-ellenőrzése (I1, I2, I4 UEFI-elutasítás): 2026-11-28, lásd lent*
 - [x] T2. Windows 7 UEFI elutasítása érthető hibával (fail-closed) — *a GUI-oldali elutasítást a T1 adja (a gazda ellenőrizte, 2026-11-28), a worker `scan_windows_iso` UEFI-elutasítását fájlfás tesztek rögzítik; a worker hibaüzenete a 0.5.0-ban változatlan (jóváhagyott eltérés, lent)*
 - [ ] T3. Loop/QEMU ellenőrzés a termelési íróval (SeaBIOS, OVMF) a minősített változatokra, ahol lehetséges — *a 0.6.0-ra halasztva (jóváhagyott eltérés, lent)*
-- [ ] T4. Dokumentáció: csak bizonyított kompatibilitás
+- [x] T4. Dokumentáció: csak bizonyított kompatibilitás — *README-k „Tested Windows versions” / „Kipróbált Windows-verziók”, ROADMAP „Decisions made” / „Meghozott döntések” (2026-11-28)*
 - [ ] T5. Kiadási commit
 
 ### Meghozott döntések

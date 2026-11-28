@@ -45,6 +45,7 @@ An intermediate fix version (for example 0.5.1) is made only for a real bug that
 
 - **Windows UEFI from Windows 8.1 x64 up (maintainer decision, 2026-11-28):** the Windows UEFI mode is supported from Windows 8.1 x64 up. Windows 7 and every 32-bit (x86) Windows ISO are Legacy BIOS (MBR) only; the program does not offer the UEFI mode for them. 32-bit (IA32) UEFI is not supported anywhere. Measured reason: Windows 7 in UEFI mode did not start in any of the three environments tried in 0.5.0 (a VM and two physical machines, with an integrated image that does contain `efi/boot/bootx64.efi`); the official Windows 7 SP1 ISO has no UEFI boot loader at all, and changing the installer image is not a goal.
 - **Windows 8.1:** x64 in Legacy and UEFI mode, x86 in Legacy mode only. Windows 8 (without .1) has not been tried; support covers only the versions actually tried.
+- **Secure Boot with Windows 7 / 8.1 media:** not tested in this release; it moves to the Secure Boot checks of the next release. The Windows measurements were made with Hungarian-language images.
 - **Distributions in 1.0.0:** Arch/CachyOS and Debian/Ubuntu, with native packages. The project adds one distribution family at a time and extends only after the previous one is stable.
 - **Fedora (RPM):** not part of 1.0.0; it will be considered again after a bug-free 1.0.0.
 - **AppImage:** not planned.

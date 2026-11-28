@@ -65,7 +65,7 @@ BootMediaKit then creates an MBR partition table with a single active NTFS parti
 
 - **No bundled boot code.** BootMediaKit neither contains nor downloads boot code for this mode, and it does not copy Microsoft MBR/boot-sector code from any project. The boot code is written by your system's own `grub-install`.
 - **The host stays untouched.** `grub-install` runs only with `--target=i386-pc`, with `--boot-directory` pointing at the USB drive's own NTFS mountpoint, and with the re-validated USB device as its last argument. BootMediaKit never runs an EFI `grub-install`, `grub-mkconfig` or `efibootmgr`, and it refuses the computer's root directory, `/boot`, `/efi` and anything below them as the boot directory; the boot directory must be the USB partition's own mountpoint.
-- **Made for Legacy boot.** The drive is made for Legacy BIOS/CSM boot. It does **not** boot on UEFI firmware without an NTFS driver (for example QEMU's OVMF). The ISO's own `efi/boot/bootx64.efi` is copied too, however, so on a computer whose UEFI firmware reads NTFS it may also start in UEFI mode. Do not rely on that: for UEFI computers use the UEFI (GPT) boot mode. The confirmation dialog repeats this.
+- **Made for Legacy boot.** The drive is made for Legacy BIOS/CSM boot. It does **not** boot on UEFI firmware without an NTFS driver (for example QEMU's OVMF). The ISO's own `efi/boot/bootx64.efi` is copied too, however, so on a computer whose UEFI firmware reads NTFS it may also start in UEFI mode. Do not rely on that: for UEFI computers use the UEFI (GPT) boot mode where the ISO allows it; for Windows 7 and 32-bit Windows, which are Legacy only, enable CSM (Legacy) boot instead. The confirmation dialog repeats this.
 - **Older computers.** The mode is meant for older machines. Newer Windows installers check hardware requirements and may refuse to install on an old computer; that is Windows Setup's decision, not a problem of the USB drive.
 - Requirements and refusals: drives of 2 TiB or more are refused (MBR limit); 512-byte logical sectors are required, as in the UEFI mode; Windows XP/Server 2003-style ISOs (an `i386` directory without `bootmgr`) are not supported; an ISO that already has a `grub` entry in its root is refused rather than overwritten. Without `grub-install` and `/usr/lib/grub/i386-pc` the Legacy option is disabled in the GUI.
 - Testing: automated tests write the media to a loop device with the production writer and boot it in QEMU/SeaBIOS up to a test `bootmgr`. Physical tests with real Windows ISOs and computers are tracked in [docs/progress.md](docs/progress.md) for the current version and in [docs/history/](docs/history/) for earlier ones.
@@ -79,6 +79,18 @@ BootMediaKit then creates an MBR partition table with a single active NTFS parti
 - Physical UEFI installation tests for Windows 10 and Windows 11 IoT Enterprise LTSC x64 completed successfully on the tested system(s). The standard Windows 11 26H2 x64 ISO was also tested with Secure Boot enabled and disabled and reached the Setup disk-selection screen; installation beyond that point was not verified.
 - USB file verification checks file sizes and SHA-256 hashes after copying. It does not validate the Windows ISO publisher signature or the authenticity of the ISO itself.
 - The automatic light/dark mode follows what Qt reports. Under GNOME, Qt may take it from the GTK theme name: with a dark GTK theme (for example `adw-gtk3-dark`) the automatic mode is dark even when GNOME Settings select the light appearance (measured on GNOME 51.1). The manual light or dark mode in the menu overrides it.
+
+### Tested Windows versions
+
+Windows support covers only the combinations below. They were measured by the maintainer with Hungarian-language installer images; other languages were not tested separately. "Disk selection" means that Windows Setup loaded and reached its disk-selection screen; on physical machines the installation was not continued from there.
+
+- **Windows 7 SP1:** Legacy BIOS (MBR) mode only; the UEFI mode is not supported, and the program does not offer it for a Windows 7 ISO. Measured with the official x64 and x86 images (in a virtual machine the installation finished and the desktop started; on a physical machine Setup reached disk selection) and with a third-party integrated x64 image (on two physical machines Setup reached disk selection; in a virtual machine the file copy reached Setup's first restart). The official Windows 7 media contains no USB 3 driver, so on a USB 3 port Setup may not find the drive or may ask for a driver (seen on one machine even with the integrated image); use a USB 2 port. This is a known Windows 7 limitation, not a BootMediaKit fault.
+- **Windows 8.1 with Update x64:** Legacy BIOS and UEFI mode. UEFI: in a virtual machine the installation finished and Windows started; on a physical machine Setup reached disk selection. Legacy: in a virtual machine and on a physical machine Setup reached disk selection; in the virtual machine the file copy reached Setup's first restart.
+- **Windows 8.1 with Update x86:** Legacy BIOS mode only (Setup reached disk selection in a virtual machine and on a physical machine). 32-bit UEFI is not supported for any image.
+- **Windows 8 (without 8.1):** not tried.
+- **Secure Boot:** not tested with Windows 7 or Windows 8.1 media.
+
+The detailed records are in [docs/progress.md](docs/progress.md) (in Hungarian) and the ISO list in [docs/TESTING.md](docs/TESTING.md).
 
 ## Install on Arch-based systems
 

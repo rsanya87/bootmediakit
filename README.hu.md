@@ -68,7 +68,7 @@ A BootMediaKit ekkor MBR partíciós táblát készít egyetlen aktív NTFS part
 
 - **Nincs beépített indítókód.** A BootMediaKit ehhez a módhoz nem tartalmaz és nem tölt le indítókódot, és más projektből sem másol Microsoft MBR- vagy boot-szektor-kódot. Az indítókódot a gép saját `grub-install` programja írja ki.
 - **A gép rendszere érintetlen marad.** A `grub-install` csak `--target=i386-pc` kapcsolóval fut, a `--boot-directory` a pendrive saját NTFS csatolási pontjára mutat, utolsó argumentuma pedig az újraellenőrzött USB-eszköz. A BootMediaKit soha nem futtat EFI-s `grub-install`-t, `grub-mkconfig`-ot vagy `efibootmgr`-t, és indítókönyvtárként elutasítja a gép gyökérkönyvtárát, valamint a `/boot`, az `/efi` és az alattuk lévő könyvtárakat; indítókönyvtár csak a pendrive NTFS partíciójának csatolási pontja lehet.
-- **Legacy indításhoz készül.** A pendrive Legacy BIOS/CSM indításhoz készül. NTFS-driver nélküli UEFI firmware-en (például a QEMU OVMF-en) **nem** indul. Az ISO saját `efi/boot/bootx64.efi` fájlja azonban a pendrive-ra kerül, ezért olyan gépen, amelynek UEFI firmware-e olvassa az NTFS-t, UEFI módban is elindulhat. Erre ne építs: UEFI-s géphez az UEFI (GPT) indítási módot használd. A megerősítő ablak is figyelmeztet erre.
+- **Legacy indításhoz készül.** A pendrive Legacy BIOS/CSM indításhoz készül. NTFS-driver nélküli UEFI firmware-en (például a QEMU OVMF-en) **nem** indul. Az ISO saját `efi/boot/bootx64.efi` fájlja azonban a pendrive-ra kerül, ezért olyan gépen, amelynek UEFI firmware-e olvassa az NTFS-t, UEFI módban is elindulhat. Erre ne építs: UEFI-s géphez az UEFI (GPT) indítási módot használd, ahol az ISO ezt engedi; a csak Legacy módban használható Windows 7-hez és 32 bites Windowshoz helyette a CSM (Legacy) indítást kapcsold be. A megerősítő ablak is figyelmeztet erre.
 - **Régebbi gépekhez.** A mód régebbi gépekhez készült. Az újabb Windows telepítők ellenőrzik a hardverkövetelményeket, és régi gépen megtagadhatják a telepítést; ez a Windows Telepítő döntése, nem a pendrive hibája.
 - Feltételek és elutasítások: 2 TiB-os vagy nagyobb meghajtót nem fogad el (az MBR korlátja); 512 bájtos logikai szektor kell, mint az UEFI módban; Windows XP / Server 2003 jellegű ISO (`i386` könyvtár `bootmgr` nélkül) nem támogatott; ha az ISO gyökerében már van `grub` nevű elem, a program megáll, nem írja felül. `grub-install` és `/usr/lib/grub/i386-pc` nélkül a Legacy érték a felületen tiltott.
 - Tesztelés: az automatikus tesztek a termelési íróval loop-eszközre írják a pendrive-ot, és QEMU/SeaBIOS alatt egy teszt-`bootmgr`-ig indítják. A valódi Windows ISO-kkal és gépeken végzett fizikai teszteket az aktuális verzióra a [docs/progress.md](docs/progress.md), a korábbiakra a [docs/history/](docs/history/) követi.
@@ -82,6 +82,18 @@ A BootMediaKit ekkor MBR partíciós táblát készít egyetlen aktív NTFS part
 - A Windows 10 és Windows 11 IoT Enterprise LTSC x64 UEFI telepítése a tesztelt rendszeren sikeresen befejeződött. A normál Windows 11 26H2 x64 ISO Secure Boot be- és kikapcsolt állapotában is eljutott a partícióválasztó képernyőig; a telepítés további része nem lett igazolva.
 - A fájl-ellenőrzés a másolt fájlok méretét és SHA-256 hashét ellenőrzi. Az ISO eredetiségét vagy kiadói aláírását nem vizsgálja.
 - Az automatikus világos/sötét mód a Qt jelzését követi. GNOME alatt a Qt ezt a GTK-téma nevéből veheti: sötét GTK-témánál (például `adw-gtk3-dark`) az Automatikus mód akkor is sötét, ha a GNOME Beállításokban a világos megjelenés van kiválasztva (GNOME 51.1 alatt mérve). A menü kézi Világos/Sötét módja ezt felülírja.
+
+### Kipróbált Windows-verziók
+
+A Windows-támogatás csak az alábbi kombinációkra vonatkozik. A méréseket a karbantartó magyar nyelvű telepítőképekkel végezte; más nyelveket külön nem teszteltünk. A „lemezválasztó” azt jelenti, hogy a Windows Telepítő betöltött, és eljutott a lemezválasztó képernyőig; fizikai gépen a telepítést innen nem folytattuk.
+
+- **Windows 7 SP1:** csak Legacy BIOS (MBR) módban; az UEFI mód nem támogatott, és a program Windows 7 ISO-nál fel sem kínálja. Mérve a hivatalos x64 és x86 képpel (virtuális gépben a telepítés befejeződött, és az asztal elindult; fizikai gépen a Telepítő eljutott a lemezválasztóig), valamint egy harmadik féltől származó, integrált x64 képpel (két fizikai gépen a Telepítő eljutott a lemezválasztóig; virtuális gépben a fájlmásolás eljutott a Telepítő első újraindításáig). A hivatalos Windows 7 adathordozón nincs USB 3-driver, ezért USB 3 porton a Telepítő nem biztos, hogy megtalálja a pendrive-ot, vagy drivert kérhet (egy gépen az integrált képpel is előfordult); használj USB 2 portot. Ez ismert Windows 7-korlát, nem BootMediaKit-hiba.
+- **Windows 8.1 with Update x64:** Legacy BIOS és UEFI módban. UEFI: virtuális gépben a telepítés befejeződött, és a Windows elindult; fizikai gépen a Telepítő eljutott a lemezválasztóig. Legacy: virtuális gépben és fizikai gépen a Telepítő eljutott a lemezválasztóig; a virtuális gépben a fájlmásolás eljutott a Telepítő első újraindításáig.
+- **Windows 8.1 with Update x86:** csak Legacy BIOS módban (a Telepítő virtuális gépben és fizikai gépen is eljutott a lemezválasztóig). A 32 bites UEFI egyik képnél sem támogatott.
+- **Windows 8 (8.1 nélkül):** nem próbáltuk ki.
+- **Secure Boot:** Windows 7 és Windows 8.1 adathordozóval nem tesztelt.
+
+A részletes jegyzőkönyv: [docs/progress.md](docs/progress.md), az ISO-k listája: [docs/TESTING.hu.md](docs/TESTING.hu.md).
 
 ## Telepítés Arch-alapú Linuxon
 
