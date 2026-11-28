@@ -14,8 +14,8 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 
 - [ ] T0. Ág, ISO-tesztkészlet jegyzőkönyve (a gazda adatai alapján)
 - [x] T1. ISO-felismerés ellenőrzése az összes tesztelt változaton (csak `scan_windows_iso`/GUI-módválasztás) — *kód és automatizált tesztek: 2026-11-28; a gazda GUI-ellenőrzése (I1, I2, I4 UEFI-elutasítás): 2026-11-28, lásd lent*
-- [ ] T2. Windows 7 UEFI elutasítása érthető hibával (fail-closed) — *a GUI-oldali elutasítást a T1 lefedi; a worker hibaüzenete a 0.5.0-ban nem változik (a gazda döntése, 2026-11-28: a GUI-előszűrő miatt ritkán jelenik meg, a worker fagyasztott; a szövegjavítás a 0.6.0 javaslatai közé került); a maradék: a worker `scan_windows_iso` UEFI-elutasításának fájlfás tesztjei a négy minta-szerkezetre*
-- [ ] T3. Loop/QEMU ellenőrzés a termelési íróval (SeaBIOS, OVMF) a minősített változatokra, ahol lehetséges
+- [x] T2. Windows 7 UEFI elutasítása érthető hibával (fail-closed) — *a GUI-oldali elutasítást a T1 adja (a gazda ellenőrizte, 2026-11-28), a worker `scan_windows_iso` UEFI-elutasítását fájlfás tesztek rögzítik; a worker hibaüzenete a 0.5.0-ban változatlan (jóváhagyott eltérés, lent)*
+- [ ] T3. Loop/QEMU ellenőrzés a termelési íróval (SeaBIOS, OVMF) a minősített változatokra, ahol lehetséges — *a 0.6.0-ra halasztva (jóváhagyott eltérés, lent)*
 - [ ] T4. Dokumentáció: csak bizonyított kompatibilitás
 - [ ] T5. Kiadási commit
 
@@ -30,6 +30,9 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 ### Jóváhagyott és dokumentált eltérések a munkaleírástól
 
 - **A T0 előtt: a dokumentumok kétnyelvűsítése (a gazda kérése, 2026-11-27).** A felhasználóknak és közreműködőknek szóló dokumentumok angolul (eredeti fájlnév) és magyarul (`.hu.md`) is elérhetők: README, CONTRIBUTING, ROADMAP, docs/TESTING. A CHANGELOG, a kiadási jegyzetek, a THIRD_PARTY_NOTICES és a LICENSE csak az eredeti nyelvükön maradnak; a karbantartói dokumentumok (INVARIANTS, LESSONS, REGRESSION_CHECKLIST, progress, history/, MESSAGES) egynyelvűek. Csak dokumentáció és doksi-tesztek; a kód, a worker, a writerek és a golden fájlok nem változnak.
+
+- **T2: a worker UEFI-elutasító üzenete a 0.5.0-ban változatlan (a gazda döntése, 2026-11-28):** a T1 óta a GUI-előszűrő miatt ritkán jelenik meg, a worker fagyasztott; az átfogalmazás a 0.6.0 javaslatai közé került.
+- **T3: az OVMF-ellenőrzés a CI-ben a 0.6.0-ra halasztva (a gazda döntése, 2026-11-28):** az OVMF-es UEFI-láncot a gazda kézzel mérte az I3 UEFI VM-futásban (a Windows 8.1 x64 teljes telepítése); a 0.5.0-ban az UEFI-író nem változott; a 0.6.0 Secure Boot-munkájához úgyis OVMF kell a CI-be. A CI-ben a 0.5.0-ban is csak a SeaBIOS-os Legacy-indítási teszt fut.
 
 ### Későbbre halasztva
 
