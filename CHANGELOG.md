@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Docs: the closed 0.5.0 section of `docs/progress.md` moved letter for letter to `docs/history/0.5.0.md`; references to the 0.5.0 records and approved deviations point there. `docs/progress.md` starts the 0.6.0 section and records two maintainer decisions: the RAW stall at about 95 % during verification is closed (not reproducible, no code change), and the Secure Boot scope (Windows 7 / 8 / 8.1 Secure Boot is not a goal, Secure Boot is not applicable to Legacy BIOS, only measured machines and dates are stated).
+
 ## 0.5.0 — 2026-11-28
 
 0.5.0 checks the Windows 7 and Windows 8.1 installers on their own and promises only what was measured: Windows 7 SP1 in Legacy BIOS mode only, Windows 8.1 with Update x64 in Legacy BIOS and UEFI mode, Windows 8.1 x86 in Legacy BIOS mode only; Windows 8 was not tried and Secure Boot was not tested with these media. The GUI reads the ISO before the password prompt and does not offer the UEFI mode for Windows 7, 32-bit Windows or an ISO without `efi/boot/bootx64.efi`, and it recognises a split install image (`install.swm`). The three writers are unchanged (writer fingerprint tests); the only worker change is the wording of one informational message. The user and contributor documents now exist in English and Hungarian, and `LICENSE` holds the full GPL-3.0 text. Approved deviations: the OVMF boot check in CI (T3) moved to 0.6.0, and the worker's UEFI error text stays unchanged (T2).
