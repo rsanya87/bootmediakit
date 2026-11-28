@@ -42,13 +42,13 @@ The GUI tests need `PySide6`. CI also runs `shellcheck -S warning install.sh uni
 sudo -E env BMK_INTEGRATION=1 QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests/integration -v
 ```
 
-To include the QEMU/SeaBIOS boot check of the Windows Legacy BIOS media, as CI does:
+To include the QEMU/SeaBIOS boot check of the Windows Legacy BIOS media and the QEMU/OVMF boot check of the Windows UEFI media (without Secure Boot), as CI does:
 
 ```bash
 sudo -E env BMK_INTEGRATION=1 BMK_QEMU=1 QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests/integration -v
 ```
 
-See `docs/TESTING.md` for their requirements and skip conditions, and for a read-only manual QEMU check of a finished USB drive. The application version lives only in `version.py`; only a release commit may change it.
+The OVMF check needs an OVMF firmware with QEMU firmware descriptors (Arch: `edk2-ovmf`; Ubuntu CI: `ovmf`). See `docs/TESTING.md` for their requirements and skip conditions, and for a read-only manual QEMU check of a finished USB drive. The application version lives only in `version.py`; only a release commit may change it.
 
 Do not claim that a physical-device or Windows Setup issue is fixed based only on unit tests. Real USB-writing tests must use disposable media.
 
