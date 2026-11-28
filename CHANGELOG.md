@@ -6,6 +6,7 @@
 - Docs: `ROADMAP.md` and `ROADMAP.hu.md` mark 0.6.0 as in development and record the Secure Boot scope and the closed RAW verification stall under "Decisions made" / "Meghozott döntések".
 - Docs: `README.md` and `README.hu.md` state the copyright line "Copyright (C) 2026 rsanya87" under the application license line, identical in both languages; no copyright or SPDX headers are added to the source files.
 - Docs: the `uefi_block` docstring in `iso_utils.py` refers to `docs/history/` without a version number (comment rules, docstring only).
+- Docs: four older comments and docstrings (`tests/test_i18n.py`, `theme.py`, `ui_helpers.py`) refer to `docs/history/` without a version number; no code change.
 
 ## 0.5.0 — 2026-11-28
 
