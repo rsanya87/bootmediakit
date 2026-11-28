@@ -2261,7 +2261,13 @@ class KernelCopyTests(unittest.TestCase):
             self.assertEqual((destination / "boot.wim").read_bytes(), payload)
             self.assertTrue(
                 any(
-                    "fájlrendszerek közötti gyorsmásolás" in str(call)
+                    "A közvetlen gyorsmásolás itt nem érhető el" in str(call)
+                    for call in emit.call_args_list
+                )
+            )
+            self.assertTrue(
+                any(
+                    "Ez normális, nem hiba." in str(call.kwargs.get("log"))
                     for call in emit.call_args_list
                 )
             )

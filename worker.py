@@ -1290,8 +1290,10 @@ def copy_tree_progress(
                         if fast_copy_method == "copy_file_range" and hasattr(os, "sendfile"):
                             fast_copy_method = "sendfile"
                             emit(
-                                "A fájlrendszerek közötti gyorsmásolás nem érhető el; alternatív kernelmásolásra váltok.",
-                                log="A copy_file_range ezen a forrás/cél fájlrendszer-kombináción nem támogatott; a másolás folytatódik.",
+                                "A közvetlen gyorsmásolás itt nem érhető el; a program másik másolási módra vált. "
+                                "Ez normális, a másolás rendben folytatódik.",
+                                log="A gyors másolás (copy_file_range) ezen a fájlrendszer-párosításon nem érhető el; "
+                                "a program másik módszerrel másol tovább. Ez normális, nem hiba.",
                                 msg_id="worker.copy.fallback_sendfile",
                             )
                             continue

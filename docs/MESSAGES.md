@@ -29,7 +29,7 @@ Rules:
 |---|---|---|---|
 | `worker.disk.unmounting` | Meghajtó leválasztása: {mountpoint} | `mountpoint` (str): mount point being unmounted | `unmount_disk`, all writers |
 | `worker.copy.progress` | Windows fájlok másolása… {done_bytes} / {total_bytes} bájt | `done_bytes` (int): bytes copied so far; `total_bytes` (int): bytes to copy | `copy_tree_progress`, both Windows writers |
-| `worker.copy.fallback_sendfile` | A fájlrendszerek közötti gyorsmásolás nem érhető el; alternatív kernelmásolásra váltok. | none | `copy_tree_progress`: `copy_file_range` unsupported, `sendfile` used |
+| `worker.copy.fallback_sendfile` | A közvetlen gyorsmásolás itt nem érhető el; a program másik másolási módra vált. Ez normális, a másolás rendben folytatódik. | none | `copy_tree_progress`: `copy_file_range` unsupported, `sendfile` used |
 | `worker.copy.fallback_buffered` | A gyors kernelmásolás nem támogatott ezen a fájlrendszer-kombináción; kompatibilis adatmásolásra váltok. | none | `copy_tree_progress`: kernel copy unsupported, normal reads and writes used |
 | `worker.copy.done` | Windows telepítőfájlok átmásolva. | none | `copy_tree_progress`, both Windows writers |
 | `worker.ntfs.mounting_ntfs3` | NTFS kötet csatolása a Linux kernel NTFS3 driverével… | none | `mount_ntfs_volume`, both Windows writers |
