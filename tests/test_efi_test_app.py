@@ -6,14 +6,18 @@ is shown by the OVMF integration test, under root with BMK_QEMU=1.
 
 from __future__ import annotations
 
+import json
+import shutil
 import struct
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "integration"))
 
 import efi_test_app  # noqa: E402
+from test_loop_windows_uefi_ovmf import firmware_from_descriptors  # noqa: E402
 
 
 class TestEfiAppImageTests(unittest.TestCase):
@@ -76,6 +80,64 @@ class TestEfiAppImageTests(unittest.TestCase):
 
     def test_image_is_deterministic(self):
         self.assertEqual(efi_test_app.make_test_efi_app(), self.image)
+
+
+class OvmfFirmwareSelectionTests(unittest.TestCase):
+    """The OVMF test picks its firmware from QEMU firmware descriptors."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix="bmk-fw-"))
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.descriptors = self.root / "firmware"
+        self.descriptors.mkdir()
+
+    def firmware_file(self, name: str) -> str:
+        path = self.root / name
+        path.write_bytes(b"\0" * 16)
+        return str(path)
+
+    def descriptor(self, name: str, *, features=(), machines=("pc-i440fx-*", "pc-q35-*"), device="flash",
+                   code="CODE.fd", variables="VARS.fd", interface="uefi", mode=None) -> None:
+        mapping = {
+            "device": device,
+            "executable": {"filename": self.firmware_file(code), "format": "raw"},
+            "nvram-template": {"filename": self.firmware_file(variables), "format": "raw"},
+        }
+        if mode:
+            mapping["mode"] = mode
+        data = {
+            "interface-types": [interface],
+            "mapping": mapping,
+            "targets": [{"architecture": "x86_64", "machines": list(machines)}],
+            "features": list(features),
+        }
+        (self.descriptors / name).write_text(json.dumps(data), encoding="utf-8")
+
+    def test_plain_firmware_wins_over_secure_boot_and_unsuitable_ones(self):
+        self.descriptor("10-secure.json", features=("secure-boot", "requires-smm"), code="SECURE.fd")
+        self.descriptor("20-enrolled.json", features=("enrolled-keys",), code="ENROLLED.fd")
+        self.descriptor("30-i440fx-only.json", machines=("pc-i440fx-*",), code="I440FX.fd")
+        self.descriptor("40-memory.json", device="memory", code="MEMORY.fd")
+        self.descriptor("45-stateless.json", mode="stateless", code="STATELESS.fd")
+        self.descriptor("50-bios.json", interface="bios", code="BIOS.fd")
+        self.descriptor("60-plain.json", features=("acpi-s3", "verbose-dynamic"), code="PLAIN.fd",
+                        variables="PLAIN_VARS.fd")
+        found = firmware_from_descriptors((self.descriptors,))
+        self.assertIsNotNone(found)
+        descriptor, code, variables = found
+        self.assertEqual((descriptor.name, code.name, variables.name), ("60-plain.json", "PLAIN.fd", "PLAIN_VARS.fd"))
+
+    def test_lowest_prefix_wins_among_suitable_ones(self):
+        self.descriptor("70-second.json", code="SECOND.fd")
+        self.descriptor("60-first.json", code="FIRST.fd")
+        self.assertEqual(firmware_from_descriptors((self.descriptors,))[1].name, "FIRST.fd")
+
+    def test_missing_files_or_broken_json_find_nothing(self):
+        self.descriptor("60-plain.json")
+        (self.root / "CODE.fd").unlink()
+        (self.descriptors / "70-broken.json").write_text("{", encoding="utf-8")
+        self.assertIsNone(firmware_from_descriptors((self.descriptors,)))
+        self.assertIsNone(firmware_from_descriptors((self.root / "missing",)))
 
 
 if __name__ == "__main__":

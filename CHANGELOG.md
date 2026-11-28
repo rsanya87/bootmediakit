@@ -18,6 +18,7 @@
 - Docs: `docs/progress.md` records the maintainer's physical check of the Windows progress bar (UEFI and Legacy writes).
 - Tests: a small x86-64 test EFI program for the coming OVMF boot test (T2), built from bytes at test time (`tests/integration/efi_test_app.py`, no binary in the repository); it writes a marker to the QEMU debug port. Unit tests check its PE32+ headers and code (`tests/test_efi_test_app.py`).
 - Docs: `docs/progress.md` ticks T5 (writer fingerprint review: no new case needed for 0.5.0; the Windows golden files changed only through the progress-bar weighting).
+- Tests: new loop-device integration test `tests/integration/test_loop_windows_uefi_ovmf.py` (the OVMF check carried over from 0.5.0): the production Windows UEFI writer's media, with and without verification, boots in QEMU/OVMF without Secure Boot as a removable USB drive (xHCI) through UEFI:NTFS and its NTFS driver up to a test EFI program; the firmware is chosen from the QEMU firmware descriptors. With `BMK_INTEGRATION_REQUIRED=1` and `BMK_QEMU=1` a missing QEMU or OVMF is an error.
 
 ## 0.5.0 — 2026-11-28
 
