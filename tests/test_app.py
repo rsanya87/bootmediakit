@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QApplication
 from shiboken6 import isValid
 
 import app as gui
+import theme as gui_theme
 import ui_helpers
 import worker
 
@@ -414,9 +415,68 @@ class BootModeSelectorTests(unittest.TestCase):
         self.assertIn("sudo pacman -S grub", window.grub_hint.text())
         self.assertIn(self.BLOCK_HINTS["windows7"], window.boot_mode_combo.toolTip())
         self.assertIn("sudo pacman -S grub", window.boot_mode_combo.toolTip())
+        # Nothing can be chosen: the whole selector looks disabled (regression
+        # check, 2026-11-28: it looked selectable), Legacy stays the mode.
+        self.assertFalse(window.boot_mode_combo.isEnabled())
+        self.assertFalse(window.boot_mode_label.isEnabled())
+        self.assertEqual(window.selected_worker_mode(), "windows-bios")
         warning = self.start_and_capture(window, image, grub_available=False).warning
         self.assertIsNone(window.process)
         self.assertEqual(warning.call_args.args[1], "Hiányzó GRUB")
+        # UEFI is not offered for this ISO, so the dialog must not suggest it.
+        self.assertEqual(warning.call_args.args[2], gui.gui_text("gui.grub.missing_legacy_only"))
+        self.assertIn("sudo pacman -S grub", warning.call_args.args[2])
+        self.assertIn("csak a Legacy BIOS mód használható", warning.call_args.args[2])
+        self.assertNotIn("UEFI (GPT) indítási módot", warning.call_args.args[2])
+
+    def test_without_grub_changing_the_iso_re_enables_the_selector(self):
+        window = self.make_window(grub_available=False)
+        window.select_mode("windows")
+        self.select_image(window, self.make_image("win7.iso"), True, uefi_block="windows7")
+        self.assertFalse(window.boot_mode_combo.isEnabled())
+        self.select_image(window, self.make_image("win81.iso"), True, uefi_block=None)
+        self.assertTrue(window.boot_mode_combo.isEnabled())
+        self.assertTrue(window.boot_mode_combo.model().item(0).isEnabled())
+        self.assertFalse(window.boot_mode_combo.model().item(1).isEnabled())
+        self.assertEqual(window.selected_worker_mode(), "windows")
+        self.select_image(window, self.make_image("win81x86.iso"), True, uefi_block="x86")
+        self.assertFalse(window.boot_mode_combo.isEnabled())
+        self.assertEqual(window.selected_worker_mode(), "windows-bios")
+        window.select_mode("raw")
+        self.assertEqual(window.selected_worker_mode(), "raw")
+        window.select_mode("windows")
+        self.assertFalse(window.boot_mode_combo.isEnabled())
+        self.assertEqual(window.selected_worker_mode(), "windows-bios")
+
+    def test_missing_grub_hint_is_bold_warning_coloured_with_a_warning_icon(self):
+        # Not by colour alone: bold text and the shape-coded warning icon, in both themes.
+        for mode in ("light", "dark"):
+            with self.subTest(mode=mode):
+                window = self.make_window(grub_available=False)
+                window.theme.set_mode(mode)
+                window.select_mode("windows")
+                self.select_image(window, self.make_image("win7.iso"), True, uefi_block="windows7")
+                window.show()
+                QApplication.processEvents()
+                hint = window.grub_hint
+                self.assertEqual(hint.objectName(), "bootModeHint")
+                self.assertTrue(hint.font().bold())
+                # The colour is the theme's warning text token (contrast-checked
+                # in tests/test_theme.py), and it is readable on this window.
+                color = hint.palette().color(hint.foregroundRole())
+                self.assertIn(f"QLabel#bootModeHint {{ color: {color.name()}; font-weight: 700; }}", window.styleSheet())
+                background = window.palette().color(window.backgroundRole())
+                self.assertGreaterEqual(gui_theme.contrast_ratio(color, background), gui_theme.TEXT_CONTRAST)
+                self.assertFalse(window.boot_mode_hint_icon.isHidden())
+                self.assertFalse(window.boot_mode_hint_icon.pixmap().isNull())
+                self.assertEqual(window.boot_mode_hint_icon.accessibleName(), gui.status_accessible_name("warning"))
+
+    def test_hint_icon_is_hidden_while_there_is_nothing_to_warn_about(self):
+        window = self.make_window(grub_available=True)
+        window.select_mode("windows")
+        self.select_image(window, self.make_image("win7.iso"), True, uefi_block="windows7")
+        self.assertEqual(window.grub_hint.text(), "")
+        self.assertTrue(window.boot_mode_hint_icon.isHidden())
 
     def test_legacy_item_is_enabled_without_hint_when_grub_is_present(self):
         window = self.make_window(grub_available=True)
@@ -641,6 +701,8 @@ class BootModeSelectorTests(unittest.TestCase):
         self.assertIsNone(window.process)
         self.assertEqual(warning.call_args.args[1], "Hiányzó GRUB")
         self.assertIn("sudo pacman -S grub", warning.call_args.args[2])
+        # For an ISO that allows UEFI the earlier advice stays.
+        self.assertIn("vagy válaszd az UEFI (GPT) indítási módot", warning.call_args.args[2])
 
     def test_raw_mode_still_passes_the_raw_worker_mode(self):
         window = self.make_window()

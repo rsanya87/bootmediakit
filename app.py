@@ -242,6 +242,12 @@ class ElidedLabel(QLabel):
         hint.setWidth(0)
         return hint
 
+    def changeEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().changeEvent(event)
+        # A style sheet may change the font (for example to bold): measure again.
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self._elide()
+
     def _elide(self) -> None:
         width = max(0, self.contentsRect().width())
         shown = self.fontMetrics().elidedText(self._full_text, Qt.TextElideMode.ElideMiddle, width)
@@ -483,6 +489,11 @@ def gui_text(msg_id: str) -> str:
             "Nincs x64 UEFI-indítófájl (efi/boot/bootx64.efi): csak Legacy BIOS mód."
         ),
         "gui.boot_mode.uefi_unavailable_title": tr("Az UEFI mód nem használható"),
+        "gui.grub.missing_legacy_only": tr(
+            "A Legacy BIOS módhoz szükséges GRUB (i386-pc) nem található a gépen.\n\n"
+            "Ehhez az ISO-hoz csak a Legacy BIOS mód használható. Telepítsd a grub csomagot "
+            "(sudo pacman -S grub), majd indítsd újra a programot."
+        ),
         "gui.mode.windows_legacy_only": tr(
             "MBR, aktív NTFS partíció, GRUB a /grub könyvtárban; UEFI-s gépen CSM-mel indul."
         ),
@@ -823,14 +834,33 @@ class MainWindow(QMainWindow):
         self.boot_mode_combo.setMinimumHeight(30)
         self.boot_mode_combo.currentIndexChanged.connect(self.boot_mode_changed)
         self.boot_mode_label.setBuddy(self.boot_mode_combo)
-        self.grub_hint = ElidedLabel()
-        self.grub_hint.setObjectName("muted")
+        # Shape-coded warning icon next to the hint, so the missing GRUB is
+        # not told by colour alone (the status icon convention).
+        self.boot_mode_hint_icon = QLabel()
+        self.boot_mode_hint_icon.setObjectName("bootModeHintIcon")
+        self.boot_mode_hint_icon.setFixedSize(16, 16)
+        self.boot_mode_hint_icon.hide()
+        # A wrapping line under the selector, in place of the general Legacy
+        # note: next to the selector the command was always elided (about
+        # 115 px; regression check, 2026-11-28), and an extra line did not
+        # fit the minimum size. Without GRUB the Legacy note says nothing
+        # usable, so the hint replaces it; hidden while empty.
+        self.grub_hint = QLabel()
+        self.grub_hint.setObjectName("bootModeHint")
+        self.grub_hint.setWordWrap(True)
+        self.grub_hint.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         self.grub_hint.setMinimumWidth(0)
-        self.grub_hint.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.grub_hint.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
+        self.grub_hint.hide()
         boot_mode_row.addWidget(self.boot_mode_label)
         boot_mode_row.addWidget(self.boot_mode_combo)
-        boot_mode_row.addWidget(self.grub_hint, 1)
+        boot_mode_row.addStretch(1)
         mode_layout.addLayout(boot_mode_row)
+        hint_row = QHBoxLayout()
+        hint_row.setSpacing(6)
+        hint_row.addWidget(self.boot_mode_hint_icon, 0, Qt.AlignmentFlag.AlignTop)
+        hint_row.addWidget(self.grub_hint, 1)
+        mode_layout.addLayout(hint_row)
         self.boot_mode_note = QLabel(
             "A Legacy BIOS mód régebbi gépekhez készült. Az újabb Windows telepítők "
             "a hardverkövetelményeik miatt régi gépen megtagadhatják a telepítést."
@@ -1290,6 +1320,7 @@ class MainWindow(QMainWindow):
             widget.update()
         self.update_theme_button(tokens)
         self.set_status_state(self._status_state)
+        self.update_boot_mode_hint_icon()
 
     def update_theme_button(self, tokens=None) -> None:
         tokens = tokens or self.theme.tokens()
@@ -1637,6 +1668,17 @@ class MainWindow(QMainWindow):
             )
         self.apply_boot_mode_hint()
 
+    def update_boot_mode_hint_icon(self) -> None:
+        """Warning icon (shape and colour) only while the hint shows a problem."""
+        shown = bool(self.grub_hint.text())
+        if shown:
+            ratio = self.devicePixelRatioF() if hasattr(self, "devicePixelRatioF") else 1.0
+            self.boot_mode_hint_icon.setPixmap(status_icon_pixmap("warning", self.theme.tokens(), 16, ratio))
+            self.boot_mode_hint_icon.setAccessibleName(status_accessible_name("warning"))
+        self.boot_mode_hint_icon.setVisible(shown)
+        self.grub_hint.setVisible(shown)
+        self.boot_mode_note.setVisible(not shown)
+
     def active_uefi_block(self) -> str | None:
         """The UEFI restriction of the selected Windows ISO in Windows mode, or None."""
         if self._selected_mode != "windows" or not self.windows_iso_selected():
@@ -1661,6 +1703,7 @@ class MainWindow(QMainWindow):
             )
         self.grub_hint.setText(" ".join(texts))
         self.grub_hint.setToolTip("\n\n".join(tips))
+        self.update_boot_mode_hint_icon()
         uefi_item = self.boot_mode_combo.model().item(0)
         uefi_item.setToolTip(tips[0] if block else "")
         if tips:
@@ -1701,8 +1744,11 @@ class MainWindow(QMainWindow):
             if not active and self.boot_mode_combo.currentIndex() != 0:
                 # Without a Windows ISO the Windows mode always means UEFI.
                 self.boot_mode_combo.setCurrentIndex(0)
-        self.boot_mode_combo.setEnabled(active)
-        self.boot_mode_label.setEnabled(active)
+        # With UEFI not offered and no GRUB nothing can be chosen: the whole
+        # selector looks disabled, Legacy stays the (unusable) mode.
+        selectable = active and (block is None or self._bios_grub_available)
+        self.boot_mode_combo.setEnabled(selectable)
+        self.boot_mode_label.setEnabled(selectable)
         self.apply_boot_mode_hint()
         if self._selected_mode == "windows":
             self.update_windows_description()
@@ -1731,7 +1777,9 @@ class MainWindow(QMainWindow):
             )
 
     def selected_boot_mode(self) -> str:
-        if self.boot_mode_combo.isEnabled() and self.boot_mode_combo.currentData() == "bios":
+        if self.boot_mode_combo.currentData() == "bios" and (
+            self.boot_mode_combo.isEnabled() or self.active_uefi_block()
+        ):
             return "bios"
         return "uefi"
 
@@ -1806,6 +1854,10 @@ class MainWindow(QMainWindow):
             )
             return
         if worker_mode == "windows-bios" and not bios_grub_available():
+            if uefi_block:
+                # UEFI is not offered for this ISO: do not suggest it.
+                QMessageBox.warning(self, "Hiányzó GRUB", gui_text("gui.grub.missing_legacy_only"))
+                return
             QMessageBox.warning(
                 self,
                 "Hiányzó GRUB",
