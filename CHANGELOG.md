@@ -22,6 +22,7 @@
 - CI: the integration step fails on any skipped test, like the unit step (T2); both steps add a per-module table of run, passed, skipped and failed tests to the job summary (`tests/ci_test_summary.py`, checked against unittest's own totals). The runner installs `ovmf` and lists its firmware files and QEMU firmware descriptors.
 - CI: the OVMF listing step runs the boot test's own firmware selection and asks `dpkg -S` which package owns the chosen descriptor and firmware files, then lists that package (on ubuntu-26.04 `dpkg -L ovmf` showed none of them); no firmware found fails the step.
 - Docs: `docs/TESTING.md`/`docs/TESTING.hu.md` and `CONTRIBUTING.md`/`CONTRIBUTING.hu.md` describe the OVMF boot check's firmware (Arch `edk2-ovmf`, Ubuntu CI `ovmf`, chosen from the QEMU firmware descriptors) with the values measured in CI and locally; `docs/progress.md` ticks T2.
+- Docs: `docs/progress.md` records the maintainer's decision on every open physical and manual test (T0): which run in 0.6.0, which are release gates (Windows 11 26H2 with Secure Boot on, the regression checks related to the 0.6.0 changes), which are optional, closed or not a goal.
 
 ## 0.5.0 — 2026-11-28
 

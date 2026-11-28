@@ -12,7 +12,7 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 
 ### Állapot
 
-- [ ] T0. Ág; a nyitott fizikai tesztek listájának összegyűjtése (0.2.2 és 0.3.0 maradékai)
+- [x] T0. Ág; a nyitott fizikai tesztek listájának összegyűjtése (0.2.2 és 0.3.0 maradékai) — *ág: 2026-11-28 (`3835ed9`-től); a lista és a gazda pontonkénti döntése: 2026-11-29, lent („Fizikai és kézi tesztek”); a tesztek maguk nyitottak*
 - [ ] T1. Telepített példány ellenőrzése: tiszta telepítés, frissítés, eltávolítás, újratelepítés
 - [x] T2. CI-jelentés: a kötelező loop/QEMU tesztek nem lehetnek csendben kihagyva — *2026-11-28/29, a 0.5.0-ból átvett OVMF-ellenőrzéssel összevonva: `860f4f1` (teszt-EFI-program), `58bcad5` (OVMF loop-teszt: a termelési UEFI-writer pendrive-ja usb-storage-ként a qemu-xhci-n, Secure Boot nélküli OVMF-fel eljut a teszt-EFI-programig; a gazda root-futtatása 14/14, a két ideiglenes negatív kontroll jel nélkül), `e3c765c` (CI: az integrációs lépés kihagyásnál elbukik, modulonkénti összegzés a job summaryban, `ovmf` a runneren), `d513516` (a választott firmware tulajdonos csomagja `dpkg -S`-sel). CI-futás `46199263314` (ubuntu-26.04): 443 egység- és 12 integrációs teszt, kihagyás nélkül; a választott leíró `60-edk2-x86_64.json` (`/usr/share/OVMF/OVMF_CODE_4M.fd`), QEMU 10.2.1, az OVMF-indítás kb. 2,8 s. Bizonyító erő: loop + QEMU/OVMF, teszt-EFI, Secure Boot ki; nem bizonyítja a valódi Windows Setup indulását.*
 - [ ] T3. Hibadiagnosztika (gyűjthető napló személyes adat nélkül)
@@ -31,6 +31,8 @@ A munkaleírás első tételei, a T0–T6 előtt:
 - **RAW, 95%-os megállás a visszaellenőrzés végén (a gazda döntése, 2026-11-28): lezárva.** A gazda ellenőrzéssel újra kiírta a lemezképet, a művelet hiba nélkül végigfutott; a jelenség nem reprodukálható. Kódváltozás nincs.
 - **Secure Boot (a gazda döntése, 2026-11-28):** a BootMediaKit UEFI-médiája a UEFI:NTFS betöltőn át Secure Boot mellett is indulhat, ha a betöltő aláírt (a rögzített segédkép EFI-binárisainak aláírását a 0.6.0-ban ellenőrizzük); a telepített rendszer Secure Boot-kompatibilitása a telepített rendszeren múlik, nem a BootMediaKit dolga. A Windows 10 alatti rendszerek (7, 8, 8.1) Secure Boot-viselkedése nem cél; Legacy BIOS módban a Secure Boot nem értelmezett, nem támogatjuk. A Windows 11 26H2 Secure Boot-eredményét a gazda jelenti. A 0.5.0-ból átvett OVMF-ellenőrzés a CI-ben csak Secure Boot nélkül fut. Univerzális Secure Boot-garanciát egyetlen dokumentum sem állíthat; csak a mért gépet és a dátumot.
 
+- **T0: a nyitott fizikai és kézi tesztek (a gazda döntése, 2026-11-29):** a pontonkénti döntés a „Fizikai és kézi tesztek” listában. A Windows 11 26H2 Secure Boot-mérés (Gigabyte X370 Gaming K5, teljes telepítés, a kiadásjelölt buildből) és a 0.6.0 változásaihoz kapcsolódó regressziós pontok kiadási kapuk; a 0.2.2-es IoT LTSC-pont lezárva; a Legacy teljes telepítés fizikai része opcionális.
+
 ### Jóváhagyott és dokumentált eltérések a munkaleírástól
 
 - **Sorrend (a gazda döntése, 2026-11-28):** a 0.5.0 szakasz áthelyezése és a 0.6.0 indítása után: szerzői jogi sor a README-kben; a pörgő állapotjelző; a folyamatsáv súlyozása a T5-tel együtt (a writer-ujjlenyomat golden fájlok a folyamatsáv miatt úgyis változnak, A6 kapu); a T2 (CI) a 0.5.0-ból átvett OVMF-ellenőrzéssel összevonva; a GRUB-maradvány az UEFI-módú pendrive-on (így az UEFI-writer módosításakor már lesz OVMF-es indítási regressziós teszt); majd a T3, a T1, a T4 és a kisebb javaslatok (RAW ia32-figyelmeztetés, a worker UEFI-elutasító üzenetének átfogalmazása).
@@ -47,14 +49,15 @@ A munkaleírás első tételei, a T0–T6 előtt:
 
 ### Fizikai és kézi tesztek (a gazda végzi; csak az ő visszajelzése alapján pipálva)
 
-A 0.2.2 és a 0.3.0 óta nyitott pontok; a gazda pontonként dönti el, hogy elvégzi-e, vagy dokumentáltan halasztja. A végleges listát a T0 rögzíti.
+A 0.2.2 és a 0.3.0 óta nyitott pontok, a gazda pontonkénti döntésével (T0, 2026-11-29). Minden UEFI-rekord megmondja a gépet, a dátumot és a Secure Boot állapotát.
 
-- [ ] Windows 11 26H2 (hivatalos ISO) Secure Boot be/ki, a jelenlegi kódon, legalább a partícióválasztóig (a gazda jelenti).
-- Windows 7 / 8.1 adathordozók Secure Boot-viselkedése: **nem cél** (a gazda döntése, 2026-11-28, lásd „Meghozott döntések”).
-- [ ] Legalább két különböző gyártójú/firmware-családú UEFI gép Windows UEFI módban.
-- [ ] Forrás-ISO FUSE/hálózati helyről (elutasítás/elfogadás üzenete), valamint `fuseblk` (ntfs-3g) fájlrendszerről.
-- [ ] USB kihúzás és visszacsatlakoztatás a GUI frissítési ciklusa közben.
-- [ ] Forrás/cél ütközés és a céllemez védelme fizikai próbával, kizárólag ártalmatlan, eldobható eszközökön.
-- [ ] Teljes Windows-telepítés végigvitele Legacy módú pendrive-ról.
-- [ ] Külső USB-SSD (ha a gazda ezt tesztelőeszköznek használja): `lsblk -t` (LOG-SEC), `RM` jelzés és a program eszközszűrése, a LESSONS szerint.
-- [ ] A [REGRESSION_CHECKLIST.md](REGRESSION_CHECKLIST.md) kötelező pontjai.
+- [ ] **Windows 11 26H2, Secure Boot be – kiadási kapu (0.6.0).** Gigabyte X370 Gaming K5 (Ryzen 5 2600, csak UEFI, Secure Boot be), teljes, végleges telepítés (a gazda napi gépe). A kiadás előtti utolsó lépés: a pendrive a kiadásjelölt buildből készül (minden kódváltozás után); a többi munkát nem gátolja, de enélkül nincs kiadás. A „Secure Boot ki” ágat a korábbi, Secure Boot nélküli UEFI-mérések fedik (például a 0.5.0 I3 UEFI fizikai mérése a Gigabyte 970A-DS3P-n; [history/0.5.0.md](history/0.5.0.md)).
+- Windows 7 / 8.1 adathordozók Secure Boot-viselkedése: **nem cél** (a gazda döntése, 2026-11-28).
+- [ ] **Két különböző gyártójú UEFI gép, Windows UEFI mód (0.6.0).** ASRock B650 és/vagy B550 (mindkettőn Secure Boot be, telepített rendszer, ezért csak a lemezválasztóig), valamint a Gigabyte X370 (az első pont). Az ASRock-próbák egyben további Secure Boot-mérések; a jegyzőkönyvben az SB-állapot gépenként szerepel.
+- [ ] **Forrás-ISO FUSE/hálózati helyről (0.6.0).** A gazda Samba-megosztásáról: kernel `cifs`-csatolás, illetve a KDE fájlválasztón át megnyitott fájl; a várt viselkedés a kód szerint (elfogadás vagy elutasítás, melyik üzenettel, mikor) a T0 jegyzetében.
+- [ ] **`fuseblk` (ntfs-3g) forrás és forrás/cél ütközés (0.6.0), két eldobható pendrive-val.** Az egyiken ntfs-3g-vel csatolt NTFS-en az ISO, a másik a cél (az írásnak működnie kell); utána a forrást tartalmazó pendrive-ot célnak választva a programnak el kell utasítania az írást, a céllemez módosítása nélkül.
+- [ ] **USB kihúzás és visszadugás a GUI tétlen állapotában (0.6.0).** Az automatikus eszközlista-frissítés (5 másodpercenként, csak amikor nincs futó művelet): a kihúzott pendrive eltűnik a listából, a visszadugott megjelenik; a kiválasztás, a hibaüzenetek és a program stabilitása. Írás közbeni kihúzás nem része (az eredeti 0.2.2-es pont sem azt jelentette).
+- [ ] **Teljes Windows-telepítés Legacy módú pendrive-ról.** A VM-ben megvan (0.5.0 I1, I2; [history/0.5.0.md](history/0.5.0.md)). Fizikai: opcionális, egy Core 2 Duo T7200-as laptopon, ha a gazda feláldozza a lemezét (a lényeg: a telepítés végigfut, és az első újraindítás a belső lemezről indul). Ha nem készül el: a VM-mérésekkel lezárva, a fizikai rész dokumentáltan halasztva. A Linux RAW nem számít ide.
+- [ ] **Külső USB-SSD (0.6.0).** `lsblk -t` (LOG-SEC), `RM`, `TRAN` és a program eszközszűrése, a LESSONS szerint.
+- [ ] **A [REGRESSION_CHECKLIST.md](REGRESSION_CHECKLIST.md) pontjai – kiadási kapu,** de csak a 0.6.0 változásaihoz kapcsolódó pontokkal: a T6-nál a diff alapján pontonként javasolt lista, indoklással, a gazda jóváhagyásával.
+- [x] **Windows 10/11 IoT LTSC UEFI: `GUID:63` és a telepítés az első újraindításig (a 0.2.2-ből): lezárva** (a gazda döntése, 2026-11-29). Indoklás: a `GUID:63`-at a 0.5.0 regressziós ellenőrzése mérte (`attrs=GUID:63`); az első újraindításig tartó telepítést a 0.2.1 mérte, és az UEFI-writer elrendezése azóta változatlan (writer-ujjlenyomat); a teljes UEFI-telepítést a 0.6.0 végleges kódján az első pont adja.
