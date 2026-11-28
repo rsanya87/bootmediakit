@@ -60,7 +60,7 @@ A VM-es és a fizikai eredményt csak a gazda jelentheti; a jegyzőkönyvben kü
 
 **I2 – Windows 7 SP1 x86 (hivatalos)**
 
-- [ ] Legacy, VM: 2. szint
+- [x] Legacy, VM: 2. szint. *(A gazda jelentése, 2026-11-28; QEMU/KVM, Legacy (SeaBIOS), a pendrive USB 2.0 EHCI-n, `removable=on`; a pendrive a BootMediaKit 0.4.0 kiadással készült: a Setup kiadáslista és kulcskérés nélkül egyből a lemezválasztóra ugrott, és csak a 60 GB-os célt listázta; a pendrive nem volt választható (valószínű ok, nem mért: `removable=on`). Bónusz: a gazda a teljes telepítést is elindította; a Setup az első újraindítás után újra a pendrive-ról indult, ezért leállította, és folytatásos futással folytatja; ennek eredménye a gazda jelentése után kerül be.)*
 - [x] Legacy, fizikai (opcionális): 2. szint. *(A gazda jelentése, 2026-11-28; Lenovo G565 laptop; a pendrive a BootMediaKit 0.4.0 kiadással készült: „A gép elindul, a telepítő a lemezválasztóig eljut, kulcsot nem kér, fixen professional verzió (nincs verzióválasztó).”)*
 - [ ] UEFI: elutasítás ellenőrzése (T1/T2)
 
