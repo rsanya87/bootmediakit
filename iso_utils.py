@@ -57,7 +57,8 @@ class WindowsIsoInfo:
         """Why the Windows UEFI mode must not be offered, or None.
 
         Windows 7 and 32-bit (x86) Windows are Legacy BIOS only (maintainer
-        decision, docs/history/0.5.0.md T1). Without build information the rule
+        decision, Windows ISO detection, T1; the closed release records are in
+        docs/history/). Without build information the rule
         is the worker's: an x64 UEFI loader (efi/boot/bootx64.efi) is needed.
         """
         if self.is_windows_7:
