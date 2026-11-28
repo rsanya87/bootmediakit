@@ -10,6 +10,7 @@
 - Tests: the version-number guard for `.py` files also catches a version followed by a dot and a non-digit (a file name such as `docs/history/<version>.md`, or a version at the end of a sentence); four-part numbers such as IP addresses are still not matched.
 - Fix: the blue "in progress" status icon turns while an operation runs (it was a static icon in every phase); a timer runs only in that state and every other state, the end of the operation, an error, a cancellation and closing the window stop it. The icon is still drawn from the theme colours and the device pixel ratio and follows a theme change; the accessible name and the status texts are unchanged.
 - Docs: `docs/progress.md` records, as an internal note valid only for the maintainer's main computer, a read-only check of the pinned UEFI:NTFS image signatures against that computer's `db` and `dbx`.
+- Docs: `docs/LESSONS.md` records that the version-number guard let version-numbered file names through, and how it was tightened.
 
 ## 0.5.0 — 2026-11-28
 
