@@ -43,9 +43,8 @@ Köztes javítóverzió (például 0.5.1) csak valós, külön javítandó hiba 
 
 ## Meghozott döntések
 
-- **Windows 7:** csak Legacy BIOS (MBR) módban. A hivatalos Windows 7 SP1 ISO-n nincs UEFI-s rendszertöltő (`efi/boot/bootx64.efi`), a telepítőkép módosítása pedig nem cél.
-- **Windows 8 és 8.1:** Legacy és UEFI módban is. A támogatás csak a ténylegesen kipróbált változatokra fog vonatkozni.
-- **32 bites UEFI:** a 32 bites (IA32) UEFI nem támogatott; az x86 Windows adathordozó csak Legacy BIOS módban támogatott.
+- **Windows UEFI a Windows 8.1 x64-től felfelé (a gazda döntése, 2026-11-28):** a Windows UEFI-mód a Windows 8.1 x64-től felfelé támogatott. A Windows 7 és minden 32 bites (x86) Windows ISO csak Legacy BIOS (MBR) módban használható; a program ezeknél az UEFI módot fel sem kínálja. A 32 bites (IA32) UEFI sehol nem támogatott. A mért indok: a Windows 7 UEFI módban a 0.5.0-ban kipróbált három környezet (egy VM és két fizikai gép, egy olyan integrált képpel, amelyen van `efi/boot/bootx64.efi`) egyikében sem indult el; a hivatalos Windows 7 SP1 ISO-n UEFI-s rendszertöltő egyáltalán nincs, a telepítőkép módosítása pedig nem cél.
+- **Windows 8.1:** az x64 Legacy és UEFI módban, az x86 csak Legacy módban. A Windows 8-at (.1 nélkül) nem próbáltuk ki; a támogatás csak a ténylegesen kipróbált változatokra vonatkozik.
 - **Disztribúciók az 1.0.0-ban:** Arch/CachyOS és Debian/Ubuntu, natív csomaggal. A projekt egyszerre egy disztribúciócsaládot vesz fel, és csak az előző stabilizálása után bővít.
 - **Fedora (RPM):** nem része az 1.0.0-nak; egy hibamentes 1.0.0 után újra mérlegeljük.
 - **AppImage:** nincs tervben.

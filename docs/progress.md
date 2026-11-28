@@ -13,7 +13,7 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 ### Állapot
 
 - [ ] T0. Ág, ISO-tesztkészlet jegyzőkönyve (a gazda adatai alapján)
-- [ ] T1. ISO-felismerés ellenőrzése az összes tesztelt változaton (csak `scan_windows_iso`/GUI-módválasztás)
+- [ ] T1. ISO-felismerés ellenőrzése az összes tesztelt változaton (csak `scan_windows_iso`/GUI-módválasztás) — *a kód és az automatizált tesztek elkészültek (2026-11-28); a gazda ellenőrzi az I1-, I2- és I4-UEFI-elutasítás tételeit, utána pipálható*
 - [ ] T2. Windows 7 UEFI elutasítása érthető hibával (fail-closed)
 - [ ] T3. Loop/QEMU ellenőrzés a termelési íróval (SeaBIOS, OVMF) a minősített változatokra, ahol lehetséges
 - [ ] T4. Dokumentáció: csak bizonyított kompatibilitás
@@ -23,6 +23,9 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 
 - **32 bites UEFI (a gazda döntése, 2026-11-28):** a 32 bites (IA32) UEFI nem támogatott; az x86 Windows adathordozó csak Legacy BIOS módban támogatott. Kódváltoztatás nem kell: a worker UEFI-előellenőrzése (`scan_windows_iso`) az `efi/boot/bootx64.efi` nélküli ISO-t már ma elutasítja, a pendrive első írása előtt. A GUI előzetes jelzése (ilyen ISO-nál ne ajánlja fel a UEFI módot, érthető üzenettel) a T1/T2 feladata. Nyilvánosan: `ROADMAP.md`/`ROADMAP.hu.md`, „Decisions made” / „Meghozott döntések”.
 - **Secure Boot (a gazda döntése, 2026-11-28):** a Windows 7 / 8.1 adathordozók Secure Boot-viselkedését a 0.5.0-ban nem teszteljük; „nem tesztelt” marad, és a 0.6.0 Secure Boot-ellenőrzései közé kerül. Nyilvánosan: `docs/TESTING.md`/`docs/TESTING.hu.md`, az ISO-tesztkészlet szakasz vége.
+
+- **Windows UEFI a Windows 8.1 x64-től felfelé (a gazda döntése, 2026-11-28, a T1 indításakor):** a Windows 7 és minden 32 bites (x86) Windows ISO-nál az UEFI mód tiltott, és a GUI-ban nem is választható: az ISO kiválasztásakor, a jelszókérés előtt a GUI letiltja az UEFI-elemet, a Legacy BIOS módot választja, és a mód leírása megmondja, miért. A 32 bites UEFI sehol nem támogatott. A felismerés: a `sources/idwbinfo.txt` `BuildBranch` (`win7…`) és `BuildArch` (`x86`) értéke; e fájl nélkül az `efi/boot/bootx64.efi` szabály. A worker fail-closed előellenőrzése változatlan. Nyilvánosan: `ROADMAP.md`/`ROADMAP.hu.md` „Decisions made” / „Meghozott döntések”, `docs/TESTING.md`/`docs/TESTING.hu.md`, README-k. A nem Windowsos (RAW) lemezképek 32 bites UEFI-képét a T1 nem érinti (külön javaslat).
+- **A `copy_file_range` tartalék-üzenet szövege (a gazda jóváhagyása, 2026-11-28, a T1 része):** a worker egyetlen módosítása, csak a szöveg (`worker.copy.fallback_sendfile`); a logika, a writerek és a golden fájlok változatlanok.
 
 ### Jóváhagyott és dokumentált eltérések a munkaleírástól
 
@@ -57,13 +60,13 @@ A VM-es és a fizikai eredményt csak a gazda jelentheti; a jegyzőkönyvben kü
 - [x] Legacy, VM: 2. szint. *(A gazda jelentése, 2026-11-28; QEMU/KVM, Legacy (SeaBIOS), a pendrive USB 2.0 EHCI-n, `removable=on`, a futás `--boot-order target --boot-menu` kapcsolóval; a pendrive a BootMediaKit 0.4.0 kiadással készült: „A gép elindul, a telepítő a lemezválasztóig eljut, kulcsot nem kér, csak a 60GB lemez látszik a telepitőben, az usb nem. fixen professional verzió (nincs verzióválasztó).” A 4. szint ugyanebből a futásból.)*
 - [x] Legacy, VM: 4. szint. *(A gazda jelentése, 2026-11-28; ugyanaz a futás és környezet, mint a 2. szintnél, BootMediaKit 0.4.0: „A boot eszköz választó működik, nem kell külön indítani –resume paranccsal. A rendszer települ és működik, asztal bejön, Rendszerinfó szerint 4.00GB ram, 64bites rendszer. A VM kifogástalanul működik, a telepítéssel nincs probléma.” A `--boot-order target --boot-menu` megoldás (induláskor Esc, a pendrive kiválasztása a boot menüből) így mérés alapján működött; a `--resume` nem kellett.)*
 - [x] Legacy, fizikai (valódi BIOS-os gép): 2. szint. *(A gazda jelentése, 2026-11-28; Lenovo G565 laptop; a pendrive a BootMediaKit 0.4.0 kiadással készült: „A gép elindul, a telepítő a lemezválasztóig eljut, kulcsot nem kér, fixen professional verzió (nincs verzióválasztó).”)*
-- [ ] UEFI: elutasítás ellenőrzése (T1/T2)
+- [ ] UEFI: elutasítás ellenőrzése (T1/T2). A T1 elkészült (2026-11-28): a GUI ehhez az ISO-hoz az UEFI módot nem kínálja fel, a Legacy BIOS módot választja, és a mód leírásában megmondja, miért; a gazda ellenőrzi (BootMediaKit a `dev/0.5.0` ágról telepítve): az UEFI-elem szürke, a Legacy BIOS van kiválasztva, és ez már az ISO kiválasztásakor, a jelszókérés előtt látszik.
 
 **I2 – Windows 7 SP1 x86 (hivatalos)**
 
 - [x] Legacy, VM: 2. szint. *(A gazda jelentése, 2026-11-28; QEMU/KVM, Legacy (SeaBIOS), a pendrive USB 2.0 EHCI-n, `removable=on`; a pendrive a BootMediaKit 0.4.0 kiadással készült: a Setup kiadáslista és kulcskérés nélkül egyből a lemezválasztóra ugrott, és csak a 60 GB-os célt listázta; a pendrive nem volt választható (valószínű ok, nem mért: `removable=on`). Bónusz, teljes telepítés (a gazda jelentése, 2026-11-28): a Windows 7 Professional SP1, 32 bites, magyar, sikeresen települt a 60 GB-os célra, és az első indítás eljutott az asztalig (a Rendszer ablak 4 GB RAM-ot, ebből 3 GB használhatót jelzett). Menete: a Setup az első újraindítás után újra a pendrive-ról indult (a pendrive volt az első boot-eszköz); a gazda leállította a QEMU-t, és folytatásos futással (`--resume`) a célról folytatta; a telepítés ezután végigment.)*
 - [x] Legacy, fizikai (opcionális): 2. szint. *(A gazda jelentése, 2026-11-28; Lenovo G565 laptop; a pendrive a BootMediaKit 0.4.0 kiadással készült: „A gép elindul, a telepítő a lemezválasztóig eljut, kulcsot nem kér, fixen professional verzió (nincs verzióválasztó).”)*
-- [ ] UEFI: elutasítás ellenőrzése (T1/T2)
+- [ ] UEFI: elutasítás ellenőrzése (T1/T2). A T1 elkészült (2026-11-28): a GUI ehhez az ISO-hoz az UEFI módot nem kínálja fel, a Legacy BIOS módot választja, és a mód leírásában megmondja, miért; a gazda ellenőrzi (BootMediaKit a `dev/0.5.0` ágról telepítve): az UEFI-elem szürke, a Legacy BIOS van kiválasztva, és ez már az ISO kiválasztásakor, a jelszókérés előtt látszik.
 
 **I3 – Windows 8.1 with Update x64 (hivatalos)**
 
@@ -77,7 +80,7 @@ A VM-es és a fizikai eredményt csak a gazda jelentheti; a jegyzőkönyvben kü
 
 - [x] Legacy, VM: 2. szint. *(A gazda jelentése, 2026-11-28; QEMU/KVM, Legacy (SeaBIOS), a pendrive USB 2.0 EHCI-n, `removable=on`; a pendrive a BootMediaKit 0.4.0 kiadással készült: „A VM elindul, kulcsot kér, verzióválasztó nincs.” A GVLK-val továbbment, a lemezválasztón „csak a 60gb lemez látszik”. Bónusz, 3. szint: „a telepítést elindítottam a VM-ben, az első újraindulásig nincs hiba. Az újraindulás után a telepítő indul újra, ismert jelenség”; tovább nem folytatta.)*
 - [x] Legacy, fizikai (opcionális): 2. szint. *(A gazda jelentése, 2026-11-28; Lenovo G565 laptop; a pendrive a BootMediaKit 0.4.0 kiadással készült: „A gép elindul, kulcsot kér, verzióválasztó nincs.” A GVLK-val továbbment; „a partícióválasztón csak az ssd látszik, a telepítést a fizikai gépen nem indítottam el.”)*
-- [ ] UEFI: elutasítás ellenőrzése (T1/T2). *(T1 előtti megfigyelés, a gazda jelentése, 2026-11-28, BootMediaKit 0.4.0: a GUI-ban az x86 ISO-hoz a UEFI mód kiválasztható, a pendrive-készítés gomb aktív; a jelszókérés után a program szinte azonnal leáll: „A célmeghajtó tartalmát nem módosítottam; az előellenőrzés állította le a műveletet. HIBA: Az ISO nem tartalmazza az EFI/BOOT/BOOTX64.EFI x64 UEFI indítófájlt. A háttérfolyamat kilépési kódja: 1”. A worker előellenőrzése tehát a pendrive írása előtt megállt; a T1 célja, hogy ez már a jelszókérés előtt, érthető üzenettel jelenjen meg. Nem pipálható: az elutasítás ellenőrzése a T1/T2 után jön.)*
+- [ ] UEFI: elutasítás ellenőrzése (T1/T2). A T1 elkészült (2026-11-28): a GUI ehhez az ISO-hoz az UEFI módot nem kínálja fel, a Legacy BIOS módot választja, és a mód leírásában megmondja, miért; a gazda ellenőrzi (BootMediaKit a `dev/0.5.0` ágról telepítve): az UEFI-elem szürke, a Legacy BIOS van kiválasztva, és ez már az ISO kiválasztásakor, a jelszókérés előtt látszik. *(T1 előtti megfigyelés, a gazda jelentése, 2026-11-28, BootMediaKit 0.4.0: a GUI-ban az x86 ISO-hoz a UEFI mód kiválasztható, a pendrive-készítés gomb aktív; a jelszókérés után a program szinte azonnal leáll: „A célmeghajtó tartalmát nem módosítottam; az előellenőrzés állította le a műveletet. HIBA: Az ISO nem tartalmazza az EFI/BOOT/BOOTX64.EFI x64 UEFI indítófájlt. A háttérfolyamat kilépési kódja: 1”. A worker előellenőrzése tehát a pendrive írása előtt megállt; a T1 célja, hogy ez már a jelszókérés előtt, érthető üzenettel jelenjen meg. Nem pipálható: az elutasítás ellenőrzése a T1/T2 után jön.)*
 
 **I5 – harmadik féltől származó, integrált Windows 7 SP1 x64 kép (nem hivatalos)**
 

@@ -32,7 +32,7 @@ BootMediaKit is an open-source Linux desktop application for creating bootable U
   - a large NTFS Basic Data partition containing the original Windows ISO files;
   - a 1 MiB FAT `BMK_EFI` UEFI:NTFS helper partition at the end of the drive. Its GPT type is Microsoft Basic Data (not EFI System), with NoDriveLetter (GUID-specific bit 63); its GPT partition name and FAT volume label are both `BMK_EFI`.
 - Prepare Windows installation media for **Legacy BIOS/CSM** boot, selected with the "Indítási mód" (boot mode) control: an MBR disk with one active NTFS partition holding the original Windows ISO files, and the GNU GRUB i386-pc boot loader, which starts the ISO's own Windows `bootmgr`. See [Windows Legacy BIOS/MBR workflow](#windows-legacy-biosmbr-workflow).
-- Keep `install.esd`, `install.wim`, and all other Windows setup files unchanged. No ESD-to-WIM conversion or SWM splitting is needed in this mode.
+- Keep `install.esd`, `install.wim`, and all other Windows setup files unchanged. No ESD-to-WIM conversion or SWM splitting is needed in this mode; an already split image (`install.swm`, `install2.swm`, …) is recognised and copied unchanged.
 - Verify the upstream UEFI:NTFS image before use and verify the written helper partition by reading it back.
 - Preserve the source Windows ISO volume label on the large NTFS partition; reserve `BMK_EFI` for the small helper partition.
 - Prefer the in-kernel NTFS3 driver for Windows ISO file copying, with ntfs-3g as a compatibility fallback.
@@ -59,7 +59,7 @@ On the hardware used for release validation, the standard Windows 11 26H2 x64 in
 
 ## Windows Legacy BIOS/MBR workflow
 
-For computers without UEFI, or with UEFI in CSM (legacy) mode, choose the Windows mode and set **Indítási mód** to **Legacy BIOS (MBR)**. The selector is active only for a recognised Windows installation ISO; UEFI (GPT) stays the default.
+For computers without UEFI, or with UEFI in CSM (legacy) mode, choose the Windows mode and set **Indítási mód** to **Legacy BIOS (MBR)**. The selector is active only for a recognised Windows installation ISO; UEFI (GPT) stays the default. For a Windows 7 ISO, a 32-bit (x86) Windows ISO or an ISO without `efi/boot/bootx64.efi`, UEFI (GPT) cannot be selected: Legacy BIOS (MBR) is chosen automatically when the ISO is selected, and the mode description says why.
 
 BootMediaKit then creates an MBR partition table with a single active NTFS partition (type `7`) from 1 MiB to the end of the drive, copies the original Windows ISO files to it, and runs `grub-install` from the `grub` package installed on your computer. The BIOS loads GRUB's boot code from the MBR, GRUB's core image from the gap before the partition, and its modules and `grub.cfg` from the `/grub` directory on the NTFS partition. `grub.cfg` starts the Windows Boot Manager with `ntldr /bootmgr`, and Windows Setup continues from there. The SHA-256 verification covers the ISO files only; `/grub` is added afterwards.
 
