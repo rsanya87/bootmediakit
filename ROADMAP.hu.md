@@ -19,7 +19,7 @@ A lezárt verziók részletes fejlesztési naplója: [docs/history/](docs/histor
 
 ## Hol tartunk
 
-**A 0.5.0 elkészült (2026-11-28).** Következik a **0.6.0**: megbízhatósági regressziózárás a csomagolás előtt: a nyitott fizikai tesztek, telepítés, frissítés, eltávolítás.
+**0.6.0 – fejlesztés alatt.** Cél: megbízhatósági regressziózárás a csomagolás előtt: a nyitott fizikai tesztek, telepítés, frissítés, eltávolítás. Az előző kiadás, a 0.5.0, 2026-11-28-án készült el.
 
 A fejlesztés részletes állapota: [docs/progress.md](docs/progress.md).
 
@@ -29,7 +29,7 @@ A fejlesztés részletes állapota: [docs/progress.md](docs/progress.md).
 |---|---|---|
 | 0.4.0 | Asztali környezettől független, reszponzív felület világos/sötét témával; a lemezírók viselkedésének tesztes rögzítése; azonosítók a worker üzenetein | kész |
 | 0.5.0 | Windows 7 (csak Legacy) és Windows 8/8.1 (Legacy és UEFI) ellenőrzése | kész |
-| 0.6.0 | Megbízhatósági regressziózárás a csomagolás előtt: nyitott fizikai tesztek, telepítés, frissítés, eltávolítás | tervezett |
+| 0.6.0 | Megbízhatósági regressziózárás a csomagolás előtt: nyitott fizikai tesztek, telepítés, frissítés, eltávolítás | fejlesztés alatt |
 | 0.7.0 | Közös telepítési szerződés: fájllista, függőségleltár, a csomagban csak a futáshoz szükséges fájlok | tervezett |
 | 0.8.0 | Magyar nyelvi katalógus és fordítási infrastruktúra | tervezett |
 | 0.8.1 | Angol nyelv és nyelvválasztó („HU / EN”) | tervezett |
@@ -46,7 +46,8 @@ Köztes javítóverzió (például 0.5.1) csak valós, külön javítandó hiba 
 
 - **Windows UEFI a Windows 8.1 x64-től felfelé (a gazda döntése, 2026-11-28):** a Windows UEFI-mód a Windows 8.1 x64-től felfelé támogatott. A Windows 7 és minden 32 bites (x86) Windows ISO csak Legacy BIOS (MBR) módban használható; a program ezeknél az UEFI módot fel sem kínálja. A 32 bites (IA32) UEFI sehol nem támogatott. A mért indok: a Windows 7 UEFI módban a 0.5.0-ban kipróbált három környezet (egy VM és két fizikai gép, egy olyan integrált képpel, amelyen van `efi/boot/bootx64.efi`) egyikében sem indult el; a hivatalos Windows 7 SP1 ISO-n UEFI-s rendszertöltő egyáltalán nincs, a telepítőkép módosítása pedig nem cél.
 - **Windows 8.1:** az x64 Legacy és UEFI módban, az x86 csak Legacy módban. A Windows 8-at (.1 nélkül) nem próbáltuk ki; a támogatás csak a ténylegesen kipróbált változatokra vonatkozik.
-- **Secure Boot Windows 7 / 8.1 adathordozóval:** a 0.5.0-ban nem tesztelt; a 0.6.0 Secure Boot-ellenőrzései közé kerül. A Windows-mérések magyar nyelvű képekkel készültek.
+- **Secure Boot (a gazda döntése, 2026-11-28):** a BootMediaKit UEFI-médiája a UEFI:NTFS betöltőn át Secure Boot mellett is indulhat, ha a betöltő aláírt (a rögzített segédkép aláírását a 0.6.0-ban ellenőrizzük); a telepített rendszer Secure Boot-kompatibilitása a telepített rendszeren múlik, nem a BootMediaKiten. A Windows 10 alatti rendszerek (Windows 7, 8, 8.1) Secure Boot-viselkedése nem cél; Legacy BIOS módban a Secure Boot nem értelmezett, nem támogatjuk. Univerzális Secure Boot-kompatibilitást egyetlen dokumentum sem állít; a jegyzőkönyvek csak a mért gépet és a dátumot nevezik meg. A Windows-mérések magyar nyelvű képekkel készültek.
+- **RAW mód, megállás kb. 95%-on a visszaellenőrzés alatt (a gazda döntése, 2026-11-28):** lezárva. Ellenőrzéssel újra kiírva a művelet hiba nélkül végigfutott; a megállás nem reprodukálható. Kódváltozás nincs.
 - **Disztribúciók az 1.0.0-ban:** Arch/CachyOS és Debian/Ubuntu, natív csomaggal. A projekt egyszerre egy disztribúciócsaládot vesz fel, és csak az előző stabilizálása után bővít.
 - **Fedora (RPM):** nem része az 1.0.0-nak; egy hibamentes 1.0.0 után újra mérlegeljük.
 - **AppImage:** nincs tervben.

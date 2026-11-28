@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Docs: the closed 0.5.0 section of `docs/progress.md` moved letter for letter to `docs/history/0.5.0.md`; references to the 0.5.0 records and approved deviations point there. `docs/progress.md` starts the 0.6.0 section and records two maintainer decisions: the RAW stall at about 95 % during verification is closed (not reproducible, no code change), and the Secure Boot scope (Windows 7 / 8 / 8.1 Secure Boot is not a goal, Secure Boot is not applicable to Legacy BIOS, only measured machines and dates are stated).
+- Docs: `ROADMAP.md` and `ROADMAP.hu.md` mark 0.6.0 as in development and record the Secure Boot scope and the closed RAW verification stall under "Decisions made" / "Meghozott döntések".
 
 ## 0.5.0 — 2026-11-28
 
