@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Docs: the closed 0.5.0 section of `docs/progress.md` moved letter for letter to `docs/history/0.5.0.md`; references to the 0.5.0 records and approved deviations point there. `docs/progress.md` starts the 0.6.0 section and records two maintainer decisions: the RAW stall at about 95 % during verification is closed (not reproducible, no code change), and the Secure Boot scope (Windows 7 / 8 / 8.1 Secure Boot is not a goal, Secure Boot is not applicable to Legacy BIOS, only measured machines and dates are stated).
+- Docs: the closed 0.5.0 section of `docs/progress.md` moved letter for letter to `docs/history/0.5.0.md`; references to the 0.5.0 records and approved deviations point there.
+- Docs: `docs/progress.md` starts the 0.6.0 section and records two maintainer decisions: the RAW stall at about 95 % during verification is closed (not reproducible, no code change), and the Secure Boot scope (Windows 7 / 8 / 8.1 Secure Boot is not a goal, Secure Boot is not applicable to Legacy BIOS, only measured machines and dates are stated).
 - Docs: `ROADMAP.md` and `ROADMAP.hu.md` mark 0.6.0 as in development and record the Secure Boot scope and the closed RAW verification stall under "Decisions made" / "Meghozott döntések".
 - Docs: `README.md` and `README.hu.md` state the copyright line "Copyright (C) 2026 rsanya87" under the application license line, identical in both languages; no copyright or SPDX headers are added to the source files.
 - Docs: the `uefi_block` docstring in `iso_utils.py` refers to `docs/history/` without a version number (comment rules, docstring only).
@@ -24,6 +25,7 @@
 - Docs: `docs/TESTING.md`/`docs/TESTING.hu.md` and `CONTRIBUTING.md`/`CONTRIBUTING.hu.md` describe the OVMF boot check's firmware (Arch `edk2-ovmf`, Ubuntu CI `ovmf`, chosen from the QEMU firmware descriptors) with the values measured in CI and locally; `docs/progress.md` ticks T2.
 - Docs: `docs/progress.md` records the maintainer's decision on every open physical and manual test (T0): which run in 0.6.0, which are release gates (Windows 11 26H2 with Secure Boot on, the regression checks related to the 0.6.0 changes), which are optional, closed or not a goal.
 - Docs: `docs/REGRESSION_CHECKLIST.md`: the mandatory items can be narrowed to those a release's changes touch, proposed per item from the release diff and approved by the maintainer; skipped items and the reason go into the test record.
+- Docs: `docs/progress.md` names the next code item (the GRUB leftover on UEFI media, A6 gate), the remaining order, the release gates and the open questions; the CHANGELOG lists the history move as its own line.
 
 ## 0.5.0 — 2026-11-28
 
