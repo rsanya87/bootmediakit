@@ -34,7 +34,7 @@ jobs:
       - name: Install system and Python test dependencies
         timeout-minutes: 20
         run: |
-          packages="libegl1 libgl1 ntfs-3g dosfstools shellcheck fdisk parted e2fsprogs p7zip-full grub-pc-bin grub2-common qemu-system-x86 desktop-file-utils fontconfig fonts-dejavu-core fonts-noto-core"
+          packages="libegl1 libgl1 ntfs-3g dosfstools shellcheck fdisk parted e2fsprogs p7zip-full grub-pc-bin grub2-common qemu-system-x86 ovmf desktop-file-utils fontconfig fonts-dejavu-core fonts-noto-core"
           for attempt in 1 2 3; do
             if sudo apt-get update && sudo apt-get install -y $packages; then
               break
@@ -47,6 +47,13 @@ jobs:
             sleep 30
           done
           python -m pip install --disable-pip-version-check PySide6
+      # The OVMF boot test picks its firmware from the QEMU firmware
+      # descriptors; this lists what the installed package provides, so the
+      # documented paths come from the runner, not from memory.
+      - name: Show the OVMF firmware files and QEMU firmware descriptors
+        run: |
+          dpkg -L ovmf | grep -E '\.(fd|json)$' || true
+          ls -l /usr/share/qemu/firmware/ /etc/qemu/firmware/ 2>&1 || true
       # The offscreen layout tests run with both fonts; a missing font is an
       # error, never a silent skip (tests/test_layout.py fails as well).
       - name: Check layout test fonts
@@ -91,6 +98,11 @@ jobs:
             echo "::error::Unit or GUI tests were skipped in CI"
             exit 1
           fi
+      # Run, passed, skipped and failed tests per module in the job summary;
+      # it also fails if its counts disagree with unittest's own totals.
+      - name: Summarise unit and offscreen GUI tests
+        if: always()
+        run: python3 -I tests/ci_test_summary.py "$RUNNER_TEMP/unit-tests.log" "Unit and offscreen GUI tests"
       # The runner's sudo does not pass a step's env: block through "sudo -E"
       # (seen on ubuntu-26.04), so the variables are given to env after sudo.
       - name: Check that the root test process receives the integration variables
@@ -102,5 +114,16 @@ jobs:
           bad += [] if os.path.isfile(e.get("BMK_UEFI_NTFS_IMAGE", "")) else ["BMK_UEFI_NTFS_IMAGE"];
           bad += [] if os.geteuid() == 0 else ["root"];
           sys.exit("missing under sudo: " + ", ".join(bad)) if bad else print("root test environment OK")'
+      # Under BMK_INTEGRATION_REQUIRED=1 a missing precondition is an error;
+      # any skip that remains fails the step as well (INVARIANTS D3).
       - name: Run loop-device integration tests as root
-        run: sudo env BMK_INTEGRATION_REQUIRED=1 BMK_QEMU=1 BMK_UEFI_NTFS_IMAGE="$RUNNER_TEMP/uefi-ntfs.img" BMK_INTEGRATION=1 QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests/integration -v
+        run: |
+          set -o pipefail
+          sudo env BMK_INTEGRATION_REQUIRED=1 BMK_QEMU=1 BMK_UEFI_NTFS_IMAGE="$RUNNER_TEMP/uefi-ntfs.img" BMK_INTEGRATION=1 QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests/integration -v 2>&1 | tee "$RUNNER_TEMP/integration-tests.log"
+          if grep -Eq '^(OK|FAILED) \(.*skipped=' "$RUNNER_TEMP/integration-tests.log"; then
+            echo "::error::Integration tests were skipped in CI"
+            exit 1
+          fi
+      - name: Summarise loop-device integration tests
+        if: always()
+        run: python3 -I tests/ci_test_summary.py "$RUNNER_TEMP/integration-tests.log" "Loop-device integration tests (root)" --fail-on-skip

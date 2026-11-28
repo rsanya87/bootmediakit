@@ -293,6 +293,33 @@ class TestCommandDocumentationTests(unittest.TestCase):
         self.assertIn("sys.exit(", check_step)
         self.assertLess(after.index("python3 -I -c"), after.index(self.CI_INTEGRATION))
 
+    def test_ci_integration_step_fails_on_any_skip_and_is_summarised(self):
+        workflow = (ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8")
+        step = workflow.split("- name: Run loop-device integration tests as root", 1)[1].split("- name:", 1)[0]
+        self.assertIn("set -o pipefail", step)
+        self.assertIn(self.CI_INTEGRATION + ' 2>&1 | tee "$RUNNER_TEMP/integration-tests.log"', step)
+        self.assertIn("skipped=", step)
+        self.assertIn("exit 1", step)
+        self.assertNotRegex(step, r"discover[^\n]*(-k|-p|--pattern)")
+        summary = workflow.split("- name: Summarise loop-device integration tests", 1)
+        self.assertEqual(len(summary), 2, msg="hiányzik az integrációs tesztek összegzése")
+        summary_step = summary[1].split("- name:", 1)[0]
+        self.assertIn("if: always()", summary_step)
+        self.assertIn('tests/ci_test_summary.py "$RUNNER_TEMP/integration-tests.log"', summary_step)
+        self.assertIn("--fail-on-skip", summary_step)
+        unit_summary = workflow.split("- name: Summarise unit and offscreen GUI tests", 1)
+        self.assertEqual(len(unit_summary), 2, msg="hiányzik az egységtesztek összegzése")
+        self.assertIn('tests/ci_test_summary.py "$RUNNER_TEMP/unit-tests.log"', unit_summary[1].split("- name:", 1)[0])
+
+    def test_ci_installs_ovmf_and_lists_its_firmware_files(self):
+        workflow = (ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8")
+        install = workflow.split("- name: Install system and Python test dependencies", 1)[1].split("- name:", 1)[0]
+        self.assertRegex(install, r"packages=\"[^\"]*\bovmf\b")
+        self.assertRegex(install, r"packages=\"[^\"]*\bqemu-system-x86\b")
+        listing = workflow.split("- name: Show the OVMF firmware files and QEMU firmware descriptors", 1)
+        self.assertEqual(len(listing), 2)
+        self.assertIn("dpkg -L ovmf", listing[1].split("- name:", 1)[0])
+
     def test_ci_retries_package_installs_but_still_fails_closed(self):
         workflow = (ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8")
         self.assertRegex(workflow, r"\n    timeout-minutes: \d+\n    steps:")
