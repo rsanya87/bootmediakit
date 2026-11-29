@@ -347,6 +347,26 @@ class ResponsiveLayoutTests(LayoutTestCase):
                             # change polishes the moved cards too (INVARIANTS C4).
                             self.assertTrue(window.isAncestorOf(window.right_column))
 
+    def test_mode_card_keeps_its_contents_at_the_top_in_wide_windows(self):
+        # The mode card shares its row with the progress card; in a tall
+        # two-column window the spare height stays under its contents instead
+        # of stretching the mode buttons and spreading the texts (smaller
+        # proposal, 2026-11-29).
+        for family, font_size in FONT_MATRIX:
+            for state in UI_STATES:
+                with self.subTest(font=(family, font_size), state=state):
+                    window = self.make_window(font_size=font_size, font_family=family)
+                    apply_ui_state(window, state)
+                    self.settle(window, 1366, 708)
+                    self.assertEqual(window.layout_profile(), "wide")
+                    for button in (window.raw_button, window.windows_button):
+                        expected = max(button.minimumHeight(), button.heightForWidth(button.width()))
+                        self.assertEqual(button.height(), expected, msg=self.font_context())
+                    card = window.mode_card
+                    last = window.verify_checkbox.label
+                    bottom = last.mapTo(card, last.rect().bottomLeft()).y()
+                    self.assertGreater(card.height() - bottom, 40, msg=self.font_context())
+
     def test_first_window_on_tall_screens_is_not_screen_high(self):
         # Since the T3 log header the single-column need passed 900 px with
         # Noto Sans 10 pt and the window opened at the full work area height

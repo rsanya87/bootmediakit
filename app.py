@@ -1111,6 +1111,10 @@ class MainWindow(QMainWindow):
         verify_row.addWidget(self.verify_checkbox, 0, Qt.AlignmentFlag.AlignTop)
         verify_row.addWidget(self.verify_checkbox.label, 1)
         mode_layout.addLayout(verify_row)
+        # In the two-column layout this card shares its row with the
+        # progress card and gets its height; the contents stay at the top
+        # instead of spreading the buttons and texts apart.
+        mode_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.mode_card = mode_card
         self.update_boot_mode_controls()
 
