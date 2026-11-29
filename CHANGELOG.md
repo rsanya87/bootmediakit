@@ -59,6 +59,7 @@
 - Tests (T1): `BMK_INSTALL_ROOT` test mode for both scripts: a temporary root marked with `.bmk-test-root`, no sudo, pacman, download or cache update; an invalid root (no marker, `/`, relative, symlinked, missing) stops before any write or removal. `tests/test_install.py` runs the scripts into a temporary root as the normal user (exact file list and modes, upgrade, uninstall, invalid roots, no call to the real tools, unchanged system paths, the real-mode steps and their order); `tests/integration/test_install_root.py` repeats it as root and checks the owners.
 - Docs (T1): `README.md`/`README.hu.md` explain the explicit install reason and gain an Uninstall / Eltávolítás section (what is removed and kept, `bash uninstall.sh` as a fallback, a checked `pacman` example for the user's own decision about the packages); `docs/TESTING.md`/`docs/TESTING.hu.md` describe the new tests.
 - Docs: `docs/LESSONS.md` records that packages installed as a dependency of another package (`woeusb`) became orphans because `pacman -S --needed` keeps the install reason, and the explicit marking that fixed it.
+- Docs: `docs/progress.md` ticks T1 with the maintainer's root run and physical check (F15: v0.5.0 to the development build, explicit install reason, uninstall without leftovers, settings kept, reinstall). The settings file is named `BootMediaKit.ini` (Qt's INI format), not `.conf`: the `theme.py` docstring and two test file names are corrected.
 
 ## 0.5.0 — 2026-11-28
 

@@ -475,7 +475,7 @@ def status_accessible_name(state: str) -> str:
 # -- controller ---------------------------------------------------------------
 
 def open_settings() -> QSettings:
-    """Per-user GUI settings (~/.config/BootMediaKit/BootMediaKit.conf)."""
+    """Per-user GUI settings (~/.config/BootMediaKit/BootMediaKit.ini)."""
     return QSettings(QSettings.Format.IniFormat, QSettings.Scope.UserScope, "BootMediaKit", "BootMediaKit")
 
 

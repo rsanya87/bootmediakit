@@ -116,7 +116,7 @@ class InstallScriptCase(unittest.TestCase):
             fake.chmod(0o755)
         self.home = self.work / "home"
         (self.home / ".config" / "BootMediaKit").mkdir(parents=True)
-        (self.home / ".config" / "BootMediaKit" / "BootMediaKit.conf").write_text("[theme]\nmode=dark\n")
+        (self.home / ".config" / "BootMediaKit" / "BootMediaKit.ini").write_text("[theme]\nmode=dark\n")
         self.system_before = system_snapshot()
 
     def tearDown(self):
@@ -202,7 +202,7 @@ class TestModeInstallTests(InstallScriptCase):
             self.assertIn(name, remaining)
         ours = [name for name in remaining if "bootmediakit" in name]
         self.assertEqual(ours, [], msg="árva BootMediaKit-fájl maradt")
-        self.assertTrue((self.home / ".config/BootMediaKit/BootMediaKit.conf").exists())
+        self.assertTrue((self.home / ".config/BootMediaKit/BootMediaKit.ini").exists())
         again = self.run_script("uninstall.sh", root)
         self.assertEqual(again.returncode, 0, msg=again.stderr)
         self.assertEqual(self.calls(), [])

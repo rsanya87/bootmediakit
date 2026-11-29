@@ -68,7 +68,7 @@ class QtAppMixin:
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.settings_path = Path(temp.name) / "BootMediaKit.conf"
+        self.settings_path = Path(temp.name) / "BootMediaKit.ini"
         self.addCleanup(self.restore_application)
 
     def settings(self):
