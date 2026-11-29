@@ -61,6 +61,7 @@ from iso_utils import (
     UEFI_BLOCK_32_BIT,
     UEFI_BLOCK_NO_X64_LOADER,
     UEFI_BLOCK_WINDOWS_7,
+    ia32_only_uefi_loader,
     is_windows_install_iso,
     windows_uefi_block,
 )
@@ -617,6 +618,10 @@ def gui_text(msg_id: str) -> str:
             "Ehhez az ISO-hoz csak a Legacy BIOS mód használható. Telepítsd a grub csomagot "
             "(sudo pacman -S grub), majd indítsd újra a programot."
         ),
+        "gui.mode.raw_ia32_only": tr(
+            "Csak 32 bites UEFI-betöltő: 64 bites UEFI-s gépen valószínűleg nem indul; "
+            "BIOS/CSM módban indulhat."
+        ),
         "gui.mode.windows_legacy_only": tr(
             "MBR, aktív NTFS partíció, GRUB a /grub könyvtárban; UEFI-s gépen CSM-mel indul."
         ),
@@ -786,6 +791,7 @@ class MainWindow(QMainWindow):
         # Why the UEFI mode is not offered for that ISO (iso_utils, T1), and
         # whether Legacy was selected for that reason rather than by the user.
         self._uefi_block: str | None = None
+        self._ia32_only_image = False
         self._legacy_forced = False
         self._bios_grub_available = bios_grub_available()
 
@@ -924,6 +930,13 @@ class MainWindow(QMainWindow):
         self.file_info.setMinimumWidth(0)
         self.file_info.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         image_layout.addWidget(self.file_info)
+        self.image_warning = WrappingLabel()
+        self.image_warning.setObjectName("muted")
+        self.image_warning.setProperty("state", "warning")
+        self.image_warning.setMinimumWidth(0)
+        self.image_warning.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
+        self.image_warning.setVisible(False)
+        image_layout.addWidget(self.image_warning)
         self.image_card = image_card
 
         # Device selection
@@ -1678,6 +1691,10 @@ class MainWindow(QMainWindow):
             # Decided before the password prompt: Windows 7 and 32-bit Windows
             # are Legacy BIOS only (T1). The worker's pre-check stays.
             self._uefi_block = windows_uefi_block(selected) if is_windows else None
+            # RAW hint only: a 32-bit-only UEFI image (no x64 loader).
+            self._ia32_only_image = not is_windows and ia32_only_uefi_loader(selected)
+            if self.raw_button.isChecked():
+                self.update_raw_description()
             self.update_boot_mode_controls()
             description = f"{selected.name} • {human_size(size)}"
             if is_windows:
@@ -1691,6 +1708,9 @@ class MainWindow(QMainWindow):
         except OSError:
             self._windows_iso_path = None
             self._uefi_block = None
+            self._ia32_only_image = False
+            if self.raw_button.isChecked():
+                self.update_raw_description()
             self.update_boot_mode_controls()
             self.file_info.setText("A fájl nem olvasható.")
             self.file_info.setToolTip("A kiválasztott fájl nem olvasható.")
@@ -2016,12 +2036,10 @@ class MainWindow(QMainWindow):
             self._selected_mode = mode
         if raw:
             self.verify_checkbox.setText("Kiírás utáni teljes visszaolvasás és ellenőrzés")
-            self.mode_description.setText(
-                "ISOHybrid Linux- és egyéb lemezképekhez. A teljes lemezkép közvetlenül "
-                "az USB-re kerül; minden meglévő adat felülíródik. Opcionális visszaolvasás ellenőrzi a kiírást."
-            )
+            self.update_raw_description()
         else:
             self.verify_checkbox.setText("USB-re másolt fájlok teljes SHA-256 visszaellenőrzése")
+            self.update_image_warning()
         self.update_boot_mode_controls()
         self.request_relayout()
 
@@ -2130,6 +2148,23 @@ class MainWindow(QMainWindow):
         if self._selected_mode == "windows":
             self.update_windows_description()
             self.request_relayout()
+
+    def update_raw_description(self) -> None:
+        """RAW mode text; the 32-bit UEFI hint is shown under the image."""
+        self.mode_description.setText(
+            "ISOHybrid Linux- és egyéb lemezképekhez. A teljes lemezkép közvetlenül "
+            "az USB-re kerül; minden meglévő adat felülíródik. Opcionális visszaolvasás ellenőrzi a kiírást."
+        )
+        self.update_image_warning()
+
+    def update_image_warning(self) -> None:
+        """The 32-bit UEFI hint under the image, in RAW mode only.
+
+        It sits in the image card: in the two-column layout that card is
+        lower than the drive card beside it, so the hint costs no height."""
+        show = self._ia32_only_image and self.raw_button.isChecked()
+        self.image_warning.setText(gui_text("gui.mode.raw_ia32_only") if show else "")
+        self.image_warning.setVisible(show)
 
     def update_windows_description(self) -> None:
         block = self.active_uefi_block()

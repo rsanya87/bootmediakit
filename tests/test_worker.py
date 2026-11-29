@@ -124,6 +124,28 @@ WIN7_INTEGRATED_X64 = {"sources/install.wim": 100, "sources/idwbinfo.txt": 180, 
 class WindowsIsoInspectionTests(unittest.TestCase):
     """iso_utils: GUI-side ISO inspection (T1). Proof level: fake 7z output only."""
 
+    def test_ia32_only_uefi_loader(self):
+        # RAW hint: only a 32-bit UEFI loader, no x64 one (fake 7z output only).
+        cases = {
+            "ia32 only": ({"efi/boot/bootia32.efi": 10, "casper/vmlinuz": 10}, True),
+            "both": ({"efi/boot/bootia32.efi": 10, "efi/boot/bootx64.efi": 10}, False),
+            "x64 only": ({"efi/boot/bootx64.efi": 10}, False),
+            "no UEFI loader": ({"isolinux/isolinux.bin": 10}, False),
+            "upper case": ({"EFI/BOOT/BOOTIA32.EFI": 10}, True),
+        }
+        for name, (files, expected) in cases.items():
+            with self.subTest(case=name), patch("shutil.which", return_value="/usr/bin/7z"), patch(
+                "subprocess.run", side_effect=FakeSevenZip(files)
+            ):
+                self.assertIs(iso_utils.ia32_only_uefi_loader(Path("image.img")), expected)
+        # A folder with the loader's name is not a loader; an unlistable image gives no hint.
+        with patch("shutil.which", return_value="/usr/bin/7z"), patch(
+            "subprocess.run", side_effect=FakeSevenZip({}, list_returncode=2)
+        ):
+            self.assertFalse(iso_utils.ia32_only_uefi_loader(Path("image.img")))
+        with patch("shutil.which", return_value=None):
+            self.assertFalse(iso_utils.ia32_only_uefi_loader(Path("image.img")))
+
     def inspect(self, fake):
         with patch("shutil.which", return_value="/usr/bin/7z"), patch("subprocess.run", side_effect=fake):
             return iso_utils.inspect_windows_iso(Path("fake.iso"))

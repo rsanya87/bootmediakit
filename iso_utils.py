@@ -18,6 +18,7 @@ WINDOWS_INSTALL_IMAGES = frozenset(
     {"sources/install.wim", "sources/install.esd", "sources/install.swm"}
 )
 X64_UEFI_LOADER = "efi/boot/bootx64.efi"
+IA32_UEFI_LOADER = "efi/boot/bootia32.efi"
 BUILD_INFO_FILE = "sources/idwbinfo.txt"
 SEVEN_ZIP_TIMEOUT = 15
 # sources/idwbinfo.txt is a few hundred bytes on the measured ISOs.
@@ -189,6 +190,22 @@ def is_windows_install_iso(path: Path) -> bool:
     """Best-effort ISO directory listing; this is a UX guard, not trust."""
     info = inspect_windows_iso(path, read_build=False)
     return info is not None and info.has_install_image
+
+
+def ia32_only_uefi_loader(path: Path) -> bool:
+    """True when the image has a 32-bit UEFI loader and no x64 one.
+
+    A hint for the RAW mode, not a check: the GUI shows a warning and the
+    write stays allowed (the image may still boot in BIOS/CSM mode, and its
+    content is not interpreted). False when 7z cannot list the image.
+    """
+    members = list_iso_members(path)
+    if members is None:
+        return False
+    return (
+        _regular_file(members, IA32_UEFI_LOADER) is not None
+        and _regular_file(members, X64_UEFI_LOADER) is None
+    )
 
 
 def windows_uefi_block(path: Path) -> str | None:

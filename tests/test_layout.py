@@ -58,6 +58,7 @@ def require_test_fonts():
 UI_STATES = (
     "raw",
     "raw-grub-missing",
+    "raw-ia32-only",
     "windows-no-iso",
     "windows-uefi",
     "windows-legacy",
@@ -75,6 +76,8 @@ def apply_ui_state(window, state):
     window._bios_grub_available = not state.endswith("grub-missing")
     window.apply_grub_availability()
     if state.startswith("raw"):
+        # A RAW image with only a 32-bit UEFI loader: the longer RAW text.
+        window._ia32_only_image = state == "raw-ia32-only"
         window.select_mode("raw")
         return
     if state != "windows-no-iso":
@@ -415,6 +418,7 @@ class ResponsiveLayoutTests(LayoutTestCase):
         expected = {
             "raw": ("raw", False, ""),
             "raw-grub-missing": ("raw", False, "Legacy nem elérhető: sudo pacman -S grub"),
+            "raw-ia32-only": ("raw", False, ""),
             "windows-no-iso": ("windows", False, ""),
             "windows-uefi": ("windows", True, ""),
             "windows-legacy": ("windows-bios", True, ""),

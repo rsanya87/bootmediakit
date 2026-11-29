@@ -1294,5 +1294,62 @@ class DeviceSelectionTests(unittest.TestCase):
         self.assertIsNone(self.window.process)
 
 
+class RawIa32WarningTests(unittest.TestCase):
+    """RAW mode hint for an image with only a 32-bit UEFI loader (smaller
+    proposals): shown under the image, never blocks the write."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.qt_app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        patcher = patch.object(QProcess, "start")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.window = gui.MainWindow()
+        self.window.refresh_timer.stop()
+        self.window.lsblk_timeout_timer.stop()
+        self.addCleanup(self.window.deleteLater)
+        self.image = Path(tempfile.mkdtemp(prefix="bmk-test-")) / "linux32.img"
+        self.image.write_bytes(b"\0" * 4096)
+
+    def inspect(self, ia32_only):
+        with patch.object(gui, "is_windows_install_iso", return_value=False), patch.object(
+            gui, "ia32_only_uefi_loader", return_value=ia32_only
+        ) as probe:
+            self.window.inspect_image(str(self.image))
+        probe.assert_called_once()
+
+    def test_warning_appears_in_raw_mode_and_goes_with_another_image(self):
+        warning = gui.gui_text("gui.mode.raw_ia32_only")
+        label = self.window.image_warning
+        self.window.select_mode("raw")
+        self.inspect(True)
+        self.assertEqual(label.text(), warning)
+        self.assertFalse(label.isHidden())
+        self.assertTrue(label.wordWrap())
+        self.assertEqual(label.property("state"), "warning")
+        self.window.select_mode("windows")
+        self.assertTrue(label.isHidden())
+        self.window.select_mode("raw")
+        self.assertFalse(label.isHidden())
+        self.inspect(False)
+        self.assertTrue(label.isHidden())
+        self.assertNotIn(warning, self.window.mode_description.text())
+
+    def test_the_hint_does_not_block_the_write(self):
+        self.window.select_mode("raw")
+        self.inspect(True)
+        self.window.iso_edit.setText(str(self.image))
+        self.window.current_device = {"path": "/dev/sdx", "size": 8 * 1024 ** 3, "partitions": [], "mounts": []}
+        with patch.object(gui.MainWindow, "confirm", return_value=False) as confirm, patch.object(
+            gui.QMessageBox, "warning"
+        ) as warning, patch.object(gui.QMessageBox, "critical") as critical:
+            self.window.start_operation()
+        warning.assert_not_called()
+        critical.assert_not_called()
+        confirm.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
