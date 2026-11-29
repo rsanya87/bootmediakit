@@ -1557,9 +1557,16 @@ def read_512_byte_sector_count(device: str) -> int:
     return int(command(["blockdev", "--getsz", device]).stdout.strip())
 
 
-def write_partition_table(device: str, script: str) -> None:
-    """Apply an sfdisk script to the already wiped target and re-read it."""
-    command(["sfdisk", "--wipe", "never", device], input_text=script)
+def write_partition_table(device: str, script: str, *, wipe: str = "never") -> None:
+    """Apply an sfdisk script to the already wiped target and re-read it.
+
+    sfdisk keeps the first sector's boot code area when it creates a new
+    label unless ``--wipe always`` is given (sfdisk(8)). The UEFI writer
+    passes "always" so that boot code left by an earlier Legacy write does
+    not survive in the protective MBR (GRUB leftover, A6 gate; LESSONS).
+    The Legacy writer keeps "never": grub-install writes its boot code next.
+    """
+    command(["sfdisk", "--wipe", wipe, device], input_text=script)
     command(["blockdev", "--rereadpt", device], check=False)
     command(["partprobe", device], check=False)
     command(["udevadm", "settle"], check=False, timeout=20)
@@ -1741,7 +1748,7 @@ def write_windows_uefi(
         # util-linux needs --force to erase a block-device partition-table signature.
         # assert_disk_unmounted() above ensures the target is not mounted.
         command(["wipefs", "--all", "--force", device])
-        write_partition_table(device, make_sfdisk_script(layout, iso_label))
+        write_partition_table(device, make_sfdisk_script(layout, iso_label), wipe="always")
         verify_gpt_layout(device, layout, iso_label)
         emit(
             "GPT ellenőrzése sikeres: két Microsoft Basic Data partíció; "

@@ -24,7 +24,7 @@
 {"args": ["<SOURCE>/windows.iso", "/dev/sdX"], "call": "ensure_source_not_on_target"}
 {"args": ["/dev/sdX"], "call": "assert_disk_unmounted"}
 {"check": true, "run": ["wipefs", "--all", "--force", "/dev/sdX"]}
-{"check": true, "input": "label: gpt\nunit: sectors\nfirst-lba: 2048\nstart=2048, size=16771072, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name=\"CCCOMA_X64FRE_HU-HU_DV9\"\nstart=16773120, size=2048, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, attrs=GUID:63, name=\"BMK_EFI\"\n", "run": ["sfdisk", "--wipe", "never", "/dev/sdX"]}
+{"check": true, "input": "label: gpt\nunit: sectors\nfirst-lba: 2048\nstart=2048, size=16771072, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name=\"CCCOMA_X64FRE_HU-HU_DV9\"\nstart=16773120, size=2048, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, attrs=GUID:63, name=\"BMK_EFI\"\n", "run": ["sfdisk", "--wipe", "always", "/dev/sdX"]}
 {"check": false, "run": ["blockdev", "--rereadpt", "/dev/sdX"]}
 {"check": false, "run": ["partprobe", "/dev/sdX"]}
 {"check": false, "run": ["udevadm", "settle"], "timeout": 20}

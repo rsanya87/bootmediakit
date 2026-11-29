@@ -2429,5 +2429,54 @@ class KernelCopyTests(unittest.TestCase):
             self.assertLessEqual(len(percent_events), 12)
 
 
+class SfdiskWipeModeTests(unittest.TestCase):
+    """GRUB leftover (A6 gate): only the UEFI writer asks sfdisk to wipe the
+    first sector's boot code area; the Legacy writer keeps it for grub-install.
+    """
+
+    def sfdisk_args(self, **kwargs) -> list[str]:
+        calls = []
+
+        def fake_command(args, **_ignored):
+            calls.append([str(item) for item in args])
+            return subprocess.CompletedProcess(args, 0, "", "")
+
+        with patch.object(worker, "command", side_effect=fake_command):
+            worker.write_partition_table("/dev/sdX", "label: gpt\n", **kwargs)
+        sfdisk = [call for call in calls if call[0] == "sfdisk"]
+        self.assertEqual(len(sfdisk), 1)
+        return sfdisk[0]
+
+    def test_default_keeps_the_first_sector(self):
+        self.assertEqual(self.sfdisk_args(), ["sfdisk", "--wipe", "never", "/dev/sdX"])
+
+    def test_always_wipes_the_first_sector(self):
+        self.assertEqual(self.sfdisk_args(wipe="always"), ["sfdisk", "--wipe", "always", "/dev/sdX"])
+
+    def wipe_modes_by_writer(self) -> dict[str, list[object]]:
+        import ast
+
+        tree = ast.parse((Path(__file__).resolve().parents[1] / "worker.py").read_text(encoding="utf-8"))
+        found: dict[str, list[object]] = {}
+        for function in tree.body:
+            if not isinstance(function, ast.FunctionDef):
+                continue
+            for node in ast.walk(function):
+                if (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Name)
+                    and node.func.id == "write_partition_table"
+                ):
+                    modes = [k.value.value for k in node.keywords if k.arg == "wipe"]
+                    found.setdefault(function.name, []).append(modes[0] if modes else "never")
+        return found
+
+    def test_uefi_writer_wipes_and_legacy_writer_keeps_the_boot_code_area(self):
+        self.assertEqual(
+            self.wipe_modes_by_writer(),
+            {"write_windows_uefi": ["always"], "write_windows_bios": ["never"]},
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
