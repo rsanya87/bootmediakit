@@ -524,6 +524,10 @@ def gui_text(msg_id: str) -> str:
             "A kiválasztott meghajtó a megerősítés közben eltűnt vagy megváltozott; az írás nem indult el. "
             "Ellenőrizd a kiválasztást, és indítsd újra."
         ),
+        "gui.result.target_gone": tr(
+            "A kiválasztott pendrive a művelet indulása előtt eltűnt (valószínűleg kihúzták). "
+            "A célmeghajtóhoz nem nyúltunk; csatlakoztasd újra, és válaszd ki a listából."
+        ),
         "gui.diagnostics.button": tr("Diagnosztika…"),
         "gui.diagnostics.button_tooltip": tr(
             "A hibabejelentéshez szükséges adatok a programról, a rendszerről és az utolsó műveletről; "
@@ -1196,6 +1200,7 @@ class MainWindow(QMainWindow):
         self._device_notice = ""
         self._safe_device_count = 0
         self._device_status_shown = False
+        self._operation_target_path = ""
         self._busy = False
         # No drive is selected until the first device list arrives.
         self.update_start_enabled()
@@ -2268,6 +2273,7 @@ class MainWindow(QMainWindow):
         # Prefer a persistent /dev/disk/by-id symlink so a hot-unplug/
         # replug cannot redirect the privileged worker to a newly assigned sdX.
         target_path = str(device.get("by_id") or device["path"])
+        self._operation_target_path = target_path
         args = [
             str(PRIVILEGED_WRAPPER),
             worker_mode,
@@ -2549,11 +2555,16 @@ class MainWindow(QMainWindow):
             self.status_label.setText("A művelet nem fejeződött be.")
             self.set_status_state("error")
             self.append_log(f"A háttérfolyamat kilépési kódja: {exit_code}")
+            target_gone = self.target_gone(state)
             if state == "unknown":
                 self.append_log(gui_text("gui.result.target_unknown"))
+            elif target_gone:
+                self.append_log(gui_text("gui.result.target_gone"))
             if not was_closing:
                 if state == "unknown":
                     target_text = gui_text("gui.result.target_unknown")
+                elif target_gone:
+                    target_text = gui_text("gui.result.target_gone")
                 elif self._target_modified:
                     target_text = "A célmeghajtó állapota részleges lehet; újrahasználat előtt készítsd el újra."
                 else:
@@ -2570,6 +2581,21 @@ class MainWindow(QMainWindow):
         self.refresh_devices(preserve_selection=True, quiet=True)
         if was_closing:
             self.close()
+
+    def target_gone(self, state: str) -> bool:
+        """The drive vanished before the worker touched it.
+
+        Only after the worker's regular closing event with target_modified
+        false and a normal exit ("not_modified", see target_state()), and only
+        if the target path given to the worker no longer exists; every other
+        end keeps the fail-closed texts (docs/LESSONS.md, INVARIANTS B3).
+        """
+        return (
+            state == "not_modified"
+            and not self._operation_cancelled
+            and bool(self._operation_target_path)
+            and not os.path.exists(self._operation_target_path)
+        )
 
     def target_state(self, exit_code: int, exit_status: QProcess.ExitStatus) -> str:
         """What the GUI may say about the target after the worker ended.
