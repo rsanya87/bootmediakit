@@ -49,6 +49,7 @@ A munkaleírás első tételei, a T0–T6 előtt:
 
 - **Sorrend (a gazda döntése, 2026-11-28):** a 0.5.0 szakasz áthelyezése és a 0.6.0 indítása után: szerzői jogi sor a README-kben; a pörgő állapotjelző; a folyamatsáv súlyozása a T5-tel együtt (a writer-ujjlenyomat golden fájlok a folyamatsáv miatt úgyis változnak, A6 kapu); a T2 (CI) a 0.5.0-ból átvett OVMF-ellenőrzéssel összevonva; a GRUB-maradvány az UEFI-módú pendrive-on (így az UEFI-writer módosításakor már lesz OVMF-es indítási regressziós teszt); majd a T3, a T1, a T4 és a kisebb javaslatok (RAW ia32-figyelmeztetés, a worker UEFI-elutasító üzenetének átfogalmazása).
 - **A 0.5.0-ból átvett OVMF-ellenőrzés (a 0.5.0 T3-ja, a gazda döntése, 2026-11-28):** loop + QEMU OVMF-indítási teszt a termelési `write_windows_uefi` íróval, a SeaBIOS-teszt mintájára, `BMK_QEMU=1` alatt csendes kihagyás nélkül; csak Secure Boot nélkül. A 0.6.0-ban a T2 része. A 0.6.0 T3-ja ettől független (diagnosztika).
+- **A visszaválasztás állapotszövege rövidebb a jóváhagyott tervnél (a gazda jóváhagyása, 2026-11-29):** a terv szerinti „A korábban kiválasztott pendrive újra elérhető, ismét ki van választva.” helyett `gui.device.reselected` = „A korábbi pendrive ismét ki van választva.”, mert a hosszabb szöveg az állapotsorban két sorba tört, és az elrendezési teszt szerint (DejaVu Sans, 880×550-től) görgetősávot okozott. Ugyanekkor a `gui.device.lost` vége pontosítva: „… a program visszaválasztja, ha egyértelműen felismeri.” (a gazda kérése: azonos azonosítójú pendrive-oknál nincs visszaválasztás).
 
 ### Belső megjegyzések
 

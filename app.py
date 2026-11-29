@@ -511,7 +511,7 @@ def gui_text(msg_id: str) -> str:
         "gui.device.choose": tr("Válassz céleszközt"),
         "gui.device.lost": tr(
             "A kiválasztott pendrive ({device}) eltűnt. Az írás le van tiltva; válassz céleszközt a listából. "
-            "Ha ugyanezt a pendrive-ot csatlakoztatod újra, a program visszaválasztja."
+            "Ha ugyanezt a pendrive-ot csatlakoztatod újra, a program visszaválasztja, ha egyértelműen felismeri."
         ),
         "gui.device.lost_no_id": tr(
             "A kiválasztott pendrive ({device}) eltűnt. Az írás le van tiltva; válassz céleszközt a listából. "
