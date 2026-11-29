@@ -1914,7 +1914,9 @@ class WindowsUefiRejectionLayoutTests(unittest.TestCase):
                     root = Path(temp)
                     self.make_tree(root, {**self.COMMON, **extra})
                     with self.assertRaisesRegex(
-                        RuntimeError, "^Az ISO nem tartalmazza az EFI/BOOT/BOOTX64.EFI x64 UEFI indítófájlt\\.$"
+                        RuntimeError,
+                        "^Az ISO nem tartalmazza az EFI/BOOT/BOOTX64.EFI x64 UEFI indítófájlt\\. "
+                        "Ehhez az ISO-hoz a Legacy BIOS \\(MBR\\) mód használható; a 32 bites UEFI nem támogatott\\.$",
                     ):
                         worker.scan_windows_iso(root, **kwargs)
 
