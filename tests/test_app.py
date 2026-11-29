@@ -1356,5 +1356,72 @@ class RawIa32WarningTests(unittest.TestCase):
         confirm.assert_called_once()
 
 
+class WindowsInstallerStateTests(unittest.TestCase):
+    """Windows mode with an ISO that 7z lists without an install image: the
+    write is blocked before the password prompt; an ISO 7z cannot list is
+    left to the worker with a note (fake 7z results, offscreen)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.qt_app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        patcher = patch.object(QProcess, "start")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.window = gui.MainWindow()
+        self.window.refresh_timer.stop()
+        self.window.lsblk_timeout_timer.stop()
+        self.addCleanup(self.window.deleteLater)
+        self.window.current_device = {"path": "/dev/sdx", "size": 16 * 1024 ** 3, "model": "M", "serial": "S",
+                                      "wwn": "", "tran": "usb", "rm": True, "maj_min": "8:16", "diskseq": "1",
+                                      "by_id": "", "partitions": [], "mounts": []}
+        self.image = Path(tempfile.mkdtemp(prefix="bmk-test-")) / "image.iso"
+        self.image.write_bytes(b"\0" * 4096)
+
+    def choose(self, state):
+        with patch.object(gui, "is_windows_install_iso", return_value=state == "windows"), patch.object(
+            gui, "windows_installer_state", return_value=state
+        ), patch.object(gui, "windows_uefi_block", return_value=None), patch.object(
+            gui, "ia32_only_uefi_loader", return_value=False
+        ):
+            self.window.inspect_image(str(self.image))
+            self.window.iso_edit.setText(str(self.image))
+        self.window.update_boot_mode_controls()
+
+    def test_not_a_windows_installer_blocks_the_windows_mode_only(self):
+        window = self.window
+        window.select_mode("windows")
+        self.choose("not_windows")
+        self.assertFalse(window.start_button.isEnabled())
+        self.assertEqual(window.mode_description.text(), gui.gui_text("gui.mode.windows_not_installer"))
+        self.assertEqual(window.mode_description.property("state"), "warning")
+        self.assertFalse(window.boot_mode_combo.isEnabled())
+        self.assertEqual(window.boot_mode_combo.currentData(), "uefi")
+        window.select_mode("raw")
+        self.assertTrue(window.start_button.isEnabled())
+        self.assertNotEqual(window.mode_description.property("state"), "warning")
+        window.select_mode("windows")
+        self.assertFalse(window.start_button.isEnabled())
+
+    def test_start_operation_stops_before_the_password_prompt(self):
+        window = self.window
+        window.select_mode("windows")
+        self.choose("not_windows")
+        with patch.object(gui.MainWindow, "confirm") as confirm, patch.object(gui.QMessageBox, "warning") as warning:
+            window.start_operation()
+        confirm.assert_not_called()
+        warning.assert_called_once()
+        self.assertEqual(warning.call_args.args[1], gui.gui_text("gui.mode.windows_not_installer_title"))
+        self.assertIsNone(window.process)
+
+    def test_windows_installer_is_unchanged(self):
+        window = self.window
+        window.select_mode("windows")
+        self.choose("windows")
+        self.assertTrue(window.start_button.isEnabled())
+        self.assertNotEqual(window.mode_description.property("state"), "warning")
+
+
 if __name__ == "__main__":
     unittest.main()

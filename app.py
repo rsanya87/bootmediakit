@@ -61,8 +61,10 @@ from iso_utils import (
     UEFI_BLOCK_32_BIT,
     UEFI_BLOCK_NO_X64_LOADER,
     UEFI_BLOCK_WINDOWS_7,
+    NOT_WINDOWS_INSTALLER,
     ia32_only_uefi_loader,
     is_windows_install_iso,
+    windows_installer_state,
     windows_uefi_block,
 )
 from theme import (
@@ -622,6 +624,11 @@ def gui_text(msg_id: str) -> str:
             "Csak 32 bites UEFI-betöltő: 64 bites UEFI-s gépen valószínűleg nem indul; "
             "BIOS/CSM módban indulhat."
         ),
+        "gui.mode.windows_not_installer": tr(
+            "Ez a lemezkép nem Windows-telepítő ISO (nincs rajta sources/install.wim, .esd vagy .swm), "
+            "ezért Windows módban nem írható ki; ehhez a „Lemezkép közvetlen kiírása” mód való."
+        ),
+        "gui.mode.windows_not_installer_title": tr("Nem Windows-telepítő ISO"),
         "gui.mode.windows_legacy_only": tr(
             "MBR, aktív NTFS partíció, GRUB a /grub könyvtárban; UEFI-s gépen CSM-mel indul."
         ),
@@ -797,6 +804,10 @@ class MainWindow(QMainWindow):
         # whether Legacy was selected for that reason rather than by the user.
         self._uefi_block: str | None = None
         self._ia32_only_image = False
+        # Windows installer state of the selected ISO (iso_utils): only the
+        # certain "not a Windows installer" blocks the Windows mode.
+        self._installer_state = ""
+        self._installer_state_path: str | None = None
         self._legacy_forced = False
         self._bios_grub_available = bios_grub_available()
 
@@ -1710,6 +1721,14 @@ class MainWindow(QMainWindow):
             # Decided before the password prompt: Windows 7 and 32-bit Windows
             # are Legacy BIOS only (T1). The worker's pre-check stays.
             self._uefi_block = windows_uefi_block(selected) if is_windows else None
+            if selected.suffix.lower() != ".iso":
+                state = ""
+            elif is_windows:
+                state = "windows"
+            else:
+                state = windows_installer_state(selected)
+            self._installer_state = state
+            self._installer_state_path = str(selected.resolve())
             # RAW hint only: a 32-bit-only UEFI image (no x64 loader).
             self._ia32_only_image = not is_windows and ia32_only_uefi_loader(selected)
             if self.raw_button.isChecked():
@@ -1728,6 +1747,8 @@ class MainWindow(QMainWindow):
             self._windows_iso_path = None
             self._uefi_block = None
             self._ia32_only_image = False
+            self._installer_state = ""
+            self._installer_state_path = None
             if self.raw_button.isChecked():
                 self.update_raw_description()
             self.update_boot_mode_controls()
@@ -1990,8 +2011,13 @@ class MainWindow(QMainWindow):
         self.show_device_notice()
 
     def update_start_enabled(self) -> None:
-        """Writing needs a selected drive; while busy the button stays off."""
-        self.start_button.setEnabled(not self._busy and self.current_device is not None)
+        """Writing needs a selected drive and, in Windows mode, an ISO that is
+        not certainly something else; while busy the button stays off."""
+        if not hasattr(self, "start_button") or not hasattr(self, "_busy"):
+            return  # still being built; the constructor calls this at its end
+        self.start_button.setEnabled(
+            not self._busy and self.current_device is not None and not self.windows_mode_blocked()
+        )
 
     def device_changed(self, index: int) -> None:
         self.current_device = self.device_combo.itemData(index) if index >= 0 else None
@@ -2088,6 +2114,20 @@ class MainWindow(QMainWindow):
         self.grub_hint.setVisible(shown)
         self.boot_mode_note.setVisible(not shown)
 
+    def installer_state(self) -> str:
+        """The installer state of the image in the field now, or ""."""
+        if not self._installer_state_path:
+            return ""
+        try:
+            current = str(Path(self.iso_edit.text().strip()).expanduser().resolve())
+        except (OSError, RuntimeError):
+            return ""
+        return self._installer_state if current == self._installer_state_path else ""
+
+    def windows_mode_blocked(self) -> bool:
+        """Windows mode with an ISO that is certainly not a Windows installer."""
+        return self._selected_mode == "windows" and self.installer_state() == NOT_WINDOWS_INSTALLER
+
     def active_uefi_block(self) -> str | None:
         """The UEFI restriction of the selected Windows ISO in Windows mode, or None."""
         if self._selected_mode != "windows" or not self.windows_iso_selected():
@@ -2161,6 +2201,9 @@ class MainWindow(QMainWindow):
         self.apply_boot_mode_hint()
         if self._selected_mode == "windows":
             self.update_windows_description()
+        else:
+            self.set_description_warning(False)
+        self.update_start_enabled()
         self.request_relayout()
 
     def boot_mode_changed(self, _index: int) -> None:
@@ -2185,9 +2228,18 @@ class MainWindow(QMainWindow):
         self.image_warning.setText(gui_text("gui.mode.raw_ia32_only") if show else "")
         self.image_warning.setVisible(show)
 
+    def set_description_warning(self, warning: bool) -> None:
+        self.mode_description.setProperty("state", "warning" if warning else "")
+        self.mode_description.style().unpolish(self.mode_description)
+        self.mode_description.style().polish(self.mode_description)
+
     def update_windows_description(self) -> None:
         block = self.active_uefi_block()
-        if self.selected_boot_mode() == "bios" and block:
+        blocked = self.windows_mode_blocked()
+        self.set_description_warning(blocked)
+        if blocked:
+            self.mode_description.setText(gui_text("gui.mode.windows_not_installer"))
+        elif self.selected_boot_mode() == "bios" and block:
             self.mode_description.setText(
                 gui_text(UEFI_BLOCK_TEXTS[block]) + " " + gui_text("gui.mode.windows_legacy_only")
             )
@@ -2197,10 +2249,11 @@ class MainWindow(QMainWindow):
                 "könyvtárban. Legacy BIOS / CSM indításhoz; UEFI-s géphez az UEFI (GPT) mód kell."
             )
         else:
-            self.mode_description.setText(
+            text = (
                 "Windows x64 UEFI: nagy NTFS adatpartíció és BMK_EFI UEFI:NTFS segédpartíció. "
                 "A nagy install.esd / install.wim fájlok változatlanul másolódnak."
             )
+            self.mode_description.setText(text)
 
     def selected_boot_mode(self) -> str:
         if self.boot_mode_combo.currentData() == "bios" and (
@@ -2272,6 +2325,12 @@ class MainWindow(QMainWindow):
             return
         if mode == "windows" and image.suffix.lower() != ".iso":
             QMessageBox.warning(self, "Windows ISO szükséges", "A Windows telepítő módhoz ISO fájlt válassz.")
+            return
+        if self.windows_mode_blocked():
+            # Before the password prompt: the worker would refuse it anyway.
+            QMessageBox.warning(
+                self, gui_text("gui.mode.windows_not_installer_title"), gui_text("gui.mode.windows_not_installer")
+            )
             return
         uefi_block = self.active_uefi_block()
         if worker_mode == "windows" and uefi_block:

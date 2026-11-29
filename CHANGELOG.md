@@ -72,6 +72,7 @@
 - Docs: `docs/progress.md` records the stretch item of the image card as an approved deviation from the top alignment used for the mode card.
 - Docs: `docs/progress.md` ticks the four smaller proposals and the two card fixes with the maintainer's live check (F16, KDE Plasma/Wayland).
 - Fix: the worker's UEFI refusal no longer tells every ISO without `efi/boot/bootx64.efi` to use the Legacy BIOS mode; that advice was wrong for an ISO that is not a Windows installer. It now says that the ISO cannot be written in UEFI mode and that the Legacy BIOS (MBR) mode can be used if it is a Windows 7 or 32-bit Windows installer ISO. Text only; the writer fingerprint golden files are byte for byte unchanged.
+- Fix: in Windows mode an ISO that 7z lists without `sources/install.wim`, `.esd` or `.swm` disables "USB elkészítése" and the mode description explains it in warning style; `start_operation` stops with the same text before the password prompt. Before, the GUI asked for the password for a write the worker always refused. An ISO that 7z cannot list is still left to the worker. The GUI's checks of one image now share one 7z listing (`iso_utils` keeps the last listings by path, size, modification time and inode).
 
 ## 0.5.0 — 2026-11-28
 

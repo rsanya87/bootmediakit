@@ -60,6 +60,7 @@ UI_STATES = (
     "raw-grub-missing",
     "raw-ia32-only",
     "windows-no-iso",
+    "windows-not-installer",
     "windows-uefi",
     "windows-legacy",
     "windows-legacy-grub-missing",
@@ -80,7 +81,13 @@ def apply_ui_state(window, state):
         window._ia32_only_image = state == "raw-ia32-only"
         window.select_mode("raw")
         return
-    if state != "windows-no-iso":
+    if state == "windows-not-installer":
+        # An ISO that 7z lists without an install image: Windows mode blocked.
+        window.iso_edit.setText(str(WINDOWS_ISO))
+        window._windows_iso_path = None
+        window._installer_state = "not_windows"
+        window._installer_state_path = str(WINDOWS_ISO.resolve())
+    elif state != "windows-no-iso":
         window.iso_edit.setText(str(WINDOWS_ISO))
         window._windows_iso_path = str(WINDOWS_ISO.resolve())
     # UEFI not offered (T1): Legacy selected, the reason in the description.
@@ -468,6 +475,7 @@ class ResponsiveLayoutTests(LayoutTestCase):
             "raw-grub-missing": ("raw", False, "Legacy nem elérhető: sudo pacman -S grub"),
             "raw-ia32-only": ("raw", False, ""),
             "windows-no-iso": ("windows", False, ""),
+            "windows-not-installer": ("windows", False, ""),
             "windows-uefi": ("windows", True, ""),
             "windows-legacy": ("windows-bios", True, ""),
             "windows-legacy-grub-missing": ("windows", True, "Legacy nem elérhető: sudo pacman -S grub"),

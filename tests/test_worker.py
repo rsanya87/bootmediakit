@@ -124,6 +124,43 @@ WIN7_INTEGRATED_X64 = {"sources/install.wim": 100, "sources/idwbinfo.txt": 180, 
 class WindowsIsoInspectionTests(unittest.TestCase):
     """iso_utils: GUI-side ISO inspection (T1). Proof level: fake 7z output only."""
 
+    def test_windows_installer_state(self):
+        # Only a listing without an install image is certainly "not Windows".
+        cases = (
+            ({"sources/install.wim": 100, "efi/boot/bootx64.efi": 10}, 0, iso_utils.WINDOWS_INSTALLER),
+            ({"efi/boot/bootia32.efi": 10}, 0, iso_utils.NOT_WINDOWS_INSTALLER),
+            ({}, 2, iso_utils.INSTALLER_UNKNOWN),
+        )
+        for files, code, expected in cases:
+            with self.subTest(expected=expected), patch("shutil.which", return_value="/usr/bin/7z"), patch(
+                "subprocess.run", side_effect=FakeSevenZip(files, list_returncode=code)
+            ):
+                self.assertEqual(iso_utils.windows_installer_state(Path("fake.iso")), expected)
+        with patch("shutil.which", return_value=None):
+            self.assertEqual(iso_utils.windows_installer_state(Path("fake.iso")), iso_utils.INSTALLER_UNKNOWN)
+
+    def test_one_listing_per_unchanged_file(self):
+        # The GUI's checks of one image share one 7z run; a changed file is listed again.
+        with tempfile.TemporaryDirectory() as temp:
+            image = Path(temp) / "image.iso"
+            image.write_bytes(b"first")
+            fake = FakeSevenZip({"efi/boot/bootia32.efi": 10})
+            with patch("shutil.which", return_value="/usr/bin/7z"), patch("subprocess.run", side_effect=fake):
+                iso_utils.is_windows_install_iso(image)
+                iso_utils.windows_installer_state(image)
+                iso_utils.ia32_only_uefi_loader(image)
+                self.assertEqual(len(fake.calls), 1)
+                image.write_bytes(b"second, longer")
+                iso_utils.windows_installer_state(image)
+                self.assertEqual(len(fake.calls), 2)
+            failing = FakeSevenZip({}, list_returncode=2)
+            other = Path(temp) / "other.iso"
+            other.write_bytes(b"x")
+            with patch("shutil.which", return_value="/usr/bin/7z"), patch("subprocess.run", side_effect=failing):
+                iso_utils.windows_installer_state(other)
+                iso_utils.windows_installer_state(other)
+                self.assertEqual(len(failing.calls), 2, msg="a failed listing is not kept")
+
     def test_ia32_only_uefi_loader(self):
         # RAW hint: only a 32-bit UEFI loader, no x64 one (fake 7z output only).
         cases = {
