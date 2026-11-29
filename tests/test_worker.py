@@ -1937,8 +1937,9 @@ class WindowsUefiRejectionLayoutTests(unittest.TestCase):
                     self.make_tree(root, {**self.COMMON, **extra})
                     with self.assertRaisesRegex(
                         RuntimeError,
-                        "^Az ISO nem tartalmazza az EFI/BOOT/BOOTX64.EFI x64 UEFI indítófájlt\\. "
-                        "Ehhez az ISO-hoz a Legacy BIOS \\(MBR\\) mód használható; a 32 bites UEFI nem támogatott\\.$",
+                        "^Az ISO nem tartalmazza az EFI/BOOT/BOOTX64.EFI x64 UEFI indítófájlt, ezért UEFI módban nem írható ki\\. "
+                        "Ha ez Windows 7 vagy 32 bites Windows telepítő ISO, a Legacy BIOS \\(MBR\\) mód használható; "
+                        "a 32 bites UEFI nem támogatott\\.$",
                     ):
                         worker.scan_windows_iso(root, **kwargs)
 

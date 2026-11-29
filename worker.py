@@ -1161,8 +1161,9 @@ def scan_windows_iso(iso_root: Path, boot_mode: str = "uefi") -> tuple[Path, Pat
         efi_loader = find_case_insensitive(iso_root, "efi/boot/bootx64.efi")
         if efi_loader is None or not efi_loader.is_file():
             raise RuntimeError(
-                "Az ISO nem tartalmazza az EFI/BOOT/BOOTX64.EFI x64 UEFI indítófájlt. "
-                "Ehhez az ISO-hoz a Legacy BIOS (MBR) mód használható; a 32 bites UEFI nem támogatott."
+                "Az ISO nem tartalmazza az EFI/BOOT/BOOTX64.EFI x64 UEFI indítófájlt, ezért UEFI módban nem írható ki. "
+                "Ha ez Windows 7 vagy 32 bites Windows telepítő ISO, a Legacy BIOS (MBR) mód használható; "
+                "a 32 bites UEFI nem támogatott."
             )
     boot_wim = find_case_insensitive(iso_root, "sources/boot.wim")
     if boot_wim is None or not boot_wim.is_file():

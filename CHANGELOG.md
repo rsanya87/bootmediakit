@@ -71,6 +71,7 @@
 - Docs: `docs/progress.md` records the maintainer's decision that the 0.6.0 GUI changes are checked live on KDE Plasma/Wayland only (also for regression checklist item 6); the full desktop matrix runs again after the planned GUI split.
 - Docs: `docs/progress.md` records the stretch item of the image card as an approved deviation from the top alignment used for the mode card.
 - Docs: `docs/progress.md` ticks the four smaller proposals and the two card fixes with the maintainer's live check (F16, KDE Plasma/Wayland).
+- Fix: the worker's UEFI refusal no longer tells every ISO without `efi/boot/bootx64.efi` to use the Legacy BIOS mode; that advice was wrong for an ISO that is not a Windows installer. It now says that the ISO cannot be written in UEFI mode and that the Legacy BIOS (MBR) mode can be used if it is a Windows 7 or 32-bit Windows installer ISO. Text only; the writer fingerprint golden files are byte for byte unchanged.
 
 ## 0.5.0 — 2026-11-28
 
