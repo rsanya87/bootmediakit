@@ -79,6 +79,7 @@
 - Docs: `docs/progress.md` records the maintainer's Secure Boot measurement on an ASRock B550M Phantom Gaming 4 (Windows 11 26H2 Setup reached disk selection from a Windows UEFI drive with Secure Boot on, 2026-11-29) and two approved deviations: the 7z listing cache and the shorter not-installer text.
 - Docs: `docs/progress.md` ticks the non-Windows ISO item with the maintainer's physical check (F17), and records that F3 closes together with F1.
 - Docs: `docs/LESSONS.md` records the Windows mode that asked for the password for a non-Windows ISO, the wrong Legacy advice of the worker text, and that new hints and texts are to be checked for every mode and input type pair.
+- Docs: `docs/progress.md` records the maintainer's release-preparation decisions (T6): the narrowed regression checklist, the physical checks required before the release, the ones that may be deferred, and Windows 11 Secure Boot on the Gigabyte X370 as the last step.
 
 ## 0.5.0 — 2026-11-28
 
