@@ -187,7 +187,7 @@ Do not treat mocked unit tests as proof of physical hardware behavior. Destructi
 ### Static checks, unit tests and offscreen GUI tests
 
 ```bash
-python3 -m py_compile app.py worker.py iso_utils.py ui_helpers.py theme.py fetch_uefi_ntfs.py version.py
+python3 -m py_compile app.py worker.py iso_utils.py ui_helpers.py theme.py diagnostics.py fetch_uefi_ntfs.py version.py
 bash -n install.sh uninstall.sh bootmediakit-worker
 QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests -v
 ```
@@ -204,6 +204,7 @@ The GUI tests (`tests/test_app.py`) need `PySide6`. The modules of `tests/`, all
 - `test_messages.py`: the worker message identifiers (`docs/MESSAGES.md`): an AST scan of every `emit()` call, `emit()` output with and without the new fields, the identifiers and arguments of every event in the six writer runs and on cancel and failure, and that the GUI ignores the new fields.
 - `test_efi_test_app.py`: the headers and the code of the small test EFI program (`tests/integration/efi_test_app.py`) that the OVMF boot test puts where a Windows ISO keeps its x64 UEFI loader; it is built from bytes when the test runs, no binary is stored. Unit level only: whether the firmware runs it is shown by the OVMF integration test.
 - `test_ci_test_summary.py`: `tests/ci_test_summary.py`, which turns the verbose unittest log of a CI step into a per-module table (run, passed, skipped, failed, errors) in the job summary, checks its counts against unittest's own totals and, for the integration step, fails on any skip.
+- `test_diagnostics.py`: the diagnostic report (`diagnostics.py`, T3) with fake programs and fake system files, no real program is run (a guard fails the test if `subprocess.run` is reached): the fixed keys and their order, the program versions with `LC_ALL=C` as argument lists with a timeout and the states `not found`, `not installed (optional)`, `timeout` and `exit N`, the installed-copy comparison that names files and no path, the NTFS driver from the worker events, and the personal-data filter. A canary test puts a unique marker in every identifying value (user and host name, home, an image path with spaces and accents, model, serial number, WWN, labels, UUID, mount points, a by-id name, device paths) and checks that none of them reaches the report, also in the real error line `lsblk: /dev/disk/by-id/usb-<MODEL>_<SERIAL>-0:0: Nincs ilyen fájl vagy könyvtár` and when the unplugged drive is no longer listed; a line that keeps an identifier is replaced by `<removed>`. Static checks: standard library only, no network module, no package manager, no shell, no file writes. Proof level: unit/mock.
 - `test_writer_fingerprint.py`, `test_theme.py`, `test_layout.py`, `test_i18n.py`: see the next section.
 
 In CI the unit step fails if any test is skipped (`OK (skipped=…)`), so a missing tool or font cannot silently weaken the GUI, layout or packaging checks. CI also lints the shell scripts:
