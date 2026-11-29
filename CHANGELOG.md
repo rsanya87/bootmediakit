@@ -34,6 +34,7 @@
 - Docs: the public Hungarian documents (`ROADMAP.hu.md`, `docs/TESTING.hu.md`) call the maintainer "a karbantartó" like the English "maintainer"; only that word changed ("gazdagép", the host computer, is unchanged).
 - Tests: new loop-device integration test `test_uefi_write_over_bios_media_clears_mbr_boot_code`: a Windows Legacy write, then a Windows UEFI write to the same image; after the UEFI write the first 440 bytes of the protective MBR must be zero (the Legacy GRUB boot code gone), with the `0x55AA` signature, the `0xEE` entry, both GPT headers and the UEFI layout. It reproduces the GRUB leftover with the production writers (it fails before the fix).
 - Fix: a Windows UEFI write no longer keeps the boot code of an earlier Legacy write in the protective MBR (a BIOS computer showed "GRUB" and stopped): the UEFI writer runs `sfdisk --wipe always`, which clears the first sector's boot code area (sfdisk(8)); the Legacy writer still uses `--wipe never` before `grub-install`. One argument in the UEFI path only, through the INVARIANTS A6 gate with the maintainer's approval: in the two Windows UEFI writer fingerprint golden files only that token changed, the Legacy and RAW files are identical. New unit tests (`SfdiskWipeModeTests`); the integration test above covers the loop-device result. The physical check is pending.
+- Docs: `docs/progress.md` records the maintainer's root run of the integration suite after the GRUB leftover fix (13 tests, OK, none skipped; the new test and both OVMF boot tests pass).
 
 ## 0.5.0 — 2026-11-28
 
