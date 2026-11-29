@@ -70,6 +70,7 @@
 - Fix: in two-column windows the "Lemezkép kiválasztása" card keeps its title, path field and file details at the top; it used to stretch the title to the height of the drive card beside it.
 - Docs: `docs/progress.md` records the maintainer's decision that the 0.6.0 GUI changes are checked live on KDE Plasma/Wayland only (also for regression checklist item 6); the full desktop matrix runs again after the planned GUI split.
 - Docs: `docs/progress.md` records the stretch item of the image card as an approved deviation from the top alignment used for the mode card.
+- Docs: `docs/progress.md` ticks the four smaller proposals and the two card fixes with the maintainer's live check (F16, KDE Plasma/Wayland).
 
 ## 0.5.0 — 2026-11-28
 
