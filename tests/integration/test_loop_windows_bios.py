@@ -617,6 +617,70 @@ class LoopWindowsBiosWriterTests(QemuBootMixin, LoopIntegrationCase):
         )
         self.assert_bios_media(device, iso_root)
 
+    def write_uefi_over(self, device: str, iso_root: Path, label: str) -> None:
+        """Run the production UEFI writer on a target that already holds media."""
+        helper_image = self.locate_uefi_ntfs_image()
+        efi_loader = iso_root / "efi" / "boot" / "bootx64.efi"
+        efi_loader.parent.mkdir(parents=True, exist_ok=True)
+        efi_loader.write_bytes(b"\0" * 4096)
+
+        def bind_mount_iso(_image: Path, mountpoint: Path) -> None:
+            mountpoint.mkdir(parents=True, exist_ok=True)
+            run(["mount", "--bind", str(iso_root), str(mountpoint)])
+            run(["mount", "-o", "remount,bind,ro", str(mountpoint)])
+
+        uefi_iso = self.workdir / "uefi.iso"
+        uefi_iso.write_bytes(b"BootMediaKit integration test placeholder ISO\n")
+        with self.loop_as_usb_disk(device), patch.object(
+            worker, "mount_iso", side_effect=bind_mount_iso
+        ), patch.object(worker, "read_iso_volume_label", return_value=label), patch.object(
+            worker, "UEFI_NTFS_IMAGE", helper_image
+        ):
+            worker.write_windows_uefi(uefi_iso, device, False, worker.device_identity(device))
+        run(["udevadm", "settle"], check=False)
+        self.assertTrue(worker.TARGET_MODIFIED)
+        self.assertEqual(self.events[-1]["percent"], 100)
+
+    def test_uefi_write_over_bios_media_clears_mbr_boot_code(self):
+        # GRUB leftover (A6 gate): a UEFI write after a Legacy write must not
+        # keep the Legacy GRUB boot code in the protective MBR, or a BIOS
+        # computer runs it and stops at "GRUB" (LESSONS).
+        iso_root = self.make_iso_tree()
+        _disk, device = self.make_disk()
+        self.write_bios(device, iso_root)
+        with open(device, "rb") as stream:
+            before = stream.read(SECTOR)
+        self.assertNotEqual(
+            before[:440], bytes(440), msg="előfeltétel: a Legacy-írás után nincs boot-kód az MBR-ben"
+        )
+        worker.TARGET_MODIFIED = False
+        self.events.clear()
+
+        label = "BMK_UEFI_OVER_BIOS"
+        self.write_uefi_over(device, iso_root, label)
+        self.wait_for_partitions(device, 2)
+
+        with open(device, "rb") as stream:
+            mbr = stream.read(SECTOR)
+        self.assertEqual(
+            mbr[:440],
+            bytes(440),
+            msg="az UEFI-írás után az MBR boot-kód területén a korábbi Legacy-írás maradványa van",
+        )
+        self.assertEqual(mbr[510:512], b"\x55\xaa", msg="a védő MBR aláírása hiányzik")
+        self.assertEqual(mbr[450], 0xEE, msg="az 1. MBR-bejegyzés nem védő (0xEE) típusú")
+        self.assertTrue(self.has_gpt_header(device, 1), msg="nincs elsődleges GPT-fejléc")
+        self.assertTrue(self.has_gpt_header(device, DISK_SIZE // SECTOR - 1), msg="nincs tartalék GPT-fejléc")
+        table = json.loads(run(["sfdisk", "--json", device]).stdout)["partitiontable"]
+        self.assertEqual(table["label"], "gpt")
+        self.assertEqual(len(table["partitions"]), 2)
+        worker.verify_gpt_layout(device, worker.calculate_gpt_layout(DISK_SIZE // SECTOR), label)
+        types = [kind for _offset, kind in signatures(device)]
+        self.assertIn("gpt", types, msg=f"nincs GPT-aláírás: {signatures(device)}")
+        self.assertIn("PMBR", types, msg=f"nincs védő MBR: {signatures(device)}")
+        self.assertNotIn("dos", types, msg=f"MBR-partíciótábla maradt: {signatures(device)}")
+        self.assert_worker_left_no_mounts_or_temp_dirs(device)
+
     @staticmethod
     def has_gpt_header(device: str, lba: int) -> bool:
         with open(device, "rb") as stream:

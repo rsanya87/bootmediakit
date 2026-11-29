@@ -32,6 +32,7 @@
 - Docs: `README.md` and `README.hu.md` no longer limit the readable device details to dark KDE themes: they are readable in light and dark mode on the six tested desktops (KDE Plasma, GNOME, XFCE, Cinnamon, MATE, LXQt; maintainer report); the partition-list tooltip on the `i` icon is described as before.
 - Docs: `ROADMAP.md`/`ROADMAP.hu.md` add the planned 0.6.5 (working number) to the version table and record the decision: after 0.6.0 and before 0.7.0, an internal architecture tidy-up splits `app.py` and `worker.py` by responsibility with no change in behaviour; `docs/progress.md` records the decision; the detailed plan follows the 0.6.0 release.
 - Docs: the public Hungarian documents (`ROADMAP.hu.md`, `docs/TESTING.hu.md`) call the maintainer "a karbantartó" like the English "maintainer"; only that word changed ("gazdagép", the host computer, is unchanged).
+- Tests: new loop-device integration test `test_uefi_write_over_bios_media_clears_mbr_boot_code`: a Windows Legacy write, then a Windows UEFI write to the same image; after the UEFI write the first 440 bytes of the protective MBR must be zero (the Legacy GRUB boot code gone), with the `0x55AA` signature, the `0xEE` entry, both GPT headers and the UEFI layout. It reproduces the GRUB leftover with the production writers (it fails before the fix).
 
 ## 0.5.0 — 2026-11-28
 
