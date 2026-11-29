@@ -84,6 +84,7 @@
 - Docs: `docs/progress.md` closes the network source item with the maintainer's write result (RAW write with full verification from the cifs share succeeded; the written drive booted and installed on a Legacy BIOS laptop) and closes the USB hang observation: it happened during a manual copy to an ntfs-3g mounted drive while BootMediaKit was not running.
 - Docs: `docs/progress.md` ticks T4 (one dependency table for runtime, tests and CI); the item was done and its CI green, only the tick was missing.
 - Docs: `docs/progress.md` records the maintainer's physical checks and ticks them: ntfs-3g (`fuseblk`) source accepted and the source/target collision refused before any change; an external USB enclosure (HDD, `RM` 0, `LOG-SEC` 512) listed as `[USB]` with the second confirmation and written in RAW mode; the release regression checklist narrowed to 0.6.0 (Linux RAW with verification from the cifs share booting in UEFI and on a Legacy BIOS laptop, the main computer's own boot loader, KDE Plasma/Wayland start and password prompt). The quick replug and clean exit steps of the unplug check are deferred.
+- Docs: `docs/progress.md` brings the next steps up to date: no code item is left, the release candidate is the current program files, and only the Windows 11 Secure Boot installation, the TESTING section with the README Secure Boot line, and the release commit remain.
 
 ## 0.5.0 — 2026-11-28
 
