@@ -50,6 +50,7 @@
 - Docs: `docs/LESSONS.md` records that the target selection was kept by device name (the silent switch to the first drive, the Refresh button, reused names) and the rules that replaced it.
 - Docs: `docs/LESSONS.md` records that GNU diff 3.12 compares only the first operand with `--from-file=DIR` and reports the others as missing, and that commands for the maintainer are tried first without root, under bash and fish.
 - Fix: the window no longer opens almost at full screen height on tall screens. `initial_window_size` chose the two-column, full-height window whenever the single-column need exceeded the 900 px profile height, which the T3 log header row caused with Noto Sans 10 pt; it now decides by the work area height and, on a tall work area, grows the window only to the single-column need (880x909 instead of 960x1356 on a 2560x1380 Wayland work area). Short work areas are unchanged. Unit and offscreen tests with both fonts on 2560x1380 and 1920x1020.
+- Fix: the lost-drive notice wraps instead of being cut with an ellipsis, in small and large windows. It is shown in its own word-wrapping label in place of the drive detail and the partition lines (no drive is selected then); in the two-column layout the drive card and the progress card then share the right column, so the log shrinks and scrolls inside, and the page itself still has no scrollbar from the minimum size up. The layout is chosen again when the notice appears or goes. The "no ID" notice is a little shorter so that it fits the minimum size with Noto Sans 10 pt.
 
 ## 0.5.0 — 2026-11-28
 

@@ -334,6 +334,15 @@ class ResponsiveLayoutTests(LayoutTestCase):
                             self.assert_no_page_scrollbar(window)
                             self.assert_controls_usable(window, must_be_in_viewport=True)
                             self.assertEqual(cut_off_texts(window), [], msg=f"levágott felirat {self.font_context()}")
+                            if notice != "reselected":
+                                # The notice wraps (checked by cut_off_texts), it is not elided.
+                                self.assertNotIsInstance(window.device_notice, gui.ElidedLabel)
+                                self.assertTrue(window.device_notice.isVisible())
+                                self.assertTrue(window.device_notice.wordWrap())
+                                self.assertFalse(window.device_detail.isVisible())
+                            # The right column is in the window's widget tree, so a theme
+                            # change polishes the moved cards too (INVARIANTS C4).
+                            self.assertTrue(window.isAncestorOf(window.right_column))
 
     def test_first_window_on_tall_screens_is_not_screen_high(self):
         # Since the T3 log header the single-column need passed 900 px with

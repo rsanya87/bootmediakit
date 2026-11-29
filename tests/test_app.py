@@ -1097,9 +1097,13 @@ class DeviceSelectionTests(unittest.TestCase):
     def assert_lost_notice(self, kind="gui.device.lost"):
         window = self.window
         expected_start = gui.gui_text(kind).split("{device}")[0]
-        self.assertTrue(window.device_detail.text().startswith(expected_start) or
-                        window.device_detail.toolTip().startswith(expected_start))
-        self.assertEqual(window.device_detail.property("state"), "warning")
+        # The notice wraps in its own label and replaces the detail line.
+        self.assertFalse(window.device_notice.isHidden())
+        self.assertTrue(window.device_detail.isHidden())
+        self.assertTrue(window.device_notice.wordWrap())
+        self.assertTrue(window.device_notice.text().startswith(expected_start))
+        self.assertIn(self.window._lost_device["label"], window.device_notice.text())
+        self.assertEqual(window.device_notice.property("state"), "warning")
         self.assertEqual(window.status_label.text(), gui.gui_text("gui.device.lost_status"))
         self.assertEqual(window._status_state, "warning")
 
@@ -1171,7 +1175,8 @@ class DeviceSelectionTests(unittest.TestCase):
         self.assertEqual(self.selected(), "/dev/sdc")
         self.assertTrue(self.window.start_button.isEnabled())
         self.assertEqual(self.window.status_label.text(), gui.gui_text("gui.device.reselected"))
-        self.assertNotEqual(self.window.device_detail.property("state"), "warning")
+        self.assertTrue(self.window.device_notice.isHidden())
+        self.assertFalse(self.window.device_detail.isHidden())
         self.refresh(x, back)
         self.assertEqual(self.window.log.toPlainText().count(gui.gui_text("gui.device.reselected")), 1)
 
@@ -1236,7 +1241,8 @@ class DeviceSelectionTests(unittest.TestCase):
         self.assert_lost_notice()
         self.choose("/dev/sdb")
         self.assertEqual(self.selected(), "/dev/sdb")
-        self.assertNotEqual(self.window.device_detail.property("state"), "warning")
+        self.assertTrue(self.window.device_notice.isHidden())
+        self.assertFalse(self.window.device_detail.isHidden())
         self.assertEqual(self.window.status_label.text(), "Készen áll.")
         self.assertEqual(self.window._status_state, "idle")
         # The lost drive returning later does not take the selection back.

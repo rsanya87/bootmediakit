@@ -323,6 +323,29 @@ class ElidedLabel(QLabel):
             self._auto_tooltip = False
 
 
+class WrappingLabel(QLabel):
+    """A word-wrapping label whose height follows its real width.
+
+    Qt's minimum size hint of a word-wrapping QLabel assumes a narrow width
+    (several lines more than needed); the layout asks heightForWidth for
+    the real height, so the minimum is one line.
+    """
+
+    def __init__(self, text: str = "", parent=None) -> None:
+        super().__init__(text, parent)
+        self.setWordWrap(True)
+
+    def minimumSizeHint(self):  # noqa: N802 - Qt naming
+        return QSize(0, self.fontMetrics().lineSpacing())
+
+    def sizeHint(self):  # noqa: N802 - Qt naming
+        hint = super().sizeHint()
+        width = self.contentsRect().width()
+        if width > 0:
+            hint.setHeight(self.heightForWidth(self.width()))
+        return hint
+
+
 class CheckBoxLabel(QLabel):
     """Wrapping text of a WrappingCheckBox; a click toggles the check box."""
 
@@ -515,7 +538,7 @@ def gui_text(msg_id: str) -> str:
         ),
         "gui.device.lost_no_id": tr(
             "A kiválasztott pendrive ({device}) eltűnt. Az írás le van tiltva; válassz céleszközt a listából. "
-            "Ezt a pendrive-ot a program nem tudja biztosan felismerni, ezért automatikusan nem választja vissza."
+            "A program ezt a pendrive-ot nem ismeri fel biztosan, ezért nem választja vissza."
         ),
         "gui.device.lost_status": tr("A kiválasztott pendrive eltűnt; válassz céleszközt."),
         "gui.device.reselected": tr("A korábbi pendrive ismét ki van választva."),
@@ -943,6 +966,15 @@ class MainWindow(QMainWindow):
         self.device_detail.setMinimumWidth(0)
         self.device_detail.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         device_layout.addWidget(self.device_detail)
+        # The lost-drive notice wraps instead of eliding; it replaces the
+        # detail line while shown (the log gives up the height it needs).
+        self.device_notice = WrappingLabel()
+        self.device_notice.setObjectName("muted")
+        self.device_notice.setProperty("state", "warning")
+        self.device_notice.setMinimumWidth(0)
+        self.device_notice.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
+        self.device_notice.setVisible(False)
+        device_layout.addWidget(self.device_notice)
 
         partition_info_row = QHBoxLayout()
         partition_info_row.setSpacing(5)
@@ -1138,6 +1170,14 @@ class MainWindow(QMainWindow):
         self.cards_widget = QWidget()
         self.cards_grid = QGridLayout(self.cards_widget)
         self.cards_grid.setContentsMargins(0, 0, 0, 0)
+        # Two-column layout while the lost-drive notice is shown: the drive
+        # card and the progress/log card share one right column spanning both
+        # rows, so the taller drive card (the wrapped notice) takes height from
+        # the log, not from the left column. Otherwise the classic 2x2 grid.
+        self.right_column = QWidget(self.cards_widget)
+        self.right_column.setVisible(False)
+        self.right_column_layout = QVBoxLayout(self.right_column)
+        self.right_column_layout.setContentsMargins(0, 0, 0, 0)
         root_layout.addWidget(self.cards_widget, 1)
 
         footer = QHBoxLayout()
@@ -1202,6 +1242,7 @@ class MainWindow(QMainWindow):
         self._device_status_shown = False
         self._operation_target_path = ""
         self._busy = False
+        self._notice_layout_shown = False
         # No drive is selected until the first device list arrives.
         self.update_start_enabled()
         self._diagnostics_collector: DiagnosticsCollector | None = None
@@ -1379,9 +1420,9 @@ class MainWindow(QMainWindow):
             self.move(x, y)
         self.request_relayout()
 
-    def apply_layout_profile(self, profile: str) -> None:
+    def apply_layout_profile(self, profile: str, *, force: bool = False) -> None:
         """Arrange the cards and set the density for one layout profile."""
-        if profile == self._layout_profile:
+        if profile == self._layout_profile and not force:
             return
         self._layout_profile = profile
         metrics = density_for(profile)
@@ -1407,12 +1448,28 @@ class MainWindow(QMainWindow):
 
         for card in (self.image_card, self.device_card, self.mode_card, self.progress_card):
             self.cards_grid.removeWidget(card)
+            self.right_column_layout.removeWidget(card)
+        self.cards_grid.removeWidget(self.right_column)
+        self.right_column_layout.setSpacing(metrics["spacing"])
         for row in range(5):
             self.cards_grid.setRowStretch(row, 0)
         for column in range(2):
             self.cards_grid.setColumnStretch(column, 0)
-        if profile == "wide":
+        self._wide_with_notice = profile == "wide" and not self.device_notice.isHidden()
+        if self._wide_with_notice:
+            # Lost-drive notice: 1 | (2 above progress), the log gives the height.
+            self.cards_grid.addWidget(self.image_card, 0, 0)
+            self.cards_grid.addWidget(self.mode_card, 1, 0)
+            self.right_column_layout.addWidget(self.device_card, 0)
+            self.right_column_layout.addWidget(self.progress_card, 1)
+            self.cards_grid.addWidget(self.right_column, 0, 1, 2, 1)
+            self.right_column.setVisible(True)
+            self.cards_grid.setRowStretch(1, 1)
+            self.cards_grid.setColumnStretch(0, 1)
+            self.cards_grid.setColumnStretch(1, 1)
+        elif profile == "wide":
             # Two by two, read left to right: 1 | 2, then 3 | progress.
+            self.right_column.setVisible(False)
             self.cards_grid.addWidget(self.image_card, 0, 0)
             self.cards_grid.addWidget(self.device_card, 0, 1)
             self.cards_grid.addWidget(self.mode_card, 1, 0)
@@ -1421,6 +1478,7 @@ class MainWindow(QMainWindow):
             self.cards_grid.setColumnStretch(0, 1)
             self.cards_grid.setColumnStretch(1, 1)
         else:
+            self.right_column.setVisible(False)
             self.cards_grid.addWidget(self.image_card, 0, 0)
             self.cards_grid.addWidget(self.device_card, 1, 0)
             self.cards_grid.addWidget(self.mode_card, 2, 0)
@@ -1851,12 +1909,26 @@ class MainWindow(QMainWindow):
         notice = self._device_notice
         lost = notice in ("lost", "lost_no_id") and self._lost_device is not None
         if lost:
-            text = gui_text(LOST_NOTICE_IDS[notice]).format(device=self._lost_device["label"] or "?")
-            self.device_detail.setText(text)
-            self.device_detail.setToolTip(text)
-        self.device_detail.setProperty("state", "warning" if lost else "")
-        self.device_detail.style().unpolish(self.device_detail)
-        self.device_detail.style().polish(self.device_detail)
+            self.device_notice.setText(
+                gui_text(LOST_NOTICE_IDS[notice]).format(device=self._lost_device["label"] or "?")
+            )
+        else:
+            self.device_notice.clear()
+        self.device_notice.setVisible(lost)
+        self.device_detail.setVisible(not lost)
+        # No drive is selected while the notice is shown: the partition row
+        # has nothing to show and gives its height to the notice.
+        self.partition_info_label.setVisible(not lost)
+        self.partition_info_button.setVisible(not lost)
+        if lost != self._notice_layout_shown:
+            # The notice changes the height the content needs: choose the
+            # layout again (one column may no longer fit), and in the wide
+            # layout switch between the 2x2 grid and the right column.
+            self._notice_layout_shown = lost
+            if self._layout_profile == "wide":
+                self.apply_layout_profile("wide", force=True)
+            self._last_viewport = None
+            self.update_layout_profile()
         if self.process is not None:
             return
         if lost:
