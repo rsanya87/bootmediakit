@@ -65,6 +65,7 @@
 - Fix: the worker's UEFI refusal for an ISO without `efi/boot/bootx64.efi` now also says that the Legacy BIOS (MBR) mode can be used for that ISO and that 32-bit UEFI is not supported. Text only (maintainer's approval); the writer fingerprint golden files are byte for byte unchanged.
 - Feat: in RAW mode the GUI warns, without blocking the write, when 7z lists a 32-bit UEFI loader (`efi/boot/bootia32.efi`) and no x64 one: "Csak 32 bites UEFI-betöltő: 64 bites UEFI-s gépen valószínűleg nem indul; BIOS/CSM módban indulhat." The hint wraps under the image details, where the two-column layout has room; an image that 7z cannot list gives no hint. The worker and `write_raw` are unchanged.
 - Feat: the final confirmation of the Windows UEFI (GPT) mode adds that the drive does not start on a computer booting in Legacy BIOS (CSM) mode because it has no BIOS boot code, what the one measured computer did (Lenovo G565: after a few seconds, without a message, the next boot device), that other firmware may differ, and that Legacy BIOS computers need the Legacy BIOS (MBR) mode.
+- Fix: after an appearance switch the layout profile's sizes are applied again. Re-polishing every widget applied the style sheet's minimum sizes (the mode buttons' `min-height`, 48 px) over the profile's (30 px in the two-column layout), so a switched window could differ from a fresh start (INVARIANTS C4); the stretched mode card had hidden it.
 
 ## 0.5.0 — 2026-11-28
 

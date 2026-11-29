@@ -1599,6 +1599,11 @@ class MainWindow(QMainWindow):
             style.unpolish(widget)
             style.polish(widget)
             widget.update()
+        # Polishing applies the style sheet's minimum sizes again (e.g. the
+        # mode buttons' min-height); the layout profile's sizes are set after
+        # it, as on a fresh start, so a switch matches a fresh start (C4).
+        if self._layout_profile:
+            self.apply_layout_profile(self._layout_profile, force=True)
         self.update_theme_button(tokens)
         self.set_status_state(self._status_state)
         self.update_boot_mode_hint_icon()
