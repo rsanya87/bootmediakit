@@ -49,6 +49,7 @@
 - Docs: `docs/progress.md` ticks the target-selection fix with the maintainer's physical check (F13, installed build `606813c`): no automatic switch, reselection under a new device name, the confirmation recheck and the explanation after an unplug during the password prompt; two identical drives were not available (not tested).
 - Docs: `docs/LESSONS.md` records that the target selection was kept by device name (the silent switch to the first drive, the Refresh button, reused names) and the rules that replaced it.
 - Docs: `docs/LESSONS.md` records that GNU diff 3.12 compares only the first operand with `--from-file=DIR` and reports the others as missing, and that commands for the maintainer are tried first without root, under bash and fish.
+- Fix: the window no longer opens almost at full screen height on tall screens. `initial_window_size` chose the two-column, full-height window whenever the single-column need exceeded the 900 px profile height, which the T3 log header row caused with Noto Sans 10 pt; it now decides by the work area height and, on a tall work area, grows the window only to the single-column need (880x909 instead of 960x1356 on a 2560x1380 Wayland work area). Short work areas are unchanged. Unit and offscreen tests with both fonts on 2560x1380 and 1920x1020.
 
 ## 0.5.0 — 2026-11-28
 

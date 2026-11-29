@@ -113,15 +113,20 @@ def initial_window_size(
 ) -> tuple[int, int]:
     """First window size (outer frame estimate) inside the work area.
 
-    Tall work areas keep the single-column window of earlier versions
-    (calculate_window_profile); short ones get a window wide enough for the
-    two-column layout. Never larger than the work area minus a 24 px margin.
+    A work area tall enough for the single-column layout keeps the window of
+    earlier versions (calculate_window_profile), grown to the single-column
+    need if that is more than the profile's 900 px; a shorter one gets a
+    window wide enough for the two-column layout and the whole usable
+    height. The choice depends on the work area, not on the profile height:
+    a need just above 900 px on a tall screen once opened the window at the
+    full screen height (docs/progress.md). Never larger than the work area
+    minus a 24 px margin.
     """
     usable_width = max(1, int(available_width) - 24)
     usable_height = max(1, int(available_height) - 24)
     width, height, _ = calculate_window_profile(available_width, available_height)
-    if height >= single_column_height:
-        return min(width, usable_width), min(height, usable_height)
+    if usable_height >= single_column_height:
+        return min(width, usable_width), min(max(height, int(single_column_height)), usable_height)
     return min(max(minimum[0], 960), usable_width), usable_height
 
 

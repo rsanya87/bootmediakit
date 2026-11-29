@@ -335,6 +335,23 @@ class ResponsiveLayoutTests(LayoutTestCase):
                             self.assert_controls_usable(window, must_be_in_viewport=True)
                             self.assertEqual(cut_off_texts(window), [], msg=f"levágott felirat {self.font_context()}")
 
+    def test_first_window_on_tall_screens_is_not_screen_high(self):
+        # Since the T3 log header the single-column need passed 900 px with
+        # Noto Sans 10 pt and the window opened at the full work area height
+        # (2560x1440 on Wayland, maintainer report; docs/progress.md).
+        for family, font_size in FONT_MATRIX:
+            for area in ((0, 0, 2560, 1380), (0, 0, 1920, 1020)):
+                with self.subTest(font=(family, font_size), area=area):
+                    window = self.make_window(font_size=font_size, font_family=family, work_area=area)
+                    for _ in range(5):
+                        QApplication.processEvents()
+                    need = window._single_column_height
+                    self.assertGreater(need, 0)
+                    self.assertLessEqual(window.geometry().height(), max(900, need), msg=self.font_context())
+                    self.assertLess(window.geometry().height(), area[3] - 100, msg=self.font_context())
+                    self.assertEqual(window.layout_profile(), "normal", msg=self.font_context())
+                    self.assert_no_page_scrollbar(window)
+
     def test_empty_selection_shows_the_placeholder(self):
         window = self.make_window(font_size=9.0)
         self.settle(window, gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT)
@@ -954,6 +971,17 @@ class LayoutHelperTests(unittest.TestCase):
         self.assertEqual(size(1366, 728, 860, (880, 540)), (960, 704))
         self.assertEqual(size(1024, 596, 860, (880, 540)), (960, 572))
         self.assertEqual(size(800, 480, 860, (880, 540)), (776, 456))
+
+    def test_tall_work_area_grows_to_the_single_column_need_not_to_the_screen(self):
+        # A single-column need above the 900 px profile height on a tall work
+        # area: the window takes the need, not the whole screen height.
+        size = ui_helpers.initial_window_size
+        self.assertEqual(size(2560, 1380, 909, (880, 550)), (740, 909))
+        self.assertEqual(size(1920, 1020, 909, (880, 550)), (740, 909))
+        self.assertEqual(size(1920, 1020, 868, (880, 550)), (740, 900))
+        # Only a work area too short for one column gets two columns and its full height.
+        self.assertEqual(size(1920, 930, 909, (880, 550)), (960, 906))
+        self.assertEqual(size(1366, 708, 909, (880, 550)), (960, 684))
 
     def test_clamp_minimum_size(self):
         self.assertEqual(ui_helpers.clamp_minimum_size((880, 540), (1366, 700)), (880, 540))
