@@ -266,6 +266,43 @@ class ToolVersionTests(ReportTestCase):
         self.assertIn("sfdisk: timeout", text)
         self.assertIn("mkfs.ntfs: exit 1: mkntfs: bad option", text)
 
+    # Outputs measured on the maintainer's computer (2026-11-29, LC_ALL=C).
+    # grub-install prints its own argv[0], which is the full path here.
+    MEASURED = {
+        "sfdisk": "sfdisk from util-linux 2.42.4\n",
+        "wipefs": "wipefs from util-linux 2.42.4\n",
+        "lsblk": "lsblk from util-linux 2.42.4\n",
+        "grub-install": "/usr/bin/grub-install (GRUB) 2:2.16-1.1\n",
+        "mkfs.ntfs": (
+            "\nmkntfs v2026.9.28 (libntfs-3g)\n\nCreate an NTFS volume on a user specified (block) device.\n\n"
+            "Copyright (c) 2000-2007 Anton Altaparmakov\n"
+        ),
+        "ntfs-3g": "ntfs-3g 2026.9.28 external FUSE 29\n",
+        "7z": "\n7-Zip 26.06 (x64) : Copyright (c) 1999-2026 Igor Pavlov : 2026-11-06\n 64-bit locale=C.UTF-8\n",
+        "qemu-system-x86_64": "QEMU emulator version 11.1.3\nCopyright (c) 2003-2026 Fabrice Bellard\n",
+    }
+
+    def test_measured_version_outputs(self):
+        text = self.report(runner=FakeRunner(self.MEASURED))
+        for line in (
+            "grub-install: /usr/bin/grub-install (GRUB) 2:2.16-1.1",
+            "sfdisk: sfdisk from util-linux 2.42.4",
+            "wipefs: wipefs from util-linux 2.42.4",
+            "lsblk: lsblk from util-linux 2.42.4",
+            "mkfs.ntfs: mkntfs v2026.9.28 (libntfs-3g)",
+            "ntfs-3g: ntfs-3g 2026.9.28 external FUSE 29",
+            "7z: 7-Zip 26.06 (x64) : Copyright (c) 1999-2026 Igor Pavlov : 2026-11-06",
+            "qemu-system-x86_64: QEMU emulator version 11.1.3",
+        ):
+            self.assertIn(line + "\n", text)
+
+    def test_version_on_stderr_is_used_when_stdout_is_empty(self):
+        def runner(argv, **kwargs):
+            return subprocess.CompletedProcess(argv, 0, "", self.MEASURED["mkfs.ntfs"])
+
+        self.assertEqual(diagnostics.tool_version(("mkfs.ntfs", "--version"), runner=runner, which=which_all),
+                         "mkntfs v2026.9.28 (libntfs-3g)")
+
     def test_os_error_is_reported_by_type(self):
         def runner(argv, **kwargs):
             raise PermissionError("denied")
