@@ -62,6 +62,7 @@ from iso_utils import (
     UEFI_BLOCK_NO_X64_LOADER,
     UEFI_BLOCK_WINDOWS_7,
     NOT_WINDOWS_INSTALLER,
+    INSTALLER_UNKNOWN,
     ia32_only_uefi_loader,
     is_windows_install_iso,
     windows_installer_state,
@@ -629,6 +630,7 @@ def gui_text(msg_id: str) -> str:
             "ezért Windows módban nem írható ki; ehhez a „Lemezkép közvetlen kiírása” mód való."
         ),
         "gui.mode.windows_not_installer_title": tr("Nem Windows-telepítő ISO"),
+        "gui.mode.windows_unverified": tr("Az ISO tartalma előre nem ellenőrizhető; a program írás előtt ellenőrzi."),
         "gui.mode.windows_legacy_only": tr(
             "MBR, aktív NTFS partíció, GRUB a /grub könyvtárban; UEFI-s gépen CSM-mel indul."
         ),
@@ -2253,6 +2255,8 @@ class MainWindow(QMainWindow):
                 "Windows x64 UEFI: nagy NTFS adatpartíció és BMK_EFI UEFI:NTFS segédpartíció. "
                 "A nagy install.esd / install.wim fájlok változatlanul másolódnak."
             )
+            if self.installer_state() == INSTALLER_UNKNOWN:
+                text += " " + gui_text("gui.mode.windows_unverified")
             self.mode_description.setText(text)
 
     def selected_boot_mode(self) -> str:

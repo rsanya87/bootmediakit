@@ -1415,11 +1415,25 @@ class WindowsInstallerStateTests(unittest.TestCase):
         self.assertEqual(warning.call_args.args[1], gui.gui_text("gui.mode.windows_not_installer_title"))
         self.assertIsNone(window.process)
 
+    def test_unknown_iso_is_left_to_the_worker_with_a_note(self):
+        window = self.window
+        window.select_mode("windows")
+        self.choose("unknown")
+        self.assertTrue(window.start_button.isEnabled())
+        self.assertTrue(window.mode_description.text().endswith(gui.gui_text("gui.mode.windows_unverified")))
+        with patch.object(gui.MainWindow, "confirm", return_value=False) as confirm, patch.object(
+            gui.QMessageBox, "warning"
+        ) as warning:
+            window.start_operation()
+        warning.assert_not_called()
+        confirm.assert_called_once()
+
     def test_windows_installer_is_unchanged(self):
         window = self.window
         window.select_mode("windows")
         self.choose("windows")
         self.assertTrue(window.start_button.isEnabled())
+        self.assertNotIn(gui.gui_text("gui.mode.windows_unverified"), window.mode_description.text())
         self.assertNotEqual(window.mode_description.property("state"), "warning")
 
 
