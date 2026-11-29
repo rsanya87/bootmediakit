@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT))
 
 from PySide6.QtCore import QEvent, QPoint, QProcess, QRect, Qt
 from PySide6.QtGui import QFontDatabase, QFontInfo
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication, QLabel, QWidget
 from shiboken6 import isValid
 
 import app as gui
@@ -366,6 +366,34 @@ class ResponsiveLayoutTests(LayoutTestCase):
                     last = window.verify_checkbox.label
                     bottom = last.mapTo(card, last.rect().bottomLeft()).y()
                     self.assertGreater(card.height() - bottom, 40, msg=self.font_context())
+
+    def test_image_card_keeps_its_contents_at_the_top_in_wide_windows(self):
+        # The image card shares its row with the taller drive card; its
+        # contents stay packed at the top instead of spreading out
+        # (smaller proposal, 2026-11-29).
+        for family, font_size in FONT_MATRIX:
+            for state in UI_STATES:
+                with self.subTest(font=(family, font_size), state=state):
+                    window = self.make_window(font_size=font_size, font_family=family)
+                    apply_ui_state(window, state)
+                    self.settle(window, 1366, 708)
+                    self.assertEqual(window.layout_profile(), "wide")
+                    card = window.image_card
+                    title = next(label for label in card.findChildren(QLabel) if label.objectName() == "sectionTitle")
+                    spacing = card.layout().spacing()
+                    top_margin = card.layout().contentsMargins().top()
+                    self.assertLessEqual(title.y(), top_margin + 2, msg=self.font_context())
+                    # The title keeps its own height (a spread layout stretched it).
+                    self.assertLessEqual(title.height(), title.sizeHint().height() + 2, msg=self.font_context())
+                    # Packed: each item follows the previous one at the layout
+                    # spacing (a spread layout adds the spare height between them).
+                    edit_top = window.iso_edit.mapTo(card, window.iso_edit.rect().topLeft()).y()
+                    self.assertLessEqual(edit_top - (title.geometry().bottom() + 1), spacing + 2,
+                                         msg=self.font_context())
+                    info_top = window.file_info.y()
+                    row_bottom = max(window.iso_edit.mapTo(card, window.iso_edit.rect().bottomLeft()).y(),
+                                     window.browse_button.mapTo(card, window.browse_button.rect().bottomLeft()).y())
+                    self.assertLessEqual(info_top - (row_bottom + 1), spacing + 2, msg=self.font_context())
 
     def test_first_window_on_tall_screens_is_not_screen_high(self):
         # Since the T3 log header the single-column need passed 900 px with

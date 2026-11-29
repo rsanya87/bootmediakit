@@ -942,6 +942,11 @@ class MainWindow(QMainWindow):
         self.image_warning.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
         self.image_warning.setVisible(False)
         image_layout.addWidget(self.image_warning)
+        # In the two-column layout this card shares its row with the drive
+        # card and gets its height; the spare height collects under the
+        # contents instead of spreading them apart. (A top alignment of the
+        # layout would ignore the word-wrapping hint's height for width.)
+        image_layout.addStretch(1)
         self.image_card = image_card
 
         # Device selection

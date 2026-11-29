@@ -67,6 +67,7 @@
 - Feat: the final confirmation of the Windows UEFI (GPT) mode adds that the drive does not start on a computer booting in Legacy BIOS (CSM) mode because it has no BIOS boot code, what the one measured computer did (Lenovo G565: after a few seconds, without a message, the next boot device), that other firmware may differ, and that Legacy BIOS computers need the Legacy BIOS (MBR) mode.
 - Fix: after an appearance switch the layout profile's sizes are applied again. Re-polishing every widget applied the style sheet's minimum sizes (the mode buttons' `min-height`, 48 px) over the profile's (30 px in the two-column layout), so a switched window could differ from a fresh start (INVARIANTS C4); the stretched mode card had hidden it.
 - Fix: in tall two-column windows the "Írási mód" card keeps its buttons and texts at the top; it used to stretch the mode buttons and spread the texts over the height it shares with the progress card.
+- Fix: in two-column windows the "Lemezkép kiválasztása" card keeps its title, path field and file details at the top; it used to stretch the title to the height of the drive card beside it.
 
 ## 0.5.0 — 2026-11-28
 
