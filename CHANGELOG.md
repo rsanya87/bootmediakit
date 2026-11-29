@@ -46,6 +46,7 @@
 - Fix: when the selected drive was unplugged during the password prompt, the log showed only the raw `lsblk` error of the worker. The GUI now adds that the drive disappeared before the operation started and the target was not touched (`gui.result.target_gone`), but only after the worker's regular closing event with `target_modified: false` and a normal exit, and only if the target path given to the worker no longer exists; every other end keeps the fail-closed texts. The worker is unchanged.
 - Fix: the lost-drive notice (`gui.device.lost`) promises reselection only if the drive is recognised unambiguously; `docs/progress.md` records the shorter reselected status text as an approved deviation (the planned text wrapped in the status line).
 - Docs: `docs/progress.md` records two maintainer observations: `uninstall.sh` is not executable in the repository (a T1 decision), and the window opens almost at full screen height on tall screens since the T3 log header row (offscreen measurement: the single-column need passed 900 px and `initial_window_size` then takes the whole work area height; fix after F13).
+- Docs: `docs/progress.md` ticks the target-selection fix with the maintainer's physical check (F13, installed build `606813c`): no automatic switch, reselection under a new device name, the confirmation recheck and the explanation after an unplug during the password prompt; two identical drives were not available (not tested).
 
 ## 0.5.0 — 2026-11-28
 
