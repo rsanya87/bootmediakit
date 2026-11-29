@@ -111,3 +111,10 @@ Texts the GUI writes itself, with an identifier, through `gui_text()` in `app.py
 | `gui.diagnostics.copy` | Másolás a vágólapra | button of the diagnostics window that copies the shown text to the clipboard |
 | `gui.diagnostics.copied` | A szöveg a vágólapra került. | diagnostics window status after copying |
 | `gui.diagnostics.close` | Bezárás | button that closes the diagnostics window |
+| `gui.device.choose` | Válassz céleszközt | placeholder of the empty drive selector: several drives at start, or the selected drive disappeared (the item after T3) |
+| `gui.device.lost` | A kiválasztott pendrive ({device}) eltűnt. Az írás le van tiltva; válassz céleszközt a listából. Ha ugyanezt a pendrive-ot csatlakoztatod újra, a program visszaválasztja. | drive detail line (warning style) and log, once: the selected drive disappeared; writing is disabled; it has a stable key (serial or WWN + size + model + vendor), so it is reselected if exactly one such drive returns; `{device}` = model and size |
+| `gui.device.lost_no_id` | A kiválasztott pendrive ({device}) eltűnt. Az írás le van tiltva; válassz céleszközt a listából. Ezt a pendrive-ot a program nem tudja biztosan felismerni, ezért automatikusan nem választja vissza. | the same for a drive without serial number and WWN: never reselected automatically (fail-closed) |
+| `gui.device.lost_status` | A kiválasztott pendrive eltűnt; válassz céleszközt. | status line with the warning icon while the lost notice is shown |
+| `gui.device.reselected` | A korábbi pendrive ismét ki van választva. | status line and log, once: the lost drive returned and was reselected by its stable key; stays until the next manual choice or operation |
+| `gui.device.changed_title` | A céleszköz megváltozott | title of the warning below |
+| `gui.device.changed_during_confirmation` | A kiválasztott meghajtó a megerősítés közben eltűnt vagy megváltozott; az írás nem indult el. Ellenőrizd a kiválasztást, és indítsd újra. | warning after the confirmation dialogs when the confirmed drive is no longer the selected one in the same plug-in session; pkexec is not started |

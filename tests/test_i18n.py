@@ -194,6 +194,25 @@ class PseudoLocaleLayoutTests(layout.LayoutTestCase):
                     self.settle(window, 1024, 590)
                     self.assert_no_page_scrollbar(window)
 
+    def test_device_notices_with_longer_texts(self):
+        # The target-selection notices (the item after T3), pseudo-localized:
+        # 1024x590 without a page scrollbar, the minimum with the allowed
+        # vertical fallback, and nothing cut off.
+        for family, font_size in layout.FONT_MATRIX:
+            for state in layout.UI_STATES:
+                for notice in layout.DEVICE_NOTICES:
+                    with self.subTest(font=(family, font_size), state=state, notice=notice):
+                        window = self.make_window(font_size=font_size, font_family=family)
+                        layout.apply_ui_state(window, state)
+                        layout.apply_device_notice(window, notice)
+                        pseudo_localize_widgets(window)
+                        self.settle(window, 1024, 590)
+                        self.assert_no_page_scrollbar(window)
+                        self.assertEqual(layout.cut_off_texts(window), [], msg=self.font_context())
+                        self.settle(window, gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT)
+                        self.assertFalse(window.scroll_area.horizontalScrollBar().isVisible(), msg=self.font_context())
+                        self.assert_controls_usable(window, must_be_in_viewport=False)
+
     def test_from_1024x600_up_there_is_no_scrollbar(self):
         sizes = [size for size in layout.TESTED_SIZES
                  if size != (gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT)]

@@ -91,6 +91,26 @@ def apply_ui_state(window, state):
     window.update_boot_mode_controls()
 
 
+# Target-selection notices (the item after T3) on top of every mode state.
+DEVICE_NOTICES = ("lost", "lost_no_id", "reselected")
+LONG_DEVICE_LABEL = "Very Long Vendor Model Name USB 3.2 Flash Drive, 14.5 GiB"
+
+
+def apply_device_notice(window, notice):
+    """Show a target-selection notice without any device (the combo stays
+    empty, so its placeholder is shown as well)."""
+    window._lost_device = None if notice == "reselected" else {"key": None, "label": LONG_DEVICE_LABEL}
+    window._device_notice = notice
+    window.device_changed(-1)
+    if notice == "reselected":
+        # The reselected notice is shown with a selected drive; only its
+        # status text matters for the layout.
+        window._device_status_shown = True
+        window.status_label.setText(gui.gui_text("gui.device.reselected"))
+    else:
+        window.show_device_notice()
+
+
 # Buttons whose style sheet draws the text bold while the size hint is
 # computed with the normal weight (and a checked "modeButton").
 BOLD_BUTTON_NAMES = ("primaryButton",)
@@ -298,6 +318,29 @@ class ResponsiveLayoutTests(LayoutTestCase):
                         self.assert_client_size(window, width, height)
                         self.assert_controls_usable(window, must_be_in_viewport=True)
                         self.assertEqual(cut_off_texts(window), [], msg=f"levágott felirat {self.font_context()}")
+
+    def test_device_notices_keep_the_layout(self):
+        # Every mode state with each target-selection notice: the detail line
+        # elides (full text in its tooltip), the status line must not be cut.
+        for family, font_size in FONT_MATRIX:
+            for state in UI_STATES:
+                for notice in DEVICE_NOTICES:
+                    window = self.make_window(font_size=font_size, font_family=family)
+                    apply_ui_state(window, state)
+                    apply_device_notice(window, notice)
+                    for width, height in TESTED_SIZES:
+                        with self.subTest(font=(family, font_size), state=state, notice=notice, size=(width, height)):
+                            self.settle(window, width, height)
+                            self.assert_no_page_scrollbar(window)
+                            self.assert_controls_usable(window, must_be_in_viewport=True)
+                            self.assertEqual(cut_off_texts(window), [], msg=f"levágott felirat {self.font_context()}")
+
+    def test_empty_selection_shows_the_placeholder(self):
+        window = self.make_window(font_size=9.0)
+        self.settle(window, gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT)
+        self.assertEqual(window.device_combo.currentIndex(), -1)
+        self.assertEqual(window.device_combo.placeholderText(), gui.gui_text("gui.device.choose"))
+        self.assertFalse(window.start_button.isEnabled())
 
     def test_a_mode_change_chooses_the_layout_again(self):
         # Windows Legacy and RAW show a longer description than Windows UEFI.

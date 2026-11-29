@@ -1022,5 +1022,271 @@ class DiagnosticsWindowTests(unittest.TestCase):
         self.assertIn("mode: windows-uefi", text)
 
 
+def fake_disk(path, serial="", *, size=16 * 1024 ** 3, model="Flash", vendor="Vendor", maj_min="8:32", wwn=""):
+    return {
+        "path": path, "name": path, "type": "disk", "size": size, "model": model, "vendor": vendor,
+        "serial": serial, "wwn": wwn, "tran": "usb", "rm": True, "ro": False, "maj:min": maj_min,
+        "children": [],
+    }
+
+
+class DeviceSelectionTests(unittest.TestCase):
+    """The selected target never moves to another drive (the item after T3).
+
+    Fake lsblk answers are fed to _populate_devices the way a refresh does
+    (with the combo's current data); the disk sequence number stands for one
+    plug-in session and changes when a drive is plugged in again.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.qt_app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        start_patcher = patch.object(QProcess, "start")
+        start_patcher.start()
+        self.addCleanup(start_patcher.stop)
+        self.diskseq = {}
+        for name, value in (
+            ("read_diskseq", lambda maj_min: self.diskseq.get(maj_min, "")),
+            ("device_by_id", lambda path: ""),
+        ):
+            patcher = patch.object(gui, name, side_effect=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.window = gui.MainWindow()
+        self.window.refresh_timer.stop()
+        self.window.lsblk_timeout_timer.stop()
+        self.window._lsblk_request_active = False
+
+        def dispose():
+            if isValid(self.window):
+                self.window.close()
+                self.window.deleteLater()
+                QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+                QApplication.processEvents()
+
+        self.addCleanup(dispose)
+
+    # -- helpers -------------------------------------------------------------
+    def refresh(self, *disks):
+        self.window._populate_devices(list(disks), self.window.device_combo.currentData(), True)
+
+    def plug(self, disk, seq):
+        self.diskseq[disk["maj:min"]] = str(seq)
+        return disk
+
+    def choose(self, path):
+        combo = self.window.device_combo
+        for index in range(combo.count()):
+            if combo.itemData(index)["path"] == path:
+                combo.setCurrentIndex(index)
+                combo.activated.emit(index)
+                return
+        self.fail(f"nincs a listában: {path}")
+
+    def selected(self):
+        data = self.window.device_combo.currentData()
+        return data["path"] if data else None
+
+    def assert_nothing_selected(self):
+        self.assertEqual(self.window.device_combo.currentIndex(), -1)
+        self.assertIsNone(self.window.current_device)
+        self.assertFalse(self.window.start_button.isEnabled())
+
+    def assert_lost_notice(self, kind="gui.device.lost"):
+        window = self.window
+        expected_start = gui.gui_text(kind).split("{device}")[0]
+        self.assertTrue(window.device_detail.text().startswith(expected_start) or
+                        window.device_detail.toolTip().startswith(expected_start))
+        self.assertEqual(window.device_detail.property("state"), "warning")
+        self.assertEqual(window.status_label.text(), gui.gui_text("gui.device.lost_status"))
+        self.assertEqual(window._status_state, "warning")
+
+    # -- a)-e) automatic choice ---------------------------------------------
+    def test_a_one_drive_at_start_is_selected(self):
+        x = self.plug(fake_disk("/dev/sdb", "X1", maj_min="8:16"), 1)
+        self.refresh(x)
+        self.assertEqual(self.selected(), "/dev/sdb")
+        self.assertTrue(self.window.start_button.isEnabled())
+
+    def test_b_first_drive_after_an_empty_list_is_selected(self):
+        self.refresh()
+        self.assert_nothing_selected()
+        x = self.plug(fake_disk("/dev/sdb", "X1", maj_min="8:16"), 1)
+        self.refresh(x)
+        self.assertEqual(self.selected(), "/dev/sdb")
+
+    def test_c_several_drives_at_start_select_nothing(self):
+        x = self.plug(fake_disk("/dev/sdb", "X1", maj_min="8:16"), 1)
+        y = self.plug(fake_disk("/dev/sdc", "Y1", maj_min="8:32"), 2)
+        self.refresh(x, y)
+        self.assert_nothing_selected()
+        self.assertEqual(self.window.device_combo.placeholderText(), gui.gui_text("gui.device.choose"))
+        self.choose("/dev/sdc")
+        self.assertEqual(self.selected(), "/dev/sdc")
+        self.assertTrue(self.window.start_button.isEnabled())
+
+    def test_d_lost_drive_is_not_replaced_by_the_remaining_one(self):
+        x = self.plug(fake_disk("/dev/sdb", "X1", maj_min="8:16"), 1)
+        y = self.plug(fake_disk("/dev/sdc", "Y1", maj_min="8:32"), 2)
+        self.refresh(x, y)
+        self.choose("/dev/sdc")
+        self.refresh(x)
+        self.assert_nothing_selected()
+        self.assert_lost_notice()
+        self.refresh(x)
+        self.assert_nothing_selected()
+        self.assert_lost_notice()
+
+    def test_d_lost_drive_then_empty_list_then_a_new_drive_selects_nothing(self):
+        y = self.plug(fake_disk("/dev/sdc", "Y1", maj_min="8:32"), 2)
+        self.refresh(y)
+        self.assertEqual(self.selected(), "/dev/sdc")
+        self.refresh()
+        self.assert_nothing_selected()
+        z = self.plug(fake_disk("/dev/sdd", "Z1", maj_min="8:48", model="Other"), 3)
+        self.refresh(z)
+        self.assert_nothing_selected()
+        self.assert_lost_notice()
+
+    def test_e_another_drive_does_not_change_the_selection(self):
+        x = self.plug(fake_disk("/dev/sdb", "X1", maj_min="8:16"), 1)
+        self.refresh(x)
+        y = self.plug(fake_disk("/dev/sdc", "Y1", maj_min="8:32"), 2)
+        self.refresh(y, x)  # the new drive first in the list
+        self.assertEqual(self.selected(), "/dev/sdb")
+
+    # -- reselection and its fail-closed cases ------------------------------
+    def test_returning_drive_is_reselected_under_a_new_name(self):
+        x = self.plug(fake_disk("/dev/sdb", "X1", maj_min="8:16"), 1)
+        y = self.plug(fake_disk("/dev/sdd", "Y1", maj_min="8:48"), 2)
+        self.refresh(x, y)
+        self.choose("/dev/sdd")
+        self.refresh(x)
+        self.assert_nothing_selected()
+        back = self.plug(fake_disk("/dev/sdc", "Y1", maj_min="8:32"), 5)  # sdd -> sdc
+        self.window.log.clear()
+        self.refresh(x, back)
+        self.assertEqual(self.selected(), "/dev/sdc")
+        self.assertTrue(self.window.start_button.isEnabled())
+        self.assertEqual(self.window.status_label.text(), gui.gui_text("gui.device.reselected"))
+        self.assertNotEqual(self.window.device_detail.property("state"), "warning")
+        self.refresh(x, back)
+        self.assertEqual(self.window.log.toPlainText().count(gui.gui_text("gui.device.reselected")), 1)
+
+    def test_reused_name_with_another_drive_is_not_selected(self):
+        y = self.plug(fake_disk("/dev/sdc", "Y1", maj_min="8:32"), 2)
+        x = self.plug(fake_disk("/dev/sdb", "X1", maj_min="8:16"), 1)
+        self.refresh(x, y)
+        self.choose("/dev/sdc")
+        z = self.plug(fake_disk("/dev/sdc", "Z1", maj_min="8:32", model="Other"), 7)
+        self.refresh(x, z)
+        self.assert_nothing_selected()
+        self.assert_lost_notice()
+
+    def test_two_drives_with_the_same_key_are_not_reselected(self):
+        y = self.plug(fake_disk("/dev/sdc", "SAME", maj_min="8:32"), 2)
+        self.refresh(y)
+        self.refresh()
+        twin_a = self.plug(fake_disk("/dev/sdc", "SAME", maj_min="8:32"), 8)
+        twin_b = self.plug(fake_disk("/dev/sdd", "SAME", maj_min="8:48"), 9)
+        self.refresh(twin_a, twin_b)
+        self.assert_nothing_selected()
+        self.assert_lost_notice()
+
+    def test_drive_without_serial_or_wwn_is_never_reselected(self):
+        y = self.plug(fake_disk("/dev/sdc", "", maj_min="8:32"), 2)
+        self.refresh(y)
+        self.assertEqual(self.selected(), "/dev/sdc")
+        self.refresh()
+        self.assert_nothing_selected()
+        self.assert_lost_notice("gui.device.lost_no_id")
+        back = self.plug(fake_disk("/dev/sdc", "", maj_min="8:32"), 6)
+        self.refresh(back)
+        self.assert_nothing_selected()
+
+    def test_same_serial_but_other_size_model_or_vendor_is_not_the_same_drive(self):
+        y = self.plug(fake_disk("/dev/sdc", "Y1", maj_min="8:32"), 2)
+        self.refresh(y)
+        self.refresh()
+        for other in (
+            fake_disk("/dev/sdc", "Y1", maj_min="8:32", size=8 * 1024 ** 3),
+            fake_disk("/dev/sdc", "Y1", maj_min="8:32", model="Other"),
+            fake_disk("/dev/sdc", "Y1", maj_min="8:32", vendor="Else"),
+        ):
+            with self.subTest(other=other):
+                self.refresh(self.plug(other, 9))
+                self.assert_nothing_selected()
+
+    def test_wwn_alone_is_a_stable_key(self):
+        y = self.plug(fake_disk("/dev/sdc", "", wwn="0x5000", maj_min="8:32"), 2)
+        self.refresh(y)
+        self.refresh()
+        self.assert_lost_notice()
+        self.refresh(self.plug(fake_disk("/dev/sdd", "", wwn="0x5000", maj_min="8:48"), 3))
+        self.assertEqual(self.selected(), "/dev/sdd")
+
+    def test_manual_choice_ends_the_notice(self):
+        x = self.plug(fake_disk("/dev/sdb", "X1", maj_min="8:16"), 1)
+        y = self.plug(fake_disk("/dev/sdc", "Y1", maj_min="8:32"), 2)
+        self.refresh(x, y)
+        self.choose("/dev/sdc")
+        self.refresh(x)
+        self.assert_lost_notice()
+        self.choose("/dev/sdb")
+        self.assertEqual(self.selected(), "/dev/sdb")
+        self.assertNotEqual(self.window.device_detail.property("state"), "warning")
+        self.assertEqual(self.window.status_label.text(), "Készen áll.")
+        self.assertEqual(self.window._status_state, "idle")
+        # The lost drive returning later does not take the selection back.
+        self.refresh(x, self.plug(fake_disk("/dev/sdd", "Y1", maj_min="8:48"), 4))
+        self.assertEqual(self.selected(), "/dev/sdb")
+
+    def test_refresh_button_keeps_the_selection(self):
+        calls = []
+        self.window.refresh_devices = lambda *args, **kwargs: calls.append((args, kwargs))
+        self.window.refresh_button.setEnabled(True)
+        self.window.refresh_button.click()
+        self.assertEqual(calls, [((), {"preserve_selection": True})])
+
+    # -- the confirmation dialog --------------------------------------------
+    def start_with_drive_vanishing_in_confirmation(self, vanish):
+        x = self.plug(fake_disk("/dev/sdb", "X1", maj_min="8:16"), 1)
+        y = self.plug(fake_disk("/dev/sdc", "Y1", maj_min="8:32"), 2)
+        self.refresh(x, y)
+        self.choose("/dev/sdc")
+        image = Path(tempfile.mkdtemp(prefix="bmk-test-")) / "linux.img"
+        image.write_bytes(b"\0" * 1024)
+        self.window.select_mode("raw")
+        self.window.iso_edit.setText(str(image))
+
+        def confirm(*_args):
+            if vanish:
+                self.refresh(x)  # the timer refreshes behind the modal dialog
+            return True
+
+        with patch.object(gui.MainWindow, "confirm", side_effect=confirm), patch.object(
+            gui.QMessageBox, "warning"
+        ) as warning, patch.object(gui.QMessageBox, "critical") as critical, patch.object(
+            gui, "PRIVILEGED_WRAPPER", Path("/nonexistent/bmk-test-wrapper")
+        ):
+            self.window.start_operation()
+        return warning, critical
+
+    def test_drive_vanishing_during_confirmation_stops_before_pkexec(self):
+        warning, _critical = self.start_with_drive_vanishing_in_confirmation(True)
+        warning.assert_called_once()
+        self.assertEqual(warning.call_args.args[1], gui.gui_text("gui.device.changed_title"))
+        self.assertEqual(warning.call_args.args[2], gui.gui_text("gui.device.changed_during_confirmation"))
+        self.assertIsNone(self.window.process)
+
+    def test_unchanged_drive_passes_the_check_after_confirmation(self):
+        warning, critical = self.start_with_drive_vanishing_in_confirmation(False)
+        warning.assert_not_called()
+        critical.assert_called_once()  # the next check: the test wrapper path does not exist
+        self.assertIsNone(self.window.process)
+
+
 if __name__ == "__main__":
     unittest.main()

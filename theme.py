@@ -325,6 +325,7 @@ QMainWindow {{ background: {window}; }}
 QLabel#appTitle {{ font-size: 27px; font-weight: 750; }}
 QLabel#subtitle {{ color: {secondary_text}; font-size: 9pt; }}
 QLabel#muted {{ color: {secondary_text}; }}
+QLabel#muted[state="warning"] {{ color: {warning_text}; font-weight: 600; }}
 QLabel#bootModeHint {{ color: {warning_text}; font-weight: 700; }}
 QLabel#bootModeHint:disabled {{ color: {disabled_text}; }}
 QLabel#version {{ color: {accent_text}; font-size: 9pt; font-weight: 650; padding-right: 10px; }}
