@@ -69,6 +69,7 @@
 - Fix: in tall two-column windows the "Írási mód" card keeps its buttons and texts at the top; it used to stretch the mode buttons and spread the texts over the height it shares with the progress card.
 - Fix: in two-column windows the "Lemezkép kiválasztása" card keeps its title, path field and file details at the top; it used to stretch the title to the height of the drive card beside it.
 - Docs: `docs/progress.md` records the maintainer's decision that the 0.6.0 GUI changes are checked live on KDE Plasma/Wayland only (also for regression checklist item 6); the full desktop matrix runs again after the planned GUI split.
+- Docs: `docs/progress.md` records the stretch item of the image card as an approved deviation from the top alignment used for the mode card.
 
 ## 0.5.0 — 2026-11-28
 
