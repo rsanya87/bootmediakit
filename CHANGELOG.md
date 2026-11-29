@@ -80,6 +80,7 @@
 - Docs: `docs/progress.md` ticks the non-Windows ISO item with the maintainer's physical check (F17), and records that F3 closes together with F1.
 - Docs: `docs/LESSONS.md` records the Windows mode that asked for the password for a non-Windows ISO, the wrong Legacy advice of the worker text, and that new hints and texts are to be checked for every mode and input type pair.
 - Docs: `docs/progress.md` records the maintainer's release-preparation decisions (T6): the narrowed regression checklist, the physical checks required before the release, the ones that may be deferred, and Windows 11 Secure Boot on the Gigabyte X370 as the last step.
+- Docs: `docs/progress.md` records the maintainer's Samba source check: a kernel cifs mount (under autofs) is accepted up to the confirmation (the write result is pending); the file dialog offers no `smb://` location, so the KIO path does not apply.
 
 ## 0.5.0 — 2026-11-28
 
