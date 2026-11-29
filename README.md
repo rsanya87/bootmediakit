@@ -124,6 +124,25 @@ Arch dependencies:
 
 Writing needs the polkit service and a running polkit authentication agent in your graphical session; the agent shows the password dialog. Most desktop environments start one (on Arch for example `polkit-kde-agent`, `polkit-gnome`, `lxqt-policykit` or `mate-polkit`); with a minimal window manager or a remote session you may have to start your distribution's agent yourself. BootMediaKit brings no agent, starts none and never falls back to `sudo`. Without an agent the authentication fails (pkexec exit code 127) and BootMediaKit shows what to check; the target drive is not touched.
 
+The installer marks the packages above as explicitly installed (`pacman -D --asexplicit`), also the ones that were already on your computer as a dependency of another package. Otherwise removing that other package could leave them as orphans (`pacman -S --needed` skips installed packages without changing their install reason). The uninstaller does not change this.
+
+## Uninstall
+
+```bash
+./uninstall.sh
+```
+
+The script asks for the administrator password itself (`sudo`). If the file is not executable, for example in an older copy, run `bash uninstall.sh` instead. It removes what the installer put on the system: `/usr/lib/bootmediakit`, the worker wrapper under `/usr/libexec/bootmediakit`, the polkit action, the menu entry, the icon, the `bootmediakit` command and the UEFI:NTFS helper image under `/usr/share/bootmediakit`.
+
+It keeps your settings (`~/.config/BootMediaKit`, for example the appearance choice) and the packages listed above, which stay explicitly installed. If you no longer need one of them, the decision is yours: for example, mark it as a dependency again, then list the packages that nothing needs any more:
+
+```bash
+sudo pacman -D --asdeps 7zip
+pacman -Qdtq
+```
+
+Remove a package only after checking that nothing else on your computer uses it.
+
 ## Run the automated tests
 
 ```bash

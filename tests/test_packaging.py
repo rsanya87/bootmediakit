@@ -566,6 +566,39 @@ class LegacyBiosPackagingTests(unittest.TestCase):
         )
         self.assertTrue(result.stdout.startswith("100755 "), msg=result.stdout)
 
+    def test_uninstaller_is_stored_as_executable(self):
+        # T1: it used to be 100644, so ./uninstall.sh did not run.
+        if not (ROOT / ".git").exists() or shutil.which("git") is None:
+            self.skipTest("nem git munkapéldány")
+        result = subprocess.run(
+            ["git", "-C", str(ROOT), "ls-files", "--stage", "uninstall.sh"],
+            capture_output=True, text=True, check=True,
+        )
+        self.assertTrue(result.stdout.startswith("100755 "), msg=result.stdout)
+
+    def test_readmes_describe_the_uninstall_and_the_kept_packages(self):
+        sections = {"README.md": "## Uninstall", "README.hu.md": "## Eltávolítás"}
+        for readme, heading in sections.items():
+            with self.subTest(readme=readme):
+                text = self.read(readme)
+                self.assertIn(heading + "\n", text)
+                section = text.split(heading, 1)[1].split("\n## ", 1)[0]
+                for needle in ("./uninstall.sh", "bash uninstall.sh", "~/.config/BootMediaKit",
+                               "sudo pacman -D --asdeps 7zip", "pacman -Qdtq"):
+                    self.assertIn(needle, section)
+                self.assertIn("pacman -D --asexplicit", text.split(heading, 1)[0])
+
+    def test_installer_marks_the_installed_packages_explicit(self):
+        lines = self.read("install.sh").splitlines()
+        install = [index for index, line in enumerate(lines) if line.startswith("pacman -S --needed ")]
+        explicit = [index for index, line in enumerate(lines) if line.startswith("pacman -D -q --asexplicit ")]
+        self.assertEqual((len(install), len(explicit)), (1, 1))
+        self.assertLess(install[0], explicit[0])
+        self.assertEqual(
+            lines[install[0]].split()[3:], lines[explicit[0]].split()[4:],
+            msg="a --asexplicit listának a telepített csomaglistával kell egyeznie",
+        )
+
     def test_readmes_list_grub_with_the_host_boot_loader_note(self):
         english = self.read("README.md")
         hungarian = self.read("README.hu.md")

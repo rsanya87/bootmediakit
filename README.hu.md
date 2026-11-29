@@ -127,6 +127,25 @@ Szükséges Arch csomagok:
 
 Az íráshoz a polkit szolgáltatás és a grafikus munkamenetben futó polkit hitelesítési ügynök szükséges; az ügynök jeleníti meg a jelszókérő ablakot. A legtöbb asztali környezet elindít ilyet (Archon például `polkit-kde-agent`, `polkit-gnome`, `lxqt-policykit` vagy `mate-polkit`); minimális ablakkezelőnél vagy távoli munkamenetben előfordulhat, hogy a disztribúció ügynökét magadnak kell elindítanod. A BootMediaKit nem hoz magával ügynököt, nem indít ilyet, és soha nem tér át `sudo`-ra. Ügynök nélkül a hitelesítés sikertelen (a pkexec kilépési kódja 127); a BootMediaKit ilyenkor leírja, mit ellenőrizz, és a célmeghajtóhoz nem nyúl.
 
+A telepítő a fenti csomagokat kifejezetten telepítettként jelöli (`pacman -D --asexplicit`), azokat is, amelyek egy másik csomag függőségeként már a gépen voltak. Különben annak a másik csomagnak az eltávolítása után árvává válhatnának (a `pacman -S --needed` a már telepített csomagot kihagyja, és a telepítési okát nem változtatja). Az eltávolító ezt nem vonja vissza.
+
+## Eltávolítás
+
+```bash
+./uninstall.sh
+```
+
+A script maga kéri a rendszergazdai jelszót (`sudo`). Ha a fájl nem futtatható, például egy régebbi példányban, futtasd így: `bash uninstall.sh`. Eltávolítja, amit a telepítő a rendszerre tett: a `/usr/lib/bootmediakit` könyvtárat, a worker-wrappert a `/usr/libexec/bootmediakit` alatt, a polkit-akciót, a menübejegyzést, az ikont, a `bootmediakit` parancsot és a UEFI:NTFS segédképet a `/usr/share/bootmediakit` alatt.
+
+Megtartja a beállításaidat (`~/.config/BootMediaKit`, például a megjelenés választását) és a fenti csomagokat, amelyek kifejezetten telepítettként maradnak. Ha valamelyikre már nincs szükséged, te döntesz róla: például jelöld ismét függőségként, majd listázd ki azokat a csomagokat, amelyekre már semmi nem épül:
+
+```bash
+sudo pacman -D --asdeps 7zip
+pacman -Qdtq
+```
+
+Csomagot csak akkor távolíts el, ha meggyőződtél róla, hogy a gépen más nem használja.
+
 ## Automatikus tesztek
 
 ```bash
