@@ -31,6 +31,7 @@
 - Docs: wording fix in the `docs/LESSONS.md` entry on the GRUB boot code left by a Legacy write on UEFI media (a doubled "after" in the Hungarian sentence); the content of the entry is unchanged.
 - Docs: `README.md` and `README.hu.md` no longer limit the readable device details to dark KDE themes: they are readable in light and dark mode on the six tested desktops (KDE Plasma, GNOME, XFCE, Cinnamon, MATE, LXQt; maintainer report); the partition-list tooltip on the `i` icon is described as before.
 - Docs: `ROADMAP.md`/`ROADMAP.hu.md` add the planned 0.6.5 (working number) to the version table and record the decision: after 0.6.0 and before 0.7.0, an internal architecture tidy-up splits `app.py` and `worker.py` by responsibility with no change in behaviour; `docs/progress.md` records the decision; the detailed plan follows the 0.6.0 release.
+- Docs: the public Hungarian documents (`ROADMAP.hu.md`, `docs/TESTING.hu.md`) call the maintainer "a karbantartó" like the English "maintainer"; only that word changed ("gazdagép", the host computer, is unchanged).
 
 ## 0.5.0 — 2026-11-28
 
