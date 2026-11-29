@@ -48,7 +48,7 @@ A Windows Legacy BIOS pendrive QEMU/SeaBIOS-os és a Windows UEFI pendrive QEMU/
 sudo -E env BMK_INTEGRATION=1 BMK_QEMU=1 QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests/integration -v
 ```
 
-Az OVMF-próbához QEMU firmware-leírókkal érkező OVMF-firmware kell (Arch: `edk2-ovmf`; Ubuntu CI: `ovmf`). A követelményeiket és a kihagyási feltételeiket, valamint egy kész pendrive csak olvasó kézi QEMU-próbáját lásd a `docs/TESTING.hu.md`-ben. Az alkalmazás verziószáma csak a `version.py`-ban él; csak egy kiadási commit változtathatja meg.
+Az OVMF-próbához QEMU firmware-leírókkal érkező OVMF-firmware kell (Arch: `edk2-ovmf`; Ubuntu CI: `ovmf`, amelynek firmware-fájljai az általa behúzott `ovmf-generic` csomagból jönnek). A követelményeiket és a kihagyási feltételeiket, valamint egy kész pendrive csak olvasó kézi QEMU-próbáját lásd a `docs/TESTING.hu.md`-ben. Az alkalmazás verziószáma csak a `version.py`-ban él; csak egy kiadási commit változtathatja meg.
 
 Ne állítsd, hogy egy fizikai eszközzel vagy a Windows Setuppal kapcsolatos hiba javítva van, pusztán egységtesztek alapján. Valódi USB-írási tesztet csak eldobható adathordozón végezz.
 
