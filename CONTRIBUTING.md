@@ -26,7 +26,7 @@ The user and contributor documents exist in English (the original file name) and
 
 ## Development environment
 
-The current baseline targets Arch-based Linux. The runtime dependencies are the Arch packages `install.sh` installs and both READMEs list: `pyside6`, `util-linux`, `parted`, `ntfs-3g`, `ntfsprogs`, `dosfstools`, `polkit`, `7zip` and `grub` (only `grub-install` and the i386-pc modules, for the Windows Legacy BIOS mode). `wimlib` is not used since 0.1.2 (no WIM splitting). The tests additionally need the fonts DejaVu Sans and Noto Sans (Arch: `ttf-dejavu`, `noto-fonts`), `shellcheck`, `desktop-file-utils`, and for the QEMU boot checks of the integration tests `qemu-system-x86_64` (Arch: `qemu-system-x86`).
+The current baseline targets Arch-based Linux. The runtime dependencies are the Arch packages `install.sh` installs and both READMEs list: `pyside6`, `util-linux`, `parted`, `ntfs-3g`, `ntfsprogs`, `dosfstools`, `polkit`, `7zip` and `grub` (only `grub-install` and the i386-pc modules, for the Windows Legacy BIOS mode). `wimlib` is not used since 0.1.2 (no WIM splitting). The tests additionally need the fonts DejaVu Sans and Noto Sans (Arch: `ttf-dejavu`, `noto-fonts`), `shellcheck`, `desktop-file-utils`, for the integration tests `mkfs.ext4` (Arch: `e2fsprogs`), and for their QEMU boot checks `qemu-system-x86_64` (Arch: `qemu-system-x86`). The full table of runtime, test and CI dependencies is in [docs/TESTING.md](docs/TESTING.md#dependencies).
 
 ## Tests
 

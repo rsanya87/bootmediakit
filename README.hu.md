@@ -125,6 +125,8 @@ Szükséges Arch csomagok:
 - `7zip` — Windows ISO felismerése
 - `grub` — a `grub-install` és az i386-pc modulok a Windows Legacy BIOS módhoz. A BootMediaKit csak ezeket használja, és a `grub-install`-t kizárólag a kiválasztott pendrive-ra futtatja. A csomag telepítése **nem** módosítja a gép saját rendszerbetöltőjét. A csomag telepítés utáni üzenete a `grub-install` és a `grub-mkconfig` futtatását javasolja; ez a gép saját rendszerbetöltőjére vonatkozik, a BootMediaKit-hez nem kell.
 
+A futásidejű, a teszt- és a CI-függőségek teljes táblázata, azzal együtt, hogy melyik csomag melyik programot adja: [docs/TESTING.hu.md](docs/TESTING.hu.md#függőségek).
+
 Az íráshoz a polkit szolgáltatás és a grafikus munkamenetben futó polkit hitelesítési ügynök szükséges; az ügynök jeleníti meg a jelszókérő ablakot. A legtöbb asztali környezet elindít ilyet (Archon például `polkit-kde-agent`, `polkit-gnome`, `lxqt-policykit` vagy `mate-polkit`); minimális ablakkezelőnél vagy távoli munkamenetben előfordulhat, hogy a disztribúció ügynökét magadnak kell elindítanod. A BootMediaKit nem hoz magával ügynököt, nem indít ilyet, és soha nem tér át `sudo`-ra. Ügynök nélkül a hitelesítés sikertelen (a pkexec kilépési kódja 127); a BootMediaKit ilyenkor leírja, mit ellenőrizz, és a célmeghajtóhoz nem nyúl.
 
 A telepítő a fenti csomagokat kifejezetten telepítettként jelöli (`pacman -D --asexplicit`), azokat is, amelyek egy másik csomag függőségeként már a gépen voltak. Különben annak a másik csomagnak az eltávolítása után árvává válhatnának (a `pacman -S --needed` a már telepített csomagot kihagyja, és a telepítési okát nem változtatja). Az eltávolító ezt nem vonja vissza.

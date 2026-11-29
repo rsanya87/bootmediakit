@@ -529,6 +529,94 @@ class DependencyDocumentationTests(unittest.TestCase):
             for package in packages:
                 self.assertIn(f"`{package}`", text, msg=f"{document}: hiányzik: {package}")
 
+    # -- the dependency table in docs/TESTING (T4) ------------------------
+    SUBSECTIONS = {"docs/TESTING.md": ("Dependencies", "Runtime", "Tests", "CI"),
+                   "docs/TESTING.hu.md": ("Függőségek", "Futásidő", "Tesztek", "CI")}
+    BASE_SYSTEM = {"systemd", "coreutils", "python"}
+
+    def dependency_section(self, document):
+        title = self.SUBSECTIONS[document][0]
+        text = (ROOT / document).read_text(encoding="utf-8")
+        self.assertIn(f"### {title}\n", text, msg=document)
+        return text.split(f"### {title}\n", 1)[1].split("\n### ", 1)[0]
+
+    def table(self, document, block):
+        names = self.SUBSECTIONS[document]
+        section = self.dependency_section(document)
+        part = section.split(f"#### {names[block]}\n", 1)[1].split("\n#### ", 1)[0]
+        rows = [line for line in part.splitlines() if line.startswith("| ") and not line.startswith("|---")]
+        return [[re.findall(r"`([^`]+)`", cell) for cell in row.strip("|").split("|")] for row in rows[1:]]
+
+    def code_programs(self):
+        """Programs the code requires: require_programs, WINDOWS_BIOS_PROGRAMS,
+        GRUB, pkexec for the GUI and the interpreter."""
+        import ast
+
+        tree = ast.parse((ROOT / "worker.py").read_text(encoding="utf-8"))
+        programs = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "require_programs":
+                programs.update(n.value for n in ast.walk(node.args[0])
+                                if isinstance(n, ast.Constant) and isinstance(n.value, str))
+            if isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "WINDOWS_BIOS_PROGRAMS" for t in node.targets):
+                programs.update(n.value for n in ast.walk(node.value) if isinstance(n, ast.Constant))
+        self.assertIn('"/usr/bin/pkexec"', (ROOT / "app.py").read_text(encoding="utf-8"))
+        self.assertIn('"grub-install"', (ROOT / "ui_helpers.py").read_text(encoding="utf-8"))
+        return programs | {"grub-install", "pkexec", "python3", "mount -t ntfs-3g"}
+
+    def test_runtime_table_covers_every_program_the_code_requires(self):
+        listed = {program for row in self.table("docs/TESTING.md", 1) for program in row[0]}
+        self.assertEqual(self.code_programs() - listed, set())
+
+    def test_runtime_table_packages_are_the_installer_s_plus_the_base_system(self):
+        rows = self.table("docs/TESTING.md", 1)
+        installed = {row[1][0] for row in rows if row[2] == ["install.sh"]}
+        base = {row[1][0] for row in rows if row[2] == []}
+        self.assertEqual(installed, set(self.installed_packages()))
+        self.assertEqual(base, self.BASE_SYSTEM)
+
+    def test_ci_block_is_the_workflow_s_package_list(self):
+        workflow = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
+        packages = re.search(r'packages="([^"]+)"', workflow).group(1).split()
+        for document in self.SUBSECTIONS:
+            with self.subTest(document=document):
+                block = self.dependency_section(document).split("```text\n", 1)[1].split("```", 1)[0]
+                self.assertEqual(block.split(), packages)
+                ubuntu = {name for row in self.table(document, 2) for name in row[2]}
+                self.assertEqual(set(packages) - {"PySide6"} - ubuntu, set(),
+                                 msg="CI-csomag a teszttáblázat Ubuntu-oszlopa nélkül")
+
+    def test_dependency_tables_match_in_both_languages(self):
+        for block in (1, 2):
+            english = [[cell for cell in row if cell] for row in self.table("docs/TESTING.md", block)]
+            hungarian = [[cell for cell in row if cell] for row in self.table("docs/TESTING.hu.md", block)]
+            self.assertEqual(english, hungarian, msg=f"blokk {block}")
+
+    def test_contributing_names_every_test_package(self):
+        packages = {name for row in self.table("docs/TESTING.md", 2) for name in row[1]}
+        for document in ("CONTRIBUTING.md", "CONTRIBUTING.hu.md"):
+            text = (ROOT / document).read_text(encoding="utf-8")
+            for package in sorted(packages):
+                self.assertIn(f"`{package}`", text, msg=f"{document}: hiányzik: {package}")
+
+    def test_manual_check_tools_are_not_dependencies(self):
+        for name in ("install.sh", ".github/workflows/tests.yml", "README.md", "README.hu.md",
+                     "CONTRIBUTING.md", "CONTRIBUTING.hu.md"):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            for tool in ("mtools", "sbsigntools"):
+                self.assertNotIn(tool, text, msg=name)
+        for document in self.SUBSECTIONS:
+            for block in (1, 2):
+                cells = {name for row in self.table(document, block) for cell in row for name in cell}
+                self.assertEqual(cells & {"mtools", "sbsigntools"}, set())
+
+    def test_readmes_and_contributing_link_the_table(self):
+        for name, target in (("README.md", "docs/TESTING.md#dependencies"),
+                             ("README.hu.md", "docs/TESTING.hu.md#függőségek"),
+                             ("CONTRIBUTING.md", "docs/TESTING.md#dependencies"),
+                             ("CONTRIBUTING.hu.md", "docs/TESTING.hu.md#függőségek")):
+            self.assertIn(f"]({target})", (ROOT / name).read_text(encoding="utf-8"), msg=name)
+
     def test_wimlib_is_not_a_dependency(self):
         # Removed together with the WIM splitting (see CHANGELOG.md); CONTRIBUTING.md says so.
         for name in ("install.sh", "README.md", "README.hu.md", "docs/TESTING.md", "docs/TESTING.hu.md"):

@@ -122,6 +122,8 @@ Arch dependencies:
 - `7zip` — Windows ISO detection
 - `grub` — `grub-install` and the i386-pc modules for the Windows Legacy BIOS mode. BootMediaKit uses only these, and runs `grub-install` exclusively on the selected USB drive. Installing the package does **not** change your computer's own boot loader. Its post-install message suggests running `grub-install` and `grub-mkconfig`; that refers to your computer's own boot loader and is not needed for BootMediaKit.
 
+The full table of runtime, test and CI dependencies, with the program each package provides, is in [docs/TESTING.md](docs/TESTING.md#dependencies).
+
 Writing needs the polkit service and a running polkit authentication agent in your graphical session; the agent shows the password dialog. Most desktop environments start one (on Arch for example `polkit-kde-agent`, `polkit-gnome`, `lxqt-policykit` or `mate-polkit`); with a minimal window manager or a remote session you may have to start your distribution's agent yourself. BootMediaKit brings no agent, starts none and never falls back to `sudo`. Without an agent the authentication fails (pkexec exit code 127) and BootMediaKit shows what to check; the target drive is not touched.
 
 The installer marks the packages above as explicitly installed (`pacman -D --asexplicit`), also the ones that were already on your computer as a dependency of another package. Otherwise removing that other package could leave them as orphans (`pacman -S --needed` skips installed packages without changing their install reason). The uninstaller does not change this.

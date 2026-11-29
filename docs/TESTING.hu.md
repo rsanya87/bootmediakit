@@ -184,6 +184,56 @@ A mockolt egységteszteket ne tekintsd a fizikai hardver viselkedésének bizony
 
 ## Az automatizált tesztek futtatása
 
+### Függőségek
+
+Egy táblázat a futásidejű, a teszt- és a CI-függőségekhez (T4). A README-k megtartják a rövid futásidejű listát; az `install.sh` pontosan a lent `install.sh` jelölésű csomagokat telepíti, és kifejezetten telepítettként jelöli. A ROADMAP.md-ben tervezett függőségleltár ezt a táblázatot veszi át.
+
+#### Futásidő
+
+Minden program, amelyet a kód futtat vagy megkövetel (`require_programs`, `worker.WINDOWS_BIOS_PROGRAMS`, a GUI), és az Arch-csomagja. Az „alaprendszer” jelölésű csomagok az Arch alaprendszer részei, árvává nem válhatnak; az `install.sh` nem telepíti és nem jelöli őket. Más disztribúciókon a programok meglétét a tervezett futásidejű képességréteg vizsgálja.
+
+| Program | Arch-csomag | Forrás |
+|---|---|---|
+| `lsblk`, `blockdev`, `findmnt`, `blkid`, `sfdisk`, `wipefs`, `mount`, `umount` | `util-linux` | `install.sh` |
+| `partprobe` | `parted` | `install.sh` |
+| `mount -t ntfs-3g` | `ntfs-3g` | `install.sh` |
+| `mkfs.ntfs` | `ntfsprogs` | `install.sh` |
+| `fatlabel` | `dosfstools` | `install.sh` |
+| `7z` | `7zip` | `install.sh` |
+| `grub-install` | `grub` | `install.sh` |
+| `pkexec` | `polkit` | `install.sh` |
+| a GUI (PySide6) | `pyside6` | `install.sh` |
+| `udevadm` | `systemd` | alaprendszer |
+| `sync` | `coreutils` | alaprendszer |
+| `python3` | `python` | alaprendszer |
+
+A `7z` parancs a CI-ben más csomagnévvel érkezik: a workflow a `p7zip-full`-t kéri, és az ubuntu-26.04 runneren az apt ezt a `7zip` csomagra oldja fel, amely már telepítve van, `26.00+dfsg-1` verzióval (`46284225711`-es CI-futás); a gazda Arch-rendszerén a `7zip` `26.06` (`7z i`: „7-Zip 26.06 (x64)”).
+
+#### Tesztek
+
+| Mire kell | Arch-csomag | Ubuntu CI-csomag |
+|---|---|---|
+| GUI-tesztek | `pyside6` | `PySide6` (pip), `libegl1`, `libgl1` |
+| Elrendezési tesztek: betűtípusok | `ttf-dejavu`, `noto-fonts` | `fonts-dejavu-core`, `fonts-noto-core`, `fontconfig` |
+| Shell-scriptek ellenőrzése | `shellcheck` | `shellcheck` |
+| `.desktop` ellenőrzése | `desktop-file-utils` | `desktop-file-utils` |
+| Integrációs tesztek: `losetup`, `sfdisk`, `wipefs` | `util-linux` | `fdisk` (és a runner `util-linux`-a) |
+| Integrációs tesztek: `mkfs.ext4` | `e2fsprogs` | `e2fsprogs` |
+| Integrációs tesztek: `mkfs.ntfs`, `fatlabel`, `partprobe`, `7z` | a fenti futásidejű csomagok | `ntfs-3g`, `dosfstools`, `parted`, `p7zip-full` |
+| Legacy BIOS integrációs tesztek | `grub` | `grub-pc-bin`, `grub2-common` |
+| QEMU-s indítási próbák | `qemu-system-x86` | `qemu-system-x86` |
+| OVMF-es indítási próba | `edk2-ovmf` | `ovmf` (a firmware-fájljai: `ovmf-generic`) |
+
+Nem függőség az `mtools` és az `sbsigntools`, amelyek csak a fejlesztés közbeni kézi ellenőrzésekhez kellettek.
+
+#### CI
+
+A CI-workflow (`.github/workflows/tests.yml`) apt-tal telepített csomagjai, utána a PySide6 pip-pel:
+
+```text
+libegl1 libgl1 ntfs-3g dosfstools shellcheck fdisk parted e2fsprogs p7zip-full grub-pc-bin grub2-common qemu-system-x86 ovmf desktop-file-utils fontconfig fonts-dejavu-core fonts-noto-core
+```
+
 ### Statikus ellenőrzések, egységtesztek és offscreen GUI-tesztek
 
 ```bash

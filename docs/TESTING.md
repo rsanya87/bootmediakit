@@ -184,6 +184,56 @@ Do not treat mocked unit tests as proof of physical hardware behavior. Destructi
 
 ## Running the automated tests
 
+### Dependencies
+
+One table for the runtime, test and CI dependencies (T4). The READMEs keep the short runtime list; `install.sh` installs exactly the packages marked `install.sh` below and marks them explicitly installed. The dependency inventory planned in ROADMAP.md takes this table over.
+
+#### Runtime
+
+Each program the code runs or requires (`require_programs`, `worker.WINDOWS_BIOS_PROGRAMS`, the GUI) and its Arch package. Packages marked "base system" are part of the Arch base system and cannot become orphans; `install.sh` neither installs nor marks them. On other distributions the planned runtime capability layer checks the programs themselves.
+
+| Program | Arch package | Source |
+|---|---|---|
+| `lsblk`, `blockdev`, `findmnt`, `blkid`, `sfdisk`, `wipefs`, `mount`, `umount` | `util-linux` | `install.sh` |
+| `partprobe` | `parted` | `install.sh` |
+| `mount -t ntfs-3g` | `ntfs-3g` | `install.sh` |
+| `mkfs.ntfs` | `ntfsprogs` | `install.sh` |
+| `fatlabel` | `dosfstools` | `install.sh` |
+| `7z` | `7zip` | `install.sh` |
+| `grub-install` | `grub` | `install.sh` |
+| `pkexec` | `polkit` | `install.sh` |
+| the GUI (PySide6) | `pyside6` | `install.sh` |
+| `udevadm` | `systemd` | base system |
+| `sync` | `coreutils` | base system |
+| `python3` | `python` | base system |
+
+The `7z` command comes from a different package in CI: the workflow asks for `p7zip-full`, and on the ubuntu-26.04 runner apt resolves it to the `7zip` package, already installed as `26.00+dfsg-1` (CI run `46284225711`); the maintainer's Arch system has `7zip` `26.06` (`7z i`: "7-Zip 26.06 (x64)").
+
+#### Tests
+
+| Purpose | Arch package | Ubuntu CI package |
+|---|---|---|
+| GUI tests | `pyside6` | `PySide6` (pip), `libegl1`, `libgl1` |
+| Layout tests: fonts | `ttf-dejavu`, `noto-fonts` | `fonts-dejavu-core`, `fonts-noto-core`, `fontconfig` |
+| Shell script checks | `shellcheck` | `shellcheck` |
+| `.desktop` check | `desktop-file-utils` | `desktop-file-utils` |
+| Integration tests: `losetup`, `sfdisk`, `wipefs` | `util-linux` | `fdisk` (and the runner's `util-linux`) |
+| Integration tests: `mkfs.ext4` | `e2fsprogs` | `e2fsprogs` |
+| Integration tests: `mkfs.ntfs`, `fatlabel`, `partprobe`, `7z` | runtime packages above | `ntfs-3g`, `dosfstools`, `parted`, `p7zip-full` |
+| Legacy BIOS integration tests | `grub` | `grub-pc-bin`, `grub2-common` |
+| QEMU boot checks | `qemu-system-x86` | `qemu-system-x86` |
+| OVMF boot check | `edk2-ovmf` | `ovmf` (its firmware files: `ovmf-generic`) |
+
+Not dependencies: `mtools` and `sbsigntools`, which only served manual checks during development.
+
+#### CI
+
+The packages the CI workflow (`.github/workflows/tests.yml`) installs with apt, then PySide6 with pip:
+
+```text
+libegl1 libgl1 ntfs-3g dosfstools shellcheck fdisk parted e2fsprogs p7zip-full grub-pc-bin grub2-common qemu-system-x86 ovmf desktop-file-utils fontconfig fonts-dejavu-core fonts-noto-core
+```
+
 ### Static checks, unit tests and offscreen GUI tests
 
 ```bash
