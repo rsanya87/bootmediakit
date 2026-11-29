@@ -525,7 +525,12 @@ class BootModeSelectorTests(unittest.TestCase):
         self.assertEqual(args[4], "0")
         details = warning.call_args_list[0].args[1]
         self.assertIn("indítási mód: UEFI (GPT)", details)
-        self.assertNotIn("Legacy", details)
+        # No Legacy write is described; the one Legacy sentence says that
+        # this drive does not start on a Legacy BIOS computer.
+        self.assertNotIn("indítási mód: Legacy", details)
+        self.assertNotIn("GRUB", details)
+        self.assertTrue(details.endswith(gui.gui_text("gui.confirm.windows_uefi_not_on_legacy")))
+        self.assertEqual(details.count("Legacy"), gui.gui_text("gui.confirm.windows_uefi_not_on_legacy").count("Legacy"))
         self.assertFalse(window.boot_mode_combo.isEnabled())
 
     def test_verify_label_click_toggles_the_box_and_reaches_the_worker(self):

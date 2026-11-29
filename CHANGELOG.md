@@ -64,6 +64,7 @@
 - Docs: `docs/progress.md` records the maintainer's decision on the smaller proposals (four go into 0.6.0, three are deferred to later releases) and closes the progress bar pause at about 95 % at the end of a Windows write: measured with a USB 2 and a USB 3 drive, it is the flush to the drive and its length depends on the drive.
 - Fix: the worker's UEFI refusal for an ISO without `efi/boot/bootx64.efi` now also says that the Legacy BIOS (MBR) mode can be used for that ISO and that 32-bit UEFI is not supported. Text only (maintainer's approval); the writer fingerprint golden files are byte for byte unchanged.
 - Feat: in RAW mode the GUI warns, without blocking the write, when 7z lists a 32-bit UEFI loader (`efi/boot/bootia32.efi`) and no x64 one: "Csak 32 bites UEFI-betöltő: 64 bites UEFI-s gépen valószínűleg nem indul; BIOS/CSM módban indulhat." The hint wraps under the image details, where the two-column layout has room; an image that 7z cannot list gives no hint. The worker and `write_raw` are unchanged.
+- Feat: the final confirmation of the Windows UEFI (GPT) mode adds that the drive does not start on a computer booting in Legacy BIOS (CSM) mode because it has no BIOS boot code, what the one measured computer did (Lenovo G565: after a few seconds, without a message, the next boot device), that other firmware may differ, and that Legacy BIOS computers need the Legacy BIOS (MBR) mode.
 
 ## 0.5.0 — 2026-11-28
 

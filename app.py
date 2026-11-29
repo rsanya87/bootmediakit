@@ -625,6 +625,11 @@ def gui_text(msg_id: str) -> str:
         "gui.mode.windows_legacy_only": tr(
             "MBR, aktív NTFS partíció, GRUB a /grub könyvtárban; UEFI-s gépen CSM-mel indul."
         ),
+        "gui.confirm.windows_uefi_not_on_legacy": tr(
+            "Legacy BIOS (CSM) módban induló gépen ez a pendrive nem indul, mert nincs rajta BIOS-os boot-kód: "
+            "a mért gépen (Lenovo G565) néhány másodperc után, üzenet nélkül a következő indítóeszköz indult; "
+            "más firmware másképp viselkedhet. Legacy BIOS-os géphez a Legacy BIOS (MBR) mód való."
+        ),
         "gui.confirm.windows_bios_legacy_only": tr(
             "Írási mód: Windows telepítő, indítási mód: Legacy BIOS (MBR).\n"
             "MBR-t hoz létre egy aktív NTFS partícióval, és a GRUB láncbetöltőt a pendrive "
@@ -2315,6 +2320,7 @@ class MainWindow(QMainWindow):
                 "A Windows mód GPT-t hoz létre: nagy NTFS telepítőpartíció és "
                 "1 MiB BMK_EFI FAT UEFI:NTFS segédpartíció. A Windows ISO eredeti fájljai másolódnak."
             )
+            details += "\n\n" + gui_text("gui.confirm.windows_uefi_not_on_legacy")
         elif worker_mode == "windows-bios" and uefi_block:
             details += "\n\n" + gui_text("gui.confirm.windows_bios_legacy_only")
         elif worker_mode == "windows-bios":
