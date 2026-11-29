@@ -78,6 +78,7 @@
 - Docs: `docs/progress.md` records the non-Windows ISO case found during F16 and the maintainer's decisions on it; the physical check is pending.
 - Docs: `docs/progress.md` records the maintainer's Secure Boot measurement on an ASRock B550M Phantom Gaming 4 (Windows 11 26H2 Setup reached disk selection from a Windows UEFI drive with Secure Boot on, 2026-11-29) and two approved deviations: the 7z listing cache and the shorter not-installer text.
 - Docs: `docs/progress.md` ticks the non-Windows ISO item with the maintainer's physical check (F17), and records that F3 closes together with F1.
+- Docs: `docs/LESSONS.md` records the Windows mode that asked for the password for a non-Windows ISO, the wrong Legacy advice of the worker text, and that new hints and texts are to be checked for every mode and input type pair.
 
 ## 0.5.0 — 2026-11-28
 
