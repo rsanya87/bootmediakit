@@ -74,6 +74,7 @@
 - Fix: the worker's UEFI refusal no longer tells every ISO without `efi/boot/bootx64.efi` to use the Legacy BIOS mode; that advice was wrong for an ISO that is not a Windows installer. It now says that the ISO cannot be written in UEFI mode and that the Legacy BIOS (MBR) mode can be used if it is a Windows 7 or 32-bit Windows installer ISO. Text only; the writer fingerprint golden files are byte for byte unchanged.
 - Fix: in Windows mode an ISO that 7z lists without `sources/install.wim`, `.esd` or `.swm` disables "USB elkészítése" and the mode description explains it in warning style; `start_operation` stops with the same text before the password prompt. Before, the GUI asked for the password for a write the worker always refused. An ISO that 7z cannot list is still left to the worker. The GUI's checks of one image now share one 7z listing (`iso_utils` keeps the last listings by path, size, modification time and inode).
 - Feat: in Windows mode an ISO that 7z cannot list (no 7z, unreadable file) gets a non-blocking note in the UEFI description: "Az ISO tartalma előre nem ellenőrizhető; a program írás előtt ellenőrzi."
+- Tests: a "windows-unverified" layout state (the Windows UEFI description with that note), so every layout and pseudo-locale test also runs with it.
 
 ## 0.5.0 — 2026-11-28
 

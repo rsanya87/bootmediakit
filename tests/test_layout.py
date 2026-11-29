@@ -61,6 +61,7 @@ UI_STATES = (
     "raw-ia32-only",
     "windows-no-iso",
     "windows-not-installer",
+    "windows-unverified",
     "windows-uefi",
     "windows-legacy",
     "windows-legacy-grub-missing",
@@ -86,6 +87,12 @@ def apply_ui_state(window, state):
         window.iso_edit.setText(str(WINDOWS_ISO))
         window._windows_iso_path = None
         window._installer_state = "not_windows"
+        window._installer_state_path = str(WINDOWS_ISO.resolve())
+    elif state == "windows-unverified":
+        # An ISO that 7z cannot list: UEFI description with the note.
+        window.iso_edit.setText(str(WINDOWS_ISO))
+        window._windows_iso_path = None
+        window._installer_state = "unknown"
         window._installer_state_path = str(WINDOWS_ISO.resolve())
     elif state != "windows-no-iso":
         window.iso_edit.setText(str(WINDOWS_ISO))
@@ -476,6 +483,7 @@ class ResponsiveLayoutTests(LayoutTestCase):
             "raw-ia32-only": ("raw", False, ""),
             "windows-no-iso": ("windows", False, ""),
             "windows-not-installer": ("windows", False, ""),
+            "windows-unverified": ("windows", False, ""),
             "windows-uefi": ("windows", True, ""),
             "windows-legacy": ("windows-bios", True, ""),
             "windows-legacy-grub-missing": ("windows", True, "Legacy nem elérhető: sudo pacman -S grub"),
