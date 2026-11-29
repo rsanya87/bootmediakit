@@ -151,6 +151,12 @@ Elsőként az Arch/CachyOS változatot stabilizáljuk. A Debian/Ubuntu csomag ez
 
 Ha a `setupact.log` naplóban `GetMachineInfo: Couldn't find info for boot disk`, `CanBeSystemVolume` vagy „The selected disk is not the computer's boot disk” jelenik meg, előfordulhat, hogy a Windows PE több belső HDD/SSD mellett rosszul azonosítja a boot-/rendszerlemezt. Ez nem feltétlenül a telepítő pendrive hibája. A `Shift+F10` után futtasd a `diskpart`, majd `list disk` parancsot, és a kapacitás alapján azonosítsd a céllemezt. Diagnosztikai próbához ideiglenesen válaszd le a nem célként használt belső meghajtókat, és csak a cél SSD maradjon csatlakoztatva a telepítő USB mellett. **Ne futtass `clean` parancsot a másodlagos lemezen.** UEFI-s Windows telepítéshez a céllemeznek GPT partíciós táblát kell használnia. [Microsoft UEFI/GPT útmutató](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/configure-uefigpt-based-hard-drive-partitions?view=windows-11).
 
+## Diagnosztikai adatok hibabejelentéshez
+
+A napló melletti **Diagnosztika…** gomb egy csak olvasható ablakot nyit, benne rövid jelentéssel a hibabejelentéshez: a program verziója és hogy a telepített példány fut-e, a kernel és a disztribúció, a Python, a PySide6 és a Qt verziója, az asztali környezet és a munkamenet típusa, a `grub-install`, az `sfdisk`, a `wipefs`, az `lsblk`, a `mkfs.ntfs`, az `ntfs-3g`, a `7z` és, ha telepítve van, a `qemu-system-x86_64` verziója (maguktól a programoktól, `LC_ALL=C`-vel), elérhető-e a kernel `ntfs3` drivere, valamint az utolsó művelet (mód, eredmény, a worker üzenetazonosítói, a használt NTFS-driver, a meghajtó mérete, csatolófelülete és logikai szektormérete).
+
+A jelentés nem tartalmazza a lemezkép útvonalát és nevét, az eszköz- és partícióneveket, a modellt, a sorozatszámot, a WWN-t, a by-id neveket, a kötetcímkéket, a UUID-ket, a csatolási pontokat, a felhasználó- és a gépnevet, valamint a home könyvtárat; az utolsó művelet hibaüzenete szűrve kerül bele, és az a sor, amelyben ilyen érték maradna, `<removed>` jelzést kap. A BootMediaKit semmit nem küld el és nem ment: a jelentést te olvasod el, és a **Másolás a vágólapra** gombbal másolod ki.
+
 ## Biztonság
 
 Az USB teljes tartalma törlődik. Mindig ellenőrizd a meghajtó eszköznevét, típusát és kapacitását. Csak olyan pendrive-ot használj, amelyen nincs megőrzendő adat. A program írás előtt újraellenőrzi a céleszközt és tiltja a rendszerlemezt, de a téves eszközválasztás kockázatát semmilyen program nem tudja teljesen megszüntetni.

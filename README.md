@@ -148,6 +148,12 @@ The immediate priority is to make the Arch/CachyOS implementation reliable befor
 
 A Windows Setup log containing `GetMachineInfo: Couldn't find info for boot disk`, `CanBeSystemVolume`, or `The selected disk is not the computer's boot disk` can indicate that Windows PE has misidentified the boot/system disk when several internal HDDs or SSDs are connected. This is a Windows Setup disk-selection issue, not proof that the USB source is corrupt. Verify the disk numbers and capacities with `diskpart` / `list disk`; for diagnosis, temporarily disconnect non-target internal drives and leave only the intended Windows target disk connected. Do not run `clean` on a disk unless you intend to erase it. For UEFI Windows installation, the target disk must use GPT. See [Microsoft's UEFI/GPT partition guidance](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/configure-uefigpt-based-hard-drive-partitions?view=windows-11).
 
+## Diagnostics for bug reports
+
+The **Diagnosztika…** (Diagnostics) button next to the log opens a read-only window with a short report for a bug report: the program version and whether it runs from the installed copy, the kernel and distribution, the Python, PySide6 and Qt versions, the desktop and session type, the versions of `grub-install`, `sfdisk`, `wipefs`, `lsblk`, `mkfs.ntfs`, `ntfs-3g`, `7z` and, if installed, `qemu-system-x86_64` (from the programs themselves, with `LC_ALL=C`), whether the kernel's `ntfs3` driver is available, and the last operation (mode, result, the worker's message identifiers, the NTFS driver used, the drive's size, transport and logical sector size).
+
+The report leaves out the image path and name, device and partition names, model, serial number, WWN, by-id names, volume labels, UUIDs, mount points, the user name, the host name and the home directory; the error message of the last operation is filtered, and a line that would still hold such a value is replaced by `<removed>`. BootMediaKit sends nothing and saves nothing: you read the report and copy it with **Másolás a vágólapra** (Copy to clipboard).
+
 ## Safety
 
 Writing to a USB device erases its contents. Always check the selected device path, model and capacity before confirming a write. Use a drive with no data you need. The application validates the target again immediately before writing and refuses the system disk, but software cannot eliminate the risk of selecting the wrong device.

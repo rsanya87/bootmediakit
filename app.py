@@ -14,15 +14,29 @@ import shutil
 import signal
 import subprocess
 import sys
+from collections import deque
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QCoreApplication, QElapsedTimer, QEvent, QProcess, QSize, Qt, QTimer
-from PySide6.QtGui import QAction, QActionGroup, QFont, QFontMetrics, QIcon
+import PySide6
+from PySide6.QtCore import (
+    QCoreApplication,
+    QElapsedTimer,
+    QEvent,
+    QProcess,
+    QSize,
+    Qt,
+    QThread,
+    QTimer,
+    Signal,
+    qVersion,
+)
+from PySide6.QtGui import QAction, QActionGroup, QFont, QFontDatabase, QFontMetrics, QGuiApplication, QIcon
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
+    QDialog,
     QFileDialog,
     QFrame,
     QGridLayout,
@@ -42,6 +56,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+import diagnostics
 from iso_utils import (
     UEFI_BLOCK_32_BIT,
     UEFI_BLOCK_NO_X64_LOADER,
@@ -451,6 +466,23 @@ def gui_text(msg_id: str) -> str:
             "A háttérfolyamat záró jelzés nélkül állt le, ezért nem tudjuk, módosult-e a célmeghajtó. "
             "A célmeghajtó részleges állapotban maradhat; újrahasználat előtt készítsd el újra."
         ),
+        "gui.diagnostics.button": tr("Diagnosztika…"),
+        "gui.diagnostics.button_tooltip": tr(
+            "A hibabejelentéshez szükséges adatok a programról, a rendszerről és az utolsó műveletről; "
+            "személyes adat nélkül, a program semmit nem küld el."
+        ),
+        "gui.diagnostics.title": tr("Diagnosztikai adatok"),
+        "gui.diagnostics.intro": tr(
+            "A program, a rendszer, a lemezkezelő programok és az utolsó művelet adatai. "
+            "Nem tartalmazza a lemezkép útvonalát és nevét, az eszköz- és partícióneveket, "
+            "a modellt, a sorozatszámot, a kötetcímkéket, a csatolási pontokat, a felhasználó- és a gépnevet. "
+            "A program semmit nem küld el és nem ment fájlba: a szöveget te másolod ki."
+        ),
+        "gui.diagnostics.collecting": tr("Adatok gyűjtése…"),
+        "gui.diagnostics.ready": tr("Kész. Nézd át, mielőtt továbbadod."),
+        "gui.diagnostics.copy": tr("Másolás a vágólapra"),
+        "gui.diagnostics.copied": tr("A szöveg a vágólapra került."),
+        "gui.diagnostics.close": tr("Bezárás"),
         "gui.button.erase_and_write": tr("Törlés és írás"),
         "gui.button.erase_this_drive": tr("Igen, ezt a meghajtót törlöm"),
         "gui.button.cancel": tr("Mégse"),
@@ -568,6 +600,67 @@ class LogView(QPlainTextEdit):
         hint = super().sizeHint()
         hint.setHeight(self.minimumHeight())
         return hint
+
+
+class DiagnosticsCollector(QThread):
+    """Builds the diagnostic report off the GUI thread (T3); standard library
+    work only, the result comes back through a queued signal."""
+
+    report_ready = Signal(str)
+
+    def __init__(self, data: diagnostics.ReportInput, parent=None) -> None:
+        super().__init__(parent)
+        self.data = data
+
+    def run(self) -> None:  # noqa: D401 - Qt naming
+        try:
+            text = diagnostics.build_report(self.data)
+        except Exception as exc:  # never let the thread die silently
+            text = diagnostics.failure_report(exc)
+        self.report_ready.emit(text)
+
+
+class DiagnosticsDialog(QDialog):
+    """Read-only view of the report; the user copies it (T3)."""
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(gui_text("gui.diagnostics.title"))
+        self.setModal(True)
+        layout = QVBoxLayout(self)
+        intro = QLabel(gui_text("gui.diagnostics.intro"))
+        intro.setWordWrap(True)
+        intro.setObjectName("muted")
+        layout.addWidget(intro)
+        self.text_view = QPlainTextEdit()
+        self.text_view.setReadOnly(True)
+        self.text_view.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self.text_view.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        self.text_view.setAccessibleName(tr("Diagnosztikai jelentés"))
+        layout.addWidget(self.text_view, 1)
+        self.status = QLabel(gui_text("gui.diagnostics.collecting"))
+        self.status.setWordWrap(True)
+        layout.addWidget(self.status)
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        self.copy_button = QPushButton(gui_text("gui.diagnostics.copy"))
+        self.copy_button.setEnabled(False)
+        self.copy_button.clicked.connect(self.copy_to_clipboard)
+        self.close_button = QPushButton(gui_text("gui.diagnostics.close"))
+        self.close_button.clicked.connect(self.reject)
+        buttons.addWidget(self.copy_button)
+        buttons.addWidget(self.close_button)
+        layout.addLayout(buttons)
+        self.resize(640, 480)
+
+    def show_report(self, text: str) -> None:
+        self.text_view.setPlainText(text)
+        self.copy_button.setEnabled(True)
+        self.status.setText(gui_text("gui.diagnostics.ready"))
+
+    def copy_to_clipboard(self) -> None:
+        QGuiApplication.clipboard().setText(self.text_view.toPlainText())
+        self.status.setText(gui_text("gui.diagnostics.copied"))
 
 
 class MainWindow(QMainWindow):
@@ -948,6 +1041,19 @@ class MainWindow(QMainWindow):
         self.progress.setTextVisible(True)
         self.progress.setAccessibleName(tr("Folyamatjelző"))
         progress_layout.addWidget(self.progress)
+        # Log header (T3): the diagnostics button sits next to the log.
+        log_header = QHBoxLayout()
+        log_header.setSpacing(6)
+        self.log_title = QLabel(tr("Folyamatnapló"))
+        self.log_title.setObjectName("muted")
+        self.log_title.setMinimumWidth(0)
+        self.diagnostics_button = QPushButton(gui_text("gui.diagnostics.button"))
+        self.diagnostics_button.setToolTip(gui_text("gui.diagnostics.button_tooltip"))
+        self.diagnostics_button.setAccessibleDescription(gui_text("gui.diagnostics.button_tooltip"))
+        self.diagnostics_button.clicked.connect(self.open_diagnostics)
+        log_header.addWidget(self.log_title, 1)
+        log_header.addWidget(self.diagnostics_button)
+        progress_layout.addLayout(log_header)
         self.log = LogView()
         self.log.setReadOnly(True)
         self.log.setAccessibleName(tr("Folyamatnapló"))
@@ -1012,6 +1118,15 @@ class MainWindow(QMainWindow):
         self._interrupt_requested = False
         self._interrupt_handled = False
         self._last_target_state = ""
+        # Diagnostics (T3): the last lsblk answer, the last operation, and the
+        # identifying values seen at its start; the report never shows them,
+        # they only feed its filter (diagnostics.py).
+        self._lsblk_devices: list[dict[str, Any]] = []
+        self._diag_operation = diagnostics.OperationInfo()
+        self._diag_events: deque[tuple[str, int | None]] = deque(maxlen=diagnostics.MAX_EVENTS)
+        self._diag_snapshot: dict[str, list[str]] = {"image": [], "devices": [], "ids": [], "mounts": []}
+        self._diagnostics_dialog: DiagnosticsDialog | None = None
+        self._diagnostics_collector: DiagnosticsCollector | None = None
         self._interrupted_operation = False
         self._size_guard_corrections = 0
         self._size_guard_timer = QTimer(self)
@@ -1531,6 +1646,7 @@ class MainWindow(QMainWindow):
             return
 
         self._lsblk_request_active = False
+        self._lsblk_devices = devices
         # State change: after a successful refresh the same error may be logged again.
         self._lsblk_last_quiet_error = None
         if self.process is None:
@@ -1994,6 +2110,7 @@ class MainWindow(QMainWindow):
             "1" if self.verify_checkbox.isChecked() else "0",
             identity_json,
         ]
+        self.record_operation_start(worker_mode, image, device)
 
         self.progress.setValue(0)
         self.log.clear()
@@ -2186,6 +2303,7 @@ class MainWindow(QMainWindow):
             self._target_modified = bool(event.get("target_modified"))
         if event.get("cancelled"):
             self._operation_cancelled = True
+        self.record_operation_event(event)
         # The worker's closing events (cancelled, failed and the early errors)
         # carry "error"; only they report the target state at the end.
         if event.get("error") or event.get("cancelled"):
@@ -2227,6 +2345,7 @@ class MainWindow(QMainWindow):
             self._interrupted_operation = True
 
         state = self.target_state(exit_code, exit_status)
+        self.record_operation_end(state, exit_code)
         if state == "complete":
             self.progress.setValue(100)
             self.status_label.setText("Sikeres befejezés.")
@@ -2302,6 +2421,112 @@ class MainWindow(QMainWindow):
             return "modified" if self._target_modified else "not_modified"
         return "unknown"
 
+    # -- diagnostics (T3) -----------------------------------------------------
+
+    def record_operation_start(self, worker_mode: str, image: Path, device: dict[str, Any]) -> None:
+        mode = {"raw": "raw", "windows": "windows-uefi", "windows-bios": "windows-legacy"}.get(worker_mode, worker_mode)
+        self._diag_operation = diagnostics.OperationInfo(
+            mode=mode, verify=self.verify_checkbox.isChecked(), result="running"
+        )
+        self._diag_events.clear()
+        # The drive may be gone later (unplugged); keep what identifies it.
+        partitions = device.get("partitions") or []
+        self._diag_snapshot = {
+            "image": [str(image), str(image.resolve())],
+            "devices": [str(device.get("path") or ""), *(str(part.get("path") or "") for part in partitions)],
+            "ids": [
+                str(device.get(key) or "") for key in ("model", "serial", "wwn", "by_id", "model_display")
+            ] + [str(part.get(key) or "") for part in partitions for key in ("label", "partlabel")],
+            "mounts": [str(item) for part in partitions for item in (part.get("mountpoints") or []) if item],
+        }
+
+    def record_operation_event(self, event: dict[str, Any]) -> None:
+        msg_id = event.get("msg_id")
+        if isinstance(msg_id, str) and msg_id:
+            percent = event.get("percent")
+            self._diag_events.append((msg_id, int(percent) if isinstance(percent, (int, float)) else None))
+        if event.get("error"):
+            self._diag_operation.error_msg_id = str(msg_id or "")
+            self._diag_operation.error_text = str(event.get("error"))
+
+    def record_operation_end(self, state: str, exit_code: int) -> None:
+        self._diag_operation.result = diagnostics.operation_result(
+            state, cancelled=self._operation_cancelled, exit_code=exit_code, worker_started=self._worker_started
+        )
+        self._diag_operation.exit_code = exit_code
+        self._diag_operation.target_state = state
+
+    def diagnostics_input(self) -> diagnostics.ReportInput:
+        ids: list[str] = list(self._diag_snapshot["ids"])
+        mounts: list[str] = list(self._diag_snapshot["mounts"])
+        devices: list[str] = list(self._diag_snapshot["devices"])
+
+        def walk(node: dict[str, Any]) -> None:
+            for key in ("model", "serial", "wwn", "label", "partlabel"):
+                if node.get(key):
+                    ids.append(str(node[key]).strip())
+            for item in node.get("mountpoints") or []:
+                if item:
+                    mounts.append(str(item))
+            if node.get("path"):
+                devices.append(str(node["path"]))
+            for child in node.get("children") or []:
+                walk(child)
+
+        for node in self._lsblk_devices:
+            walk(node)
+        target = None
+        if self.current_device:
+            device = self.current_device
+            ids += [str(device.get(key) or "") for key in ("by_id", "model_display", "serial_display")]
+            target = diagnostics.TargetInfo(
+                size_bytes=int(device.get("size") or 0),
+                tran=str(device.get("tran") or ""),
+                removable=bool(device.get("rm")),
+                partitions=len(device.get("partitions") or []),
+                logical_sector=diagnostics.logical_sector_size(str(device.get("path") or "")),
+            )
+        operation = self._diag_operation
+        operation.events = tuple(self._diag_events)
+        image_text = self.iso_edit.text().strip()
+        image_path = self._diag_snapshot["image"][0] if self._diag_snapshot["image"] else image_text
+        if image_text and image_text != image_path:
+            ids.append(image_text)
+        ids += self._diag_snapshot["image"][1:]
+        return diagnostics.ReportInput(
+            app_version=APP_VERSION,
+            app_dir=Path(__file__).resolve().parent,
+            pyside_version=PySide6.__version__,
+            qt_version=qVersion(),
+            qt_platform=QGuiApplication.platformName(),
+            operation=operation,
+            target=target,
+            image_path=image_path,
+            device_paths=[item for item in devices if item],
+            identifiers=[item for item in ids if item],
+            mountpoints=mounts,
+        )
+
+    def open_diagnostics(self) -> None:
+        if self.process is not None or self._diagnostics_collector is not None:
+            return
+        dialog = DiagnosticsDialog(self)
+        collector = DiagnosticsCollector(self.diagnostics_input(), self)
+        collector.report_ready.connect(dialog.show_report)
+        collector.finished.connect(self._diagnostics_collector_finished)
+        self._diagnostics_dialog = dialog
+        self._diagnostics_collector = collector
+        self.diagnostics_button.setEnabled(False)
+        collector.start()
+        dialog.show()
+
+    def _diagnostics_collector_finished(self) -> None:
+        collector = self._diagnostics_collector
+        self._diagnostics_collector = None
+        if collector is not None:
+            collector.deleteLater()
+        self.diagnostics_button.setEnabled(self.process is None)
+
     def set_busy(self, busy: bool) -> None:
         if busy and self._lsblk_request_active:
             self.lsblk_timeout_timer.stop()
@@ -2320,6 +2545,7 @@ class MainWindow(QMainWindow):
         else:
             self.update_boot_mode_controls()
         self.iso_edit.setEnabled(not busy)
+        self.diagnostics_button.setEnabled(not busy)
         self.refresh_button.setEnabled(not busy and not self._lsblk_request_active)
         if not busy:
             self.refresh_timer.start()
@@ -2340,6 +2566,12 @@ def shutdown_window(window: MainWindow) -> None:
     if window.lsblk_process.state() != QProcess.ProcessState.NotRunning:
         window.lsblk_process.kill()
         window.lsblk_process.waitForFinished(1000)
+
+    # The diagnostics collector only runs version commands with a timeout
+    # each; let it end before its parent window goes.
+    collector = window._diagnostics_collector
+    if collector is not None:
+        collector.wait(int((diagnostics.TOOL_TIMEOUT * len(diagnostics.TOOLS) + 1) * 1000))
 
     window.deleteLater()
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)

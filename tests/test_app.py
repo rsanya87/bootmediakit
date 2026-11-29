@@ -878,5 +878,149 @@ class ConfirmationTextByStateTests(unittest.TestCase):
         self.assertIn("nem szigorúan garantált", log)
 
 
+class DiagnosticsWindowTests(unittest.TestCase):
+    """T3: the diagnostics button, its read-only window and the clipboard.
+    No real program runs: build_report is replaced, or gets a fake runner."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.qt_app = QApplication.instance() or QApplication([])
+
+    def make_window(self):
+        start_patcher = patch.object(QProcess, "start")
+        start_patcher.start()
+        self.addCleanup(start_patcher.stop)
+        window = gui.MainWindow()
+
+        def dispose_window():
+            if isValid(window):
+                if window._diagnostics_collector is not None:
+                    window._diagnostics_collector.wait(5000)
+                window.close()
+                window.refresh_timer.stop()
+                window.lsblk_timeout_timer.stop()
+                window.deleteLater()
+                QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+                QApplication.processEvents()
+
+        self.addCleanup(dispose_window)
+        return window
+
+    def open_and_wait(self, window, report="BootMediaKit diagnostics\nformat: 1\n"):
+        with patch.object(gui.diagnostics, "build_report", return_value=report) as build:
+            window.open_diagnostics()
+            collector = window._diagnostics_collector
+            self.assertIsNotNone(collector)
+            self.assertFalse(window.diagnostics_button.isEnabled())
+            self.assertTrue(collector.wait(5000))
+            for _ in range(5):
+                QApplication.processEvents()
+        return window._diagnostics_dialog, build
+
+    def test_button_sits_in_the_log_header_and_follows_the_busy_state(self):
+        window = self.make_window()
+        self.assertEqual(window.diagnostics_button.text(), gui.gui_text("gui.diagnostics.button"))
+        self.assertEqual(window.diagnostics_button.toolTip(), gui.gui_text("gui.diagnostics.button_tooltip"))
+        self.assertTrue(window.diagnostics_button.isEnabled())
+        window.set_busy(True)
+        self.assertFalse(window.diagnostics_button.isEnabled())
+        window.set_busy(False)
+        self.assertTrue(window.diagnostics_button.isEnabled())
+
+    def test_window_is_read_only_and_copies_exactly_the_shown_text(self):
+        window = self.make_window()
+        report = "BootMediaKit diagnostics\nformat: 1\nkernel: 7.0\n"
+        dialog, build = self.open_and_wait(window, report)
+        build.assert_called_once()
+        self.assertTrue(dialog.text_view.isReadOnly())
+        self.assertEqual(dialog.windowTitle(), gui.gui_text("gui.diagnostics.title"))
+        self.assertEqual(dialog.text_view.toPlainText(), report)
+        self.assertEqual(dialog.status.text(), gui.gui_text("gui.diagnostics.ready"))
+        self.assertTrue(dialog.copy_button.isEnabled())
+        self.assertTrue(window.diagnostics_button.isEnabled())
+        gui.QGuiApplication.clipboard().setText("")
+        dialog.copy_button.click()
+        self.assertEqual(gui.QGuiApplication.clipboard().text(), dialog.text_view.toPlainText())
+        self.assertEqual(dialog.status.text(), gui.gui_text("gui.diagnostics.copied"))
+        dialog.close_button.click()
+        self.assertFalse(dialog.isVisible())
+
+    def test_copy_waits_for_the_report(self):
+        window = self.make_window()
+        dialog = gui.DiagnosticsDialog(window)
+        self.assertFalse(dialog.copy_button.isEnabled())
+        self.assertEqual(dialog.status.text(), gui.gui_text("gui.diagnostics.collecting"))
+
+    def test_no_diagnostics_while_an_operation_runs(self):
+        window = self.make_window()
+        window.process = QProcess(window)
+        try:
+            with patch.object(gui, "DiagnosticsCollector") as collector:
+                window.open_diagnostics()
+            collector.assert_not_called()
+        finally:
+            window.process = None
+
+    def test_last_operation_is_recorded_from_the_worker_events(self):
+        window = self.make_window()
+        device = {"path": "/dev/sdx", "model": "M", "partitions": []}
+        window.record_operation_start("windows", Path("/tmp/x.iso"), device)
+        for event in (
+            {"message": "a", "percent": 0, "msg_id": "worker.started", "worker_started": True},
+            {"message": "b", "percent": 9, "msg_id": "worker.ntfs.mounting_ntfs3"},
+            {"message": "c", "error": "lsblk: hiba", "msg_id": "worker.failed"},
+        ):
+            window.record_operation_event(event)
+        window._worker_started = True
+        window.record_operation_end("not_modified", 1)
+        info = window.diagnostics_input().operation
+        self.assertEqual(info.mode, "windows-uefi")
+        self.assertEqual(info.result, "failed")
+        self.assertEqual(info.exit_code, 1)
+        self.assertEqual(info.target_state, "not_modified")
+        self.assertEqual(info.error_msg_id, "worker.failed")
+        self.assertEqual(info.error_text, "lsblk: hiba")
+        self.assertEqual(
+            list(info.events),
+            [("worker.started", 0), ("worker.ntfs.mounting_ntfs3", 9), ("worker.failed", None)],
+        )
+
+    def test_report_from_the_gui_state_holds_no_canary_value(self):
+        # End to end: the GUI's own collection of identifying values feeds
+        # the real report builder (with fake programs); nothing leaks.
+        window = self.make_window()
+        model, serial, label = "GuiCanaryModel", "GUICANARYSERIAL77", "GUICANARYLABEL"
+        image = "/home/guicanaryuser/Képek/guicanary image.iso"
+        by_id = f"/dev/disk/by-id/usb-{model}_{serial}-0:0"
+        disk = {
+            "path": "/dev/sdx", "name": "/dev/sdx", "type": "disk", "size": 8 * 1024 ** 3, "model": model,
+            "serial": serial, "wwn": "", "tran": "usb", "rm": True,
+            "children": [{"path": "/dev/sdx1", "name": "/dev/sdx1", "type": "part", "label": label,
+                          "partlabel": None, "mountpoints": [f"/run/media/guicanaryuser/{label}"]}],
+        }
+        window._lsblk_devices = [disk]
+        device = {"path": "/dev/sdx", "model": model, "serial": serial, "by_id": by_id, "size": disk["size"],
+                  "tran": "usb", "rm": True, "partitions": disk["children"]}
+        window.current_device = device
+        window.iso_edit.setText(image)
+        window.record_operation_start("windows", Path(image), device)
+        window.record_operation_event({"message": "x", "error": f"lsblk: {by_id}: Nincs ilyen fájl vagy könyvtár",
+                                       "msg_id": "worker.failed"})
+        data = window.diagnostics_input()
+
+        def runner(argv, **kwargs):
+            return subprocess.CompletedProcess(argv, 0, "tool 1.0\n", "")
+
+        text = gui.diagnostics.build_report(
+            data, runner=runner, which=lambda name: f"/usr/bin/{name}",
+            environ={"HOME": "/home/guicanaryuser", "USER": "guicanaryuser"},
+        )
+        lowered = text.lower()
+        for canary in (model, serial, label, "guicanaryuser", "guicanary image", "képek", "/dev/sdx"):
+            self.assertNotIn(canary.lower(), lowered, msg=f"személyes adat maradt: {canary}")
+        self.assertIn("error: lsblk: <ID>: Nincs ilyen fájl vagy könyvtár", text)
+        self.assertIn("mode: windows-uefi", text)
+
+
 if __name__ == "__main__":
     unittest.main()
