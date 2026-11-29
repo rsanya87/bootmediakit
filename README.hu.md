@@ -24,7 +24,7 @@ Copyright (C) 2026 rsanya87
 - Világos/sötét megjelenés, amely a rendszert követi (ha az nem állapítható meg, sötét), jobb felül nap/hold gyorsváltóval; a gomb menüje visszaállítja a rendszer szerinti módot.
 - Élő elteltidő-kijelzés a pendrive készítésének tényleges futási idejéről.
 - Saját BootMediaKit alkalmazásikon az ablakhoz, a tálcához és az alkalmazásmenühöz.
-- Jól olvasható meghajtóadatok sötét KDE témán; a partíciók teljes listája a kis `i` információs ikon fölé húzott egérmutatóval jelenik meg.
+- A meghajtóadatok világos és sötét módban is jól olvashatók (KDE Plasma, GNOME, XFCE, Cinnamon, MATE és LXQt alatt ellenőrizve); a partíciók teljes listája a kis `i` információs ikon fölé húzott egérmutatóval jelenik meg.
 
 - ISO, IMG, BIN és RAW lemezképek közvetlen kiírása.
 - Nyers lemezkép írása után opcionális teljes visszaolvasás.

@@ -29,6 +29,7 @@
 - Docs: `docs/progress.md` notes the owner package of the OVMF files on Ubuntu CI measured by the `dpkg -S` step (`ovmf-generic`, run 46202860744); documenting it is the next item.
 - Docs: `docs/TESTING.md`/`docs/TESTING.hu.md` and `CONTRIBUTING.md`/`CONTRIBUTING.hu.md` name `ovmf-generic` as the package that owns the OVMF descriptor and firmware files on the ubuntu-26.04 runner (pulled in by `ovmf`, CI run 46202860744); `docs/progress.md` closes the open item.
 - Docs: wording fix in the `docs/LESSONS.md` entry on the GRUB boot code left by a Legacy write on UEFI media (a doubled "after" in the Hungarian sentence); the content of the entry is unchanged.
+- Docs: `README.md` and `README.hu.md` no longer limit the readable device details to dark KDE themes: they are readable in light and dark mode on the six tested desktops (KDE Plasma, GNOME, XFCE, Cinnamon, MATE, LXQt; maintainer report); the partition-list tooltip on the `i` icon is described as before.
 
 ## 0.5.0 — 2026-11-28
 

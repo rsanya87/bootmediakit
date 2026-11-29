@@ -24,7 +24,7 @@ Copyright (C) 2026 rsanya87
 - Light/dark appearance that follows the system (dark when it cannot be determined), with a sun/moon quick switch at the top right; its menu restores the system mode.
 - Live elapsed-time display for the actual USB creation operation.
 - Original BootMediaKit application icon for the window, taskbar and application menu.
-- Readable device metadata on dark KDE themes; full partition details appear in a hover tooltip from a compact information icon.
+- Device details are readable in both light and dark mode (checked on KDE Plasma, GNOME, XFCE, Cinnamon, MATE and LXQt); the full partition list appears in a tooltip when the mouse pointer rests on the small `i` information icon.
 
 - Write ISO, IMG, BIN, and RAW images directly to a selected USB drive.
 - Optional full read-back verification for raw image writes.
