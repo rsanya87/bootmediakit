@@ -48,6 +48,7 @@
 - Docs: `docs/progress.md` records two maintainer observations: `uninstall.sh` is not executable in the repository (a T1 decision), and the window opens almost at full screen height on tall screens since the T3 log header row (offscreen measurement: the single-column need passed 900 px and `initial_window_size` then takes the whole work area height; fix after F13).
 - Docs: `docs/progress.md` ticks the target-selection fix with the maintainer's physical check (F13, installed build `606813c`): no automatic switch, reselection under a new device name, the confirmation recheck and the explanation after an unplug during the password prompt; two identical drives were not available (not tested).
 - Docs: `docs/LESSONS.md` records that the target selection was kept by device name (the silent switch to the first drive, the Refresh button, reused names) and the rules that replaced it.
+- Docs: `docs/LESSONS.md` records that GNU diff 3.12 compares only the first operand with `--from-file=DIR` and reports the others as missing, and that commands for the maintainer are tried first without root, under bash and fish.
 
 ## 0.5.0 — 2026-11-28
 
