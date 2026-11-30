@@ -86,6 +86,7 @@
 - Docs: `docs/progress.md` records the maintainer's physical checks and ticks them: ntfs-3g (`fuseblk`) source accepted and the source/target collision refused before any change; an external USB enclosure (HDD, `RM` 0, `LOG-SEC` 512) listed as `[USB]` with the second confirmation and written in RAW mode; the release regression checklist narrowed to 0.6.0 (Linux RAW with verification from the cifs share booting in UEFI and on a Legacy BIOS laptop, the main computer's own boot loader, KDE Plasma/Wayland start and password prompt). The quick replug and clean exit steps of the unplug check are deferred.
 - Docs: `docs/progress.md` brings the next steps up to date: no code item is left, the release candidate is the current program files, and only the Windows 11 Secure Boot installation, the TESTING section with the README Secure Boot line, and the release commit remain.
 - Docs: `docs/progress.md` ticks the unplug check with the maintainer's fast replug and clean exit steps (no freeze, normal exit); the earlier deferral is withdrawn.
+- Docs: `docs/progress.md` ticks the Windows 11 Secure Boot release gate with the maintainer's report on a Gigabyte AX370-Gaming K5 (release candidate build): a full installation, with Secure Boot not active because a firmware update had left the firmware in setup mode, and a boot of the drive to Windows Setup with Secure Boot active in user mode; the two-vendor item and the Windows UEFI regression checklist item close with it.
 
 ## 0.5.0 — 2026-11-28
 
