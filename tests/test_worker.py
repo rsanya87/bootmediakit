@@ -124,6 +124,65 @@ WIN7_INTEGRATED_X64 = {"sources/install.wim": 100, "sources/idwbinfo.txt": 180, 
 class WindowsIsoInspectionTests(unittest.TestCase):
     """iso_utils: GUI-side ISO inspection (T1). Proof level: fake 7z output only."""
 
+    def test_windows_installer_state(self):
+        # Only a listing without an install image is certainly "not Windows".
+        cases = (
+            ({"sources/install.wim": 100, "efi/boot/bootx64.efi": 10}, 0, iso_utils.WINDOWS_INSTALLER),
+            ({"efi/boot/bootia32.efi": 10}, 0, iso_utils.NOT_WINDOWS_INSTALLER),
+            ({}, 2, iso_utils.INSTALLER_UNKNOWN),
+        )
+        for files, code, expected in cases:
+            with self.subTest(expected=expected), patch("shutil.which", return_value="/usr/bin/7z"), patch(
+                "subprocess.run", side_effect=FakeSevenZip(files, list_returncode=code)
+            ):
+                self.assertEqual(iso_utils.windows_installer_state(Path("fake.iso")), expected)
+        with patch("shutil.which", return_value=None):
+            self.assertEqual(iso_utils.windows_installer_state(Path("fake.iso")), iso_utils.INSTALLER_UNKNOWN)
+
+    def test_one_listing_per_unchanged_file(self):
+        # The GUI's checks of one image share one 7z run; a changed file is listed again.
+        with tempfile.TemporaryDirectory() as temp:
+            image = Path(temp) / "image.iso"
+            image.write_bytes(b"first")
+            fake = FakeSevenZip({"efi/boot/bootia32.efi": 10})
+            with patch("shutil.which", return_value="/usr/bin/7z"), patch("subprocess.run", side_effect=fake):
+                iso_utils.is_windows_install_iso(image)
+                iso_utils.windows_installer_state(image)
+                iso_utils.ia32_only_uefi_loader(image)
+                self.assertEqual(len(fake.calls), 1)
+                image.write_bytes(b"second, longer")
+                iso_utils.windows_installer_state(image)
+                self.assertEqual(len(fake.calls), 2)
+            failing = FakeSevenZip({}, list_returncode=2)
+            other = Path(temp) / "other.iso"
+            other.write_bytes(b"x")
+            with patch("shutil.which", return_value="/usr/bin/7z"), patch("subprocess.run", side_effect=failing):
+                iso_utils.windows_installer_state(other)
+                iso_utils.windows_installer_state(other)
+                self.assertEqual(len(failing.calls), 2, msg="a failed listing is not kept")
+
+    def test_ia32_only_uefi_loader(self):
+        # RAW hint: only a 32-bit UEFI loader, no x64 one (fake 7z output only).
+        cases = {
+            "ia32 only": ({"efi/boot/bootia32.efi": 10, "casper/vmlinuz": 10}, True),
+            "both": ({"efi/boot/bootia32.efi": 10, "efi/boot/bootx64.efi": 10}, False),
+            "x64 only": ({"efi/boot/bootx64.efi": 10}, False),
+            "no UEFI loader": ({"isolinux/isolinux.bin": 10}, False),
+            "upper case": ({"EFI/BOOT/BOOTIA32.EFI": 10}, True),
+        }
+        for name, (files, expected) in cases.items():
+            with self.subTest(case=name), patch("shutil.which", return_value="/usr/bin/7z"), patch(
+                "subprocess.run", side_effect=FakeSevenZip(files)
+            ):
+                self.assertIs(iso_utils.ia32_only_uefi_loader(Path("image.img")), expected)
+        # A folder with the loader's name is not a loader; an unlistable image gives no hint.
+        with patch("shutil.which", return_value="/usr/bin/7z"), patch(
+            "subprocess.run", side_effect=FakeSevenZip({}, list_returncode=2)
+        ):
+            self.assertFalse(iso_utils.ia32_only_uefi_loader(Path("image.img")))
+        with patch("shutil.which", return_value=None):
+            self.assertFalse(iso_utils.ia32_only_uefi_loader(Path("image.img")))
+
     def inspect(self, fake):
         with patch("shutil.which", return_value="/usr/bin/7z"), patch("subprocess.run", side_effect=fake):
             return iso_utils.inspect_windows_iso(Path("fake.iso"))
@@ -1072,13 +1131,23 @@ class GuiPipeBrokenTests(unittest.TestCase):
 
 
 class ProgressCalculationTests(unittest.TestCase):
+    # The copy starts at 10 % (progress-bar weighting, docs/progress.md); the
+    # end points 96 (no verification) and 85 (SHA-256 read-back follows) stay.
+    COPY_BASE_PERCENT = 10
+
     def test_windows_copy_progress_uses_full_range_without_sha256(self):
-        self.assertEqual(worker.windows_copy_progress_span(False), 54)
-        self.assertEqual(42 + worker.windows_copy_progress_span(False), 96)
+        self.assertEqual(worker.windows_copy_progress_span(False), 86)
+        self.assertEqual(self.COPY_BASE_PERCENT + worker.windows_copy_progress_span(False), 96)
 
     def test_windows_copy_progress_reserves_range_for_sha256(self):
-        self.assertEqual(worker.windows_copy_progress_span(True), 43)
-        self.assertEqual(42 + worker.windows_copy_progress_span(True), 85)
+        self.assertEqual(worker.windows_copy_progress_span(True), 75)
+        self.assertEqual(self.COPY_BASE_PERCENT + worker.windows_copy_progress_span(True), 85)
+
+    def test_copy_tree_progress_starts_at_the_lowered_copy_base(self):
+        import inspect
+
+        default = inspect.signature(worker.copy_tree_progress).parameters["base_percent"].default
+        self.assertEqual(default, self.COPY_BASE_PERCENT)
 
 
 class CopyVerificationTests(unittest.TestCase):
@@ -1904,7 +1973,10 @@ class WindowsUefiRejectionLayoutTests(unittest.TestCase):
                     root = Path(temp)
                     self.make_tree(root, {**self.COMMON, **extra})
                     with self.assertRaisesRegex(
-                        RuntimeError, "^Az ISO nem tartalmazza az EFI/BOOT/BOOTX64.EFI x64 UEFI indítófájlt\\.$"
+                        RuntimeError,
+                        "^Az ISO nem tartalmazza az EFI/BOOT/BOOTX64.EFI x64 UEFI indítófájlt, ezért UEFI módban nem írható ki\\. "
+                        "Ha ez Windows 7 vagy 32 bites Windows telepítő ISO, a Legacy BIOS \\(MBR\\) mód használható; "
+                        "a 32 bites UEFI nem támogatott\\.$",
                     ):
                         worker.scan_windows_iso(root, **kwargs)
 
@@ -2417,6 +2489,55 @@ class KernelCopyTests(unittest.TestCase):
                 if len(call.args) >= 2 and call.args[1] is not None
             ]
             self.assertLessEqual(len(percent_events), 12)
+
+
+class SfdiskWipeModeTests(unittest.TestCase):
+    """GRUB leftover (A6 gate): only the UEFI writer asks sfdisk to wipe the
+    first sector's boot code area; the Legacy writer keeps it for grub-install.
+    """
+
+    def sfdisk_args(self, **kwargs) -> list[str]:
+        calls = []
+
+        def fake_command(args, **_ignored):
+            calls.append([str(item) for item in args])
+            return subprocess.CompletedProcess(args, 0, "", "")
+
+        with patch.object(worker, "command", side_effect=fake_command):
+            worker.write_partition_table("/dev/sdX", "label: gpt\n", **kwargs)
+        sfdisk = [call for call in calls if call[0] == "sfdisk"]
+        self.assertEqual(len(sfdisk), 1)
+        return sfdisk[0]
+
+    def test_default_keeps_the_first_sector(self):
+        self.assertEqual(self.sfdisk_args(), ["sfdisk", "--wipe", "never", "/dev/sdX"])
+
+    def test_always_wipes_the_first_sector(self):
+        self.assertEqual(self.sfdisk_args(wipe="always"), ["sfdisk", "--wipe", "always", "/dev/sdX"])
+
+    def wipe_modes_by_writer(self) -> dict[str, list[object]]:
+        import ast
+
+        tree = ast.parse((Path(__file__).resolve().parents[1] / "worker.py").read_text(encoding="utf-8"))
+        found: dict[str, list[object]] = {}
+        for function in tree.body:
+            if not isinstance(function, ast.FunctionDef):
+                continue
+            for node in ast.walk(function):
+                if (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Name)
+                    and node.func.id == "write_partition_table"
+                ):
+                    modes = [k.value.value for k in node.keywords if k.arg == "wipe"]
+                    found.setdefault(function.name, []).append(modes[0] if modes else "never")
+        return found
+
+    def test_uefi_writer_wipes_and_legacy_writer_keeps_the_boot_code_area(self):
+        self.assertEqual(
+            self.wipe_modes_by_writer(),
+            {"write_windows_uefi": ["always"], "write_windows_bios": ["never"]},
+        )
 
 
 if __name__ == "__main__":

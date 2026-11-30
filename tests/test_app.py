@@ -525,7 +525,12 @@ class BootModeSelectorTests(unittest.TestCase):
         self.assertEqual(args[4], "0")
         details = warning.call_args_list[0].args[1]
         self.assertIn("indítási mód: UEFI (GPT)", details)
-        self.assertNotIn("Legacy", details)
+        # No Legacy write is described; the one Legacy sentence says that
+        # this drive does not start on a Legacy BIOS computer.
+        self.assertNotIn("indítási mód: Legacy", details)
+        self.assertNotIn("GRUB", details)
+        self.assertTrue(details.endswith(gui.gui_text("gui.confirm.windows_uefi_not_on_legacy")))
+        self.assertEqual(details.count("Legacy"), gui.gui_text("gui.confirm.windows_uefi_not_on_legacy").count("Legacy"))
         self.assertFalse(window.boot_mode_combo.isEnabled())
 
     def test_verify_label_click_toggles_the_box_and_reaches_the_worker(self):
@@ -876,6 +881,560 @@ class ConfirmationTextByStateTests(unittest.TestCase):
         self.assertEqual(status, "Megszakítás kérve; a hitelesítés után érvényesül.")
         self.assertNotIn("azonnal", log)
         self.assertIn("nem szigorúan garantált", log)
+
+
+class DiagnosticsWindowTests(unittest.TestCase):
+    """T3: the diagnostics button, its read-only window and the clipboard.
+    No real program runs: build_report is replaced, or gets a fake runner."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.qt_app = QApplication.instance() or QApplication([])
+
+    def make_window(self):
+        start_patcher = patch.object(QProcess, "start")
+        start_patcher.start()
+        self.addCleanup(start_patcher.stop)
+        window = gui.MainWindow()
+
+        def dispose_window():
+            if isValid(window):
+                if window._diagnostics_collector is not None:
+                    window._diagnostics_collector.wait(5000)
+                window.close()
+                window.refresh_timer.stop()
+                window.lsblk_timeout_timer.stop()
+                window.deleteLater()
+                QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+                QApplication.processEvents()
+
+        self.addCleanup(dispose_window)
+        return window
+
+    def open_and_wait(self, window, report="BootMediaKit diagnostics\nformat: 1\n"):
+        with patch.object(gui.diagnostics, "build_report", return_value=report) as build:
+            window.open_diagnostics()
+            collector = window._diagnostics_collector
+            self.assertIsNotNone(collector)
+            self.assertFalse(window.diagnostics_button.isEnabled())
+            self.assertTrue(collector.wait(5000))
+            for _ in range(5):
+                QApplication.processEvents()
+        return window._diagnostics_dialog, build
+
+    def test_button_sits_in_the_log_header_and_follows_the_busy_state(self):
+        window = self.make_window()
+        self.assertEqual(window.diagnostics_button.text(), gui.gui_text("gui.diagnostics.button"))
+        self.assertEqual(window.diagnostics_button.toolTip(), gui.gui_text("gui.diagnostics.button_tooltip"))
+        self.assertTrue(window.diagnostics_button.isEnabled())
+        window.set_busy(True)
+        self.assertFalse(window.diagnostics_button.isEnabled())
+        window.set_busy(False)
+        self.assertTrue(window.diagnostics_button.isEnabled())
+
+    def test_window_is_read_only_and_copies_exactly_the_shown_text(self):
+        window = self.make_window()
+        report = "BootMediaKit diagnostics\nformat: 1\nkernel: 7.0\n"
+        dialog, build = self.open_and_wait(window, report)
+        build.assert_called_once()
+        self.assertTrue(dialog.text_view.isReadOnly())
+        self.assertEqual(dialog.windowTitle(), gui.gui_text("gui.diagnostics.title"))
+        self.assertEqual(dialog.text_view.toPlainText(), report)
+        self.assertEqual(dialog.status.text(), gui.gui_text("gui.diagnostics.ready"))
+        self.assertTrue(dialog.copy_button.isEnabled())
+        self.assertTrue(window.diagnostics_button.isEnabled())
+        gui.QGuiApplication.clipboard().setText("")
+        dialog.copy_button.click()
+        self.assertEqual(gui.QGuiApplication.clipboard().text(), dialog.text_view.toPlainText())
+        self.assertEqual(dialog.status.text(), gui.gui_text("gui.diagnostics.copied"))
+        dialog.close_button.click()
+        self.assertFalse(dialog.isVisible())
+
+    def test_copy_waits_for_the_report(self):
+        window = self.make_window()
+        dialog = gui.DiagnosticsDialog(window)
+        self.assertFalse(dialog.copy_button.isEnabled())
+        self.assertEqual(dialog.status.text(), gui.gui_text("gui.diagnostics.collecting"))
+
+    def test_no_diagnostics_while_an_operation_runs(self):
+        window = self.make_window()
+        window.process = QProcess(window)
+        try:
+            with patch.object(gui, "DiagnosticsCollector") as collector:
+                window.open_diagnostics()
+            collector.assert_not_called()
+        finally:
+            window.process = None
+
+    def test_last_operation_is_recorded_from_the_worker_events(self):
+        window = self.make_window()
+        device = {"path": "/dev/sdx", "model": "M", "partitions": []}
+        window.record_operation_start("windows", Path("/tmp/x.iso"), device)
+        for event in (
+            {"message": "a", "percent": 0, "msg_id": "worker.started", "worker_started": True},
+            {"message": "b", "percent": 9, "msg_id": "worker.ntfs.mounting_ntfs3"},
+            {"message": "c", "error": "lsblk: hiba", "msg_id": "worker.failed"},
+        ):
+            window.record_operation_event(event)
+        window._worker_started = True
+        window.record_operation_end("not_modified", 1)
+        info = window.diagnostics_input().operation
+        self.assertEqual(info.mode, "windows-uefi")
+        self.assertEqual(info.result, "failed")
+        self.assertEqual(info.exit_code, 1)
+        self.assertEqual(info.target_state, "not_modified")
+        self.assertEqual(info.error_msg_id, "worker.failed")
+        self.assertEqual(info.error_text, "lsblk: hiba")
+        self.assertEqual(
+            list(info.events),
+            [("worker.started", 0), ("worker.ntfs.mounting_ntfs3", 9), ("worker.failed", None)],
+        )
+
+    def test_report_from_the_gui_state_holds_no_canary_value(self):
+        # End to end: the GUI's own collection of identifying values feeds
+        # the real report builder (with fake programs); nothing leaks.
+        window = self.make_window()
+        model, serial, label = "GuiCanaryModel", "GUICANARYSERIAL77", "GUICANARYLABEL"
+        image = "/home/guicanaryuser/Képek/guicanary image.iso"
+        by_id = f"/dev/disk/by-id/usb-{model}_{serial}-0:0"
+        disk = {
+            "path": "/dev/sdx", "name": "/dev/sdx", "type": "disk", "size": 8 * 1024 ** 3, "model": model,
+            "serial": serial, "wwn": "", "tran": "usb", "rm": True,
+            "children": [{"path": "/dev/sdx1", "name": "/dev/sdx1", "type": "part", "label": label,
+                          "partlabel": None, "mountpoints": [f"/run/media/guicanaryuser/{label}"]}],
+        }
+        window._lsblk_devices = [disk]
+        device = {"path": "/dev/sdx", "model": model, "serial": serial, "by_id": by_id, "size": disk["size"],
+                  "tran": "usb", "rm": True, "partitions": disk["children"]}
+        window.current_device = device
+        window.iso_edit.setText(image)
+        window.record_operation_start("windows", Path(image), device)
+        window.record_operation_event({"message": "x", "error": f"lsblk: {by_id}: Nincs ilyen fájl vagy könyvtár",
+                                       "msg_id": "worker.failed"})
+        data = window.diagnostics_input()
+
+        def runner(argv, **kwargs):
+            return subprocess.CompletedProcess(argv, 0, "tool 1.0\n", "")
+
+        text = gui.diagnostics.build_report(
+            data, runner=runner, which=lambda name: f"/usr/bin/{name}",
+            environ={"HOME": "/home/guicanaryuser", "USER": "guicanaryuser"},
+        )
+        lowered = text.lower()
+        for canary in (model, serial, label, "guicanaryuser", "guicanary image", "képek", "/dev/sdx"):
+            self.assertNotIn(canary.lower(), lowered, msg=f"személyes adat maradt: {canary}")
+        self.assertIn("error: lsblk: <ID>: Nincs ilyen fájl vagy könyvtár", text)
+        self.assertIn("mode: windows-uefi", text)
+
+
+def fake_disk(path, serial="", *, size=16 * 1024 ** 3, model="Flash", vendor="Vendor", maj_min="8:32", wwn=""):
+    return {
+        "path": path, "name": path, "type": "disk", "size": size, "model": model, "vendor": vendor,
+        "serial": serial, "wwn": wwn, "tran": "usb", "rm": True, "ro": False, "maj:min": maj_min,
+        "children": [],
+    }
+
+
+class DeviceSelectionTests(unittest.TestCase):
+    """The selected target never moves to another drive (the item after T3).
+
+    Fake lsblk answers are fed to _populate_devices the way a refresh does
+    (with the combo's current data); the disk sequence number stands for one
+    plug-in session and changes when a drive is plugged in again.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.qt_app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        start_patcher = patch.object(QProcess, "start")
+        start_patcher.start()
+        self.addCleanup(start_patcher.stop)
+        self.diskseq = {}
+        for name, value in (
+            ("read_diskseq", lambda maj_min: self.diskseq.get(maj_min, "")),
+            ("device_by_id", lambda path: ""),
+        ):
+            patcher = patch.object(gui, name, side_effect=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.window = gui.MainWindow()
+        self.window.refresh_timer.stop()
+        self.window.lsblk_timeout_timer.stop()
+        self.window._lsblk_request_active = False
+
+        def dispose():
+            if isValid(self.window):
+                self.window.close()
+                self.window.deleteLater()
+                QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+                QApplication.processEvents()
+
+        self.addCleanup(dispose)
+
+    # -- helpers -------------------------------------------------------------
+    def refresh(self, *disks):
+        self.window._populate_devices(list(disks), self.window.device_combo.currentData(), True)
+
+    def plug(self, disk, seq):
+        self.diskseq[disk["maj:min"]] = str(seq)
+        return disk
+
+    def choose(self, path):
+        combo = self.window.device_combo
+        for index in range(combo.count()):
+            if combo.itemData(index)["path"] == path:
+                combo.setCurrentIndex(index)
+                combo.activated.emit(index)
+                return
+        self.fail(f"nincs a listában: {path}")
+
+    def selected(self):
+        data = self.window.device_combo.currentData()
+        return data["path"] if data else None
+
+    def assert_nothing_selected(self):
+        self.assertEqual(self.window.device_combo.currentIndex(), -1)
+        self.assertIsNone(self.window.current_device)
+        self.assertFalse(self.window.start_button.isEnabled())
+
+    def assert_lost_notice(self, kind="gui.device.lost"):
+        window = self.window
+        expected_start = gui.gui_text(kind).split("{device}")[0]
+        # The notice wraps in its own label and replaces the detail line.
+        self.assertFalse(window.device_notice.isHidden())
+        self.assertTrue(window.device_detail.isHidden())
+        self.assertTrue(window.device_notice.wordWrap())
+        self.assertTrue(window.device_notice.text().startswith(expected_start))
+        self.assertIn(self.window._lost_device["label"], window.device_notice.text())
+        self.assertEqual(window.device_notice.property("state"), "warning")
+        self.assertEqual(window.status_label.text(), gui.gui_text("gui.device.lost_status"))
+        self.assertEqual(window._status_state, "warning")
+
+    # -- a)-e) automatic choice ---------------------------------------------
+    def test_a_one_drive_at_start_is_selected(self):
+        x = self.plug(fake_disk("/dev/sdb", "X1", maj_min="8:16"), 1)
+        self.refresh(x)
+        self.assertEqual(self.selected(), "/dev/sdb")
+        self.assertTrue(self.window.start_button.isEnabled())
+
+    def test_b_first_drive_after_an_empty_list_is_selected(self):
+        self.refresh()
+        self.assert_nothing_selected()
+        x = self.plug(fake_disk("/dev/sdb", "X1", maj_min="8:16"), 1)
+        self.refresh(x)
+        self.assertEqual(self.selected(), "/dev/sdb")
+
+    def test_c_several_drives_at_start_select_nothing(self):
+        x = self.plug(fake_disk("/dev/sdb", "X1", maj_min="8:16"), 1)
+        y = self.plug(fake_disk("/dev/sdc", "Y1", maj_min="8:32"), 2)
+        self.refresh(x, y)
+        self.assert_nothing_selected()
+        self.assertEqual(self.window.device_combo.placeholderText(), gui.gui_text("gui.device.choose"))
+        self.choose("/dev/sdc")
+        self.assertEqual(self.selected(), "/dev/sdc")
+        self.assertTrue(self.window.start_button.isEnabled())
+
+    def test_d_lost_drive_is_not_replaced_by_the_remaining_one(self):
+        x = self.plug(fake_disk("/dev/sdb", "X1", maj_min="8:16"), 1)
+        y = self.plug(fake_disk("/dev/sdc", "Y1", maj_min="8:32"), 2)
+        self.refresh(x, y)
+        self.choose("/dev/sdc")
+        self.refresh(x)
+        self.assert_nothing_selected()
+        self.assert_lost_notice()
+        self.refresh(x)
+        self.assert_nothing_selected()
+        self.assert_lost_notice()
+
+    def test_d_lost_drive_then_empty_list_then_a_new_drive_selects_nothing(self):
+        y = self.plug(fake_disk("/dev/sdc", "Y1", maj_min="8:32"), 2)
+        self.refresh(y)
+        self.assertEqual(self.selected(), "/dev/sdc")
+        self.refresh()
+        self.assert_nothing_selected()
+        z = self.plug(fake_disk("/dev/sdd", "Z1", maj_min="8:48", model="Other"), 3)
+        self.refresh(z)
+        self.assert_nothing_selected()
+        self.assert_lost_notice()
+
+    def test_e_another_drive_does_not_change_the_selection(self):
+        x = self.plug(fake_disk("/dev/sdb", "X1", maj_min="8:16"), 1)
+        self.refresh(x)
+        y = self.plug(fake_disk("/dev/sdc", "Y1", maj_min="8:32"), 2)
+        self.refresh(y, x)  # the new drive first in the list
+        self.assertEqual(self.selected(), "/dev/sdb")
+
+    # -- reselection and its fail-closed cases ------------------------------
+    def test_returning_drive_is_reselected_under_a_new_name(self):
+        x = self.plug(fake_disk("/dev/sdb", "X1", maj_min="8:16"), 1)
+        y = self.plug(fake_disk("/dev/sdd", "Y1", maj_min="8:48"), 2)
+        self.refresh(x, y)
+        self.choose("/dev/sdd")
+        self.refresh(x)
+        self.assert_nothing_selected()
+        back = self.plug(fake_disk("/dev/sdc", "Y1", maj_min="8:32"), 5)  # sdd -> sdc
+        self.window.log.clear()
+        self.refresh(x, back)
+        self.assertEqual(self.selected(), "/dev/sdc")
+        self.assertTrue(self.window.start_button.isEnabled())
+        self.assertEqual(self.window.status_label.text(), gui.gui_text("gui.device.reselected"))
+        self.assertTrue(self.window.device_notice.isHidden())
+        self.assertFalse(self.window.device_detail.isHidden())
+        self.refresh(x, back)
+        self.assertEqual(self.window.log.toPlainText().count(gui.gui_text("gui.device.reselected")), 1)
+
+    def test_reused_name_with_another_drive_is_not_selected(self):
+        y = self.plug(fake_disk("/dev/sdc", "Y1", maj_min="8:32"), 2)
+        x = self.plug(fake_disk("/dev/sdb", "X1", maj_min="8:16"), 1)
+        self.refresh(x, y)
+        self.choose("/dev/sdc")
+        z = self.plug(fake_disk("/dev/sdc", "Z1", maj_min="8:32", model="Other"), 7)
+        self.refresh(x, z)
+        self.assert_nothing_selected()
+        self.assert_lost_notice()
+
+    def test_two_drives_with_the_same_key_are_not_reselected(self):
+        y = self.plug(fake_disk("/dev/sdc", "SAME", maj_min="8:32"), 2)
+        self.refresh(y)
+        self.refresh()
+        twin_a = self.plug(fake_disk("/dev/sdc", "SAME", maj_min="8:32"), 8)
+        twin_b = self.plug(fake_disk("/dev/sdd", "SAME", maj_min="8:48"), 9)
+        self.refresh(twin_a, twin_b)
+        self.assert_nothing_selected()
+        self.assert_lost_notice()
+
+    def test_drive_without_serial_or_wwn_is_never_reselected(self):
+        y = self.plug(fake_disk("/dev/sdc", "", maj_min="8:32"), 2)
+        self.refresh(y)
+        self.assertEqual(self.selected(), "/dev/sdc")
+        self.refresh()
+        self.assert_nothing_selected()
+        self.assert_lost_notice("gui.device.lost_no_id")
+        back = self.plug(fake_disk("/dev/sdc", "", maj_min="8:32"), 6)
+        self.refresh(back)
+        self.assert_nothing_selected()
+
+    def test_same_serial_but_other_size_model_or_vendor_is_not_the_same_drive(self):
+        y = self.plug(fake_disk("/dev/sdc", "Y1", maj_min="8:32"), 2)
+        self.refresh(y)
+        self.refresh()
+        for other in (
+            fake_disk("/dev/sdc", "Y1", maj_min="8:32", size=8 * 1024 ** 3),
+            fake_disk("/dev/sdc", "Y1", maj_min="8:32", model="Other"),
+            fake_disk("/dev/sdc", "Y1", maj_min="8:32", vendor="Else"),
+        ):
+            with self.subTest(other=other):
+                self.refresh(self.plug(other, 9))
+                self.assert_nothing_selected()
+
+    def test_wwn_alone_is_a_stable_key(self):
+        y = self.plug(fake_disk("/dev/sdc", "", wwn="0x5000", maj_min="8:32"), 2)
+        self.refresh(y)
+        self.refresh()
+        self.assert_lost_notice()
+        self.refresh(self.plug(fake_disk("/dev/sdd", "", wwn="0x5000", maj_min="8:48"), 3))
+        self.assertEqual(self.selected(), "/dev/sdd")
+
+    def test_manual_choice_ends_the_notice(self):
+        x = self.plug(fake_disk("/dev/sdb", "X1", maj_min="8:16"), 1)
+        y = self.plug(fake_disk("/dev/sdc", "Y1", maj_min="8:32"), 2)
+        self.refresh(x, y)
+        self.choose("/dev/sdc")
+        self.refresh(x)
+        self.assert_lost_notice()
+        self.choose("/dev/sdb")
+        self.assertEqual(self.selected(), "/dev/sdb")
+        self.assertTrue(self.window.device_notice.isHidden())
+        self.assertFalse(self.window.device_detail.isHidden())
+        self.assertEqual(self.window.status_label.text(), "Készen áll.")
+        self.assertEqual(self.window._status_state, "idle")
+        # The lost drive returning later does not take the selection back.
+        self.refresh(x, self.plug(fake_disk("/dev/sdd", "Y1", maj_min="8:48"), 4))
+        self.assertEqual(self.selected(), "/dev/sdb")
+
+    def test_refresh_button_keeps_the_selection(self):
+        calls = []
+        self.window.refresh_devices = lambda *args, **kwargs: calls.append((args, kwargs))
+        self.window.refresh_button.setEnabled(True)
+        self.window.refresh_button.click()
+        self.assertEqual(calls, [((), {"preserve_selection": True})])
+
+    # -- the confirmation dialog --------------------------------------------
+    def start_with_drive_vanishing_in_confirmation(self, vanish):
+        x = self.plug(fake_disk("/dev/sdb", "X1", maj_min="8:16"), 1)
+        y = self.plug(fake_disk("/dev/sdc", "Y1", maj_min="8:32"), 2)
+        self.refresh(x, y)
+        self.choose("/dev/sdc")
+        image = Path(tempfile.mkdtemp(prefix="bmk-test-")) / "linux.img"
+        image.write_bytes(b"\0" * 1024)
+        self.window.select_mode("raw")
+        self.window.iso_edit.setText(str(image))
+
+        def confirm(*_args):
+            if vanish:
+                self.refresh(x)  # the timer refreshes behind the modal dialog
+            return True
+
+        with patch.object(gui.MainWindow, "confirm", side_effect=confirm), patch.object(
+            gui.QMessageBox, "warning"
+        ) as warning, patch.object(gui.QMessageBox, "critical") as critical, patch.object(
+            gui, "PRIVILEGED_WRAPPER", Path("/nonexistent/bmk-test-wrapper")
+        ):
+            self.window.start_operation()
+        return warning, critical
+
+    def test_drive_vanishing_during_confirmation_stops_before_pkexec(self):
+        warning, _critical = self.start_with_drive_vanishing_in_confirmation(True)
+        warning.assert_called_once()
+        self.assertEqual(warning.call_args.args[1], gui.gui_text("gui.device.changed_title"))
+        self.assertEqual(warning.call_args.args[2], gui.gui_text("gui.device.changed_during_confirmation"))
+        self.assertIsNone(self.window.process)
+
+    def test_unchanged_drive_passes_the_check_after_confirmation(self):
+        warning, critical = self.start_with_drive_vanishing_in_confirmation(False)
+        warning.assert_not_called()
+        critical.assert_called_once()  # the next check: the test wrapper path does not exist
+        self.assertIsNone(self.window.process)
+
+
+class RawIa32WarningTests(unittest.TestCase):
+    """RAW mode hint for an image with only a 32-bit UEFI loader (smaller
+    proposals): shown under the image, never blocks the write."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.qt_app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        patcher = patch.object(QProcess, "start")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.window = gui.MainWindow()
+        self.window.refresh_timer.stop()
+        self.window.lsblk_timeout_timer.stop()
+        self.addCleanup(self.window.deleteLater)
+        self.image = Path(tempfile.mkdtemp(prefix="bmk-test-")) / "linux32.img"
+        self.image.write_bytes(b"\0" * 4096)
+
+    def inspect(self, ia32_only):
+        with patch.object(gui, "is_windows_install_iso", return_value=False), patch.object(
+            gui, "ia32_only_uefi_loader", return_value=ia32_only
+        ) as probe:
+            self.window.inspect_image(str(self.image))
+        probe.assert_called_once()
+
+    def test_warning_appears_in_raw_mode_and_goes_with_another_image(self):
+        warning = gui.gui_text("gui.mode.raw_ia32_only")
+        label = self.window.image_warning
+        self.window.select_mode("raw")
+        self.inspect(True)
+        self.assertEqual(label.text(), warning)
+        self.assertFalse(label.isHidden())
+        self.assertTrue(label.wordWrap())
+        self.assertEqual(label.property("state"), "warning")
+        self.window.select_mode("windows")
+        self.assertTrue(label.isHidden())
+        self.window.select_mode("raw")
+        self.assertFalse(label.isHidden())
+        self.inspect(False)
+        self.assertTrue(label.isHidden())
+        self.assertNotIn(warning, self.window.mode_description.text())
+
+    def test_the_hint_does_not_block_the_write(self):
+        self.window.select_mode("raw")
+        self.inspect(True)
+        self.window.iso_edit.setText(str(self.image))
+        self.window.current_device = {"path": "/dev/sdx", "size": 8 * 1024 ** 3, "partitions": [], "mounts": []}
+        with patch.object(gui.MainWindow, "confirm", return_value=False) as confirm, patch.object(
+            gui.QMessageBox, "warning"
+        ) as warning, patch.object(gui.QMessageBox, "critical") as critical:
+            self.window.start_operation()
+        warning.assert_not_called()
+        critical.assert_not_called()
+        confirm.assert_called_once()
+
+
+class WindowsInstallerStateTests(unittest.TestCase):
+    """Windows mode with an ISO that 7z lists without an install image: the
+    write is blocked before the password prompt; an ISO 7z cannot list is
+    left to the worker with a note (fake 7z results, offscreen)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.qt_app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        patcher = patch.object(QProcess, "start")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.window = gui.MainWindow()
+        self.window.refresh_timer.stop()
+        self.window.lsblk_timeout_timer.stop()
+        self.addCleanup(self.window.deleteLater)
+        self.window.current_device = {"path": "/dev/sdx", "size": 16 * 1024 ** 3, "model": "M", "serial": "S",
+                                      "wwn": "", "tran": "usb", "rm": True, "maj_min": "8:16", "diskseq": "1",
+                                      "by_id": "", "partitions": [], "mounts": []}
+        self.image = Path(tempfile.mkdtemp(prefix="bmk-test-")) / "image.iso"
+        self.image.write_bytes(b"\0" * 4096)
+
+    def choose(self, state):
+        with patch.object(gui, "is_windows_install_iso", return_value=state == "windows"), patch.object(
+            gui, "windows_installer_state", return_value=state
+        ), patch.object(gui, "windows_uefi_block", return_value=None), patch.object(
+            gui, "ia32_only_uefi_loader", return_value=False
+        ):
+            self.window.inspect_image(str(self.image))
+            self.window.iso_edit.setText(str(self.image))
+        self.window.update_boot_mode_controls()
+
+    def test_not_a_windows_installer_blocks_the_windows_mode_only(self):
+        window = self.window
+        window.select_mode("windows")
+        self.choose("not_windows")
+        self.assertFalse(window.start_button.isEnabled())
+        self.assertEqual(window.mode_description.text(), gui.gui_text("gui.mode.windows_not_installer"))
+        self.assertEqual(window.mode_description.property("state"), "warning")
+        self.assertFalse(window.boot_mode_combo.isEnabled())
+        self.assertEqual(window.boot_mode_combo.currentData(), "uefi")
+        window.select_mode("raw")
+        self.assertTrue(window.start_button.isEnabled())
+        self.assertNotEqual(window.mode_description.property("state"), "warning")
+        window.select_mode("windows")
+        self.assertFalse(window.start_button.isEnabled())
+
+    def test_start_operation_stops_before_the_password_prompt(self):
+        window = self.window
+        window.select_mode("windows")
+        self.choose("not_windows")
+        with patch.object(gui.MainWindow, "confirm") as confirm, patch.object(gui.QMessageBox, "warning") as warning:
+            window.start_operation()
+        confirm.assert_not_called()
+        warning.assert_called_once()
+        self.assertEqual(warning.call_args.args[1], gui.gui_text("gui.mode.windows_not_installer_title"))
+        self.assertIsNone(window.process)
+
+    def test_unknown_iso_is_left_to_the_worker_with_a_note(self):
+        window = self.window
+        window.select_mode("windows")
+        self.choose("unknown")
+        self.assertTrue(window.start_button.isEnabled())
+        self.assertTrue(window.mode_description.text().endswith(gui.gui_text("gui.mode.windows_unverified")))
+        with patch.object(gui.MainWindow, "confirm", return_value=False) as confirm, patch.object(
+            gui.QMessageBox, "warning"
+        ) as warning:
+            window.start_operation()
+        warning.assert_not_called()
+        confirm.assert_called_once()
+
+    def test_windows_installer_is_unchanged(self):
+        window = self.window
+        window.select_mode("windows")
+        self.choose("windows")
+        self.assertTrue(window.start_button.isEnabled())
+        self.assertNotIn(gui.gui_text("gui.mode.windows_unverified"), window.mode_description.text())
+        self.assertNotEqual(window.mode_description.property("state"), "warning")
 
 
 if __name__ == "__main__":

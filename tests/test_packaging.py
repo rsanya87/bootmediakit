@@ -195,7 +195,7 @@ class SingleVersionSourceTests(unittest.TestCase):
 
 
 class TestCommandDocumentationTests(unittest.TestCase):
-    COMPILE = "-m py_compile app.py worker.py iso_utils.py ui_helpers.py theme.py fetch_uefi_ntfs.py version.py"
+    COMPILE = "-m py_compile app.py worker.py iso_utils.py ui_helpers.py theme.py diagnostics.py fetch_uefi_ntfs.py version.py"
     SHELL_SYNTAX = "bash -n install.sh uninstall.sh bootmediakit-worker"
     UNIT = "QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests -v"
     SHELLCHECK = "shellcheck -S warning install.sh uninstall.sh bootmediakit-worker"
@@ -293,6 +293,41 @@ class TestCommandDocumentationTests(unittest.TestCase):
         self.assertIn("sys.exit(", check_step)
         self.assertLess(after.index("python3 -I -c"), after.index(self.CI_INTEGRATION))
 
+    def test_ci_integration_step_fails_on_any_skip_and_is_summarised(self):
+        workflow = (ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8")
+        step = workflow.split("- name: Run loop-device integration tests as root", 1)[1].split("- name:", 1)[0]
+        self.assertIn("set -o pipefail", step)
+        self.assertIn(self.CI_INTEGRATION + ' 2>&1 | tee "$RUNNER_TEMP/integration-tests.log"', step)
+        self.assertIn("skipped=", step)
+        self.assertIn("exit 1", step)
+        self.assertNotRegex(step, r"discover[^\n]*(-k|-p|--pattern)")
+        summary = workflow.split("- name: Summarise loop-device integration tests", 1)
+        self.assertEqual(len(summary), 2, msg="hiányzik az integrációs tesztek összegzése")
+        summary_step = summary[1].split("- name:", 1)[0]
+        self.assertIn("if: always()", summary_step)
+        self.assertIn('tests/ci_test_summary.py "$RUNNER_TEMP/integration-tests.log"', summary_step)
+        self.assertIn("--fail-on-skip", summary_step)
+        unit_summary = workflow.split("- name: Summarise unit and offscreen GUI tests", 1)
+        self.assertEqual(len(unit_summary), 2, msg="hiányzik az egységtesztek összegzése")
+        self.assertIn('tests/ci_test_summary.py "$RUNNER_TEMP/unit-tests.log"', unit_summary[1].split("- name:", 1)[0])
+
+    def test_ci_installs_ovmf_and_lists_its_firmware_files(self):
+        workflow = (ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8")
+        install = workflow.split("- name: Install system and Python test dependencies", 1)[1].split("- name:", 1)[0]
+        self.assertRegex(install, r"packages=\"[^\"]*\bovmf\b")
+        self.assertRegex(install, r"packages=\"[^\"]*\bqemu-system-x86\b")
+        listing = workflow.split("- name: Show the OVMF firmware chosen by the boot test and its package", 1)
+        self.assertEqual(len(listing), 2)
+        step = listing[1].split("- name:", 1)[0]
+        # The same selection as the test, the owner of its files, and a
+        # failure when nothing is found.
+        self.assertIn("tests/integration/test_loop_windows_uefi_ovmf.py --print-firmware", step)
+        self.assertIn('test -n "$chosen"', step)
+        self.assertIn("dpkg -S $chosen", step)
+        self.assertIn('dpkg -L "$owner"', step)
+        self.assertLess(workflow.index("- name: Show the OVMF firmware chosen by the boot test and its package"),
+                        workflow.index("- name: Run loop-device integration tests as root"))
+
     def test_ci_retries_package_installs_but_still_fails_closed(self):
         workflow = (ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8")
         self.assertRegex(workflow, r"\n    timeout-minutes: \d+\n    steps:")
@@ -328,11 +363,14 @@ class NoVersionNumberInPythonFilesTests(unittest.TestCase):
 
     SingleVersionSourceTests only looks for the current version; this guard
     also catches older and future ones (a comment once named an old release).
-    It uses the same boundaries as that guard, so longer number sequences such
-    as 0.0.0.0 or 10.0.1.0 are not matched.
+    Longer number sequences such as 0.0.0.0 or 10.0.1.0 are not matched, but
+    a version followed by a dot and a non-digit is (a file name such as
+    docs/history/<version>.md, or a version at the end of a sentence): a
+    comment once named a history file that the earlier boundary (no dot of
+    any kind after the version) let through.
     """
 
-    PATTERN = re.compile(r"(?<![\d.])v?0\.\d+\.\d+(?![\d.])")
+    PATTERN = re.compile(r"(?<![\d.])v?0\.\d+\.\d+(?!\d|\.\d)")
     # Justified exceptions only: (path relative to the repository, exact
     # matched text, reason). The list may only shrink: MAX_EXCEPTIONS is the
     # length it had when the guard was added, and a stale entry fails.
@@ -374,10 +412,12 @@ class NoVersionNumberInPythonFilesTests(unittest.TestCase):
             return ".".join(parts)
 
         for text in (f"({v('0', '4', '0')} T3)", "v" + v("0", "3", "0"), v("0", "1", "2") + ";",
-                     f"a {v('0', '8', '0')}-tól"):
+                     f"a {v('0', '8', '0')}-tól", "docs/history/" + v("0", "5", "0") + ".md",
+                     v("0", "4", "0") + ".md):", "release " + v("0", "6", "0") + ".", v("0", "2", "1") + ".txt"):
             self.assertRegex(text, self.PATTERN)
         for text in (v("0", "0", "0", "0"), v("10", "0", "1", "0"), v("10", "3", "0"), v("192", "0", "2", "1"),
-                     v("1", "0", "0"), v("0", "3"), "PySide6 " + v("6", "12", "0")):
+                     v("1", "0", "0"), v("0", "3"), "PySide6 " + v("6", "12", "0"),
+                     v("0", "0", "0", "0") + ".md", "//" + v("10", "0", "0", "5") + "/Kozos", v("0", "1", "2", "3") + "."):
             self.assertNotRegex(text, self.PATTERN)
 
 
@@ -489,6 +529,94 @@ class DependencyDocumentationTests(unittest.TestCase):
             for package in packages:
                 self.assertIn(f"`{package}`", text, msg=f"{document}: hiányzik: {package}")
 
+    # -- the dependency table in docs/TESTING (T4) ------------------------
+    SUBSECTIONS = {"docs/TESTING.md": ("Dependencies", "Runtime", "Tests", "CI"),
+                   "docs/TESTING.hu.md": ("Függőségek", "Futásidő", "Tesztek", "CI")}
+    BASE_SYSTEM = {"systemd", "coreutils", "python"}
+
+    def dependency_section(self, document):
+        title = self.SUBSECTIONS[document][0]
+        text = (ROOT / document).read_text(encoding="utf-8")
+        self.assertIn(f"### {title}\n", text, msg=document)
+        return text.split(f"### {title}\n", 1)[1].split("\n### ", 1)[0]
+
+    def table(self, document, block):
+        names = self.SUBSECTIONS[document]
+        section = self.dependency_section(document)
+        part = section.split(f"#### {names[block]}\n", 1)[1].split("\n#### ", 1)[0]
+        rows = [line for line in part.splitlines() if line.startswith("| ") and not line.startswith("|---")]
+        return [[re.findall(r"`([^`]+)`", cell) for cell in row.strip("|").split("|")] for row in rows[1:]]
+
+    def code_programs(self):
+        """Programs the code requires: require_programs, WINDOWS_BIOS_PROGRAMS,
+        GRUB, pkexec for the GUI and the interpreter."""
+        import ast
+
+        tree = ast.parse((ROOT / "worker.py").read_text(encoding="utf-8"))
+        programs = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "require_programs":
+                programs.update(n.value for n in ast.walk(node.args[0])
+                                if isinstance(n, ast.Constant) and isinstance(n.value, str))
+            if isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "WINDOWS_BIOS_PROGRAMS" for t in node.targets):
+                programs.update(n.value for n in ast.walk(node.value) if isinstance(n, ast.Constant))
+        self.assertIn('"/usr/bin/pkexec"', (ROOT / "app.py").read_text(encoding="utf-8"))
+        self.assertIn('"grub-install"', (ROOT / "ui_helpers.py").read_text(encoding="utf-8"))
+        return programs | {"grub-install", "pkexec", "python3", "mount -t ntfs-3g"}
+
+    def test_runtime_table_covers_every_program_the_code_requires(self):
+        listed = {program for row in self.table("docs/TESTING.md", 1) for program in row[0]}
+        self.assertEqual(self.code_programs() - listed, set())
+
+    def test_runtime_table_packages_are_the_installer_s_plus_the_base_system(self):
+        rows = self.table("docs/TESTING.md", 1)
+        installed = {row[1][0] for row in rows if row[2] == ["install.sh"]}
+        base = {row[1][0] for row in rows if row[2] == []}
+        self.assertEqual(installed, set(self.installed_packages()))
+        self.assertEqual(base, self.BASE_SYSTEM)
+
+    def test_ci_block_is_the_workflow_s_package_list(self):
+        workflow = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
+        packages = re.search(r'packages="([^"]+)"', workflow).group(1).split()
+        for document in self.SUBSECTIONS:
+            with self.subTest(document=document):
+                block = self.dependency_section(document).split("```text\n", 1)[1].split("```", 1)[0]
+                self.assertEqual(block.split(), packages)
+                ubuntu = {name for row in self.table(document, 2) for name in row[2]}
+                self.assertEqual(set(packages) - {"PySide6"} - ubuntu, set(),
+                                 msg="CI-csomag a teszttáblázat Ubuntu-oszlopa nélkül")
+
+    def test_dependency_tables_match_in_both_languages(self):
+        for block in (1, 2):
+            english = [[cell for cell in row if cell] for row in self.table("docs/TESTING.md", block)]
+            hungarian = [[cell for cell in row if cell] for row in self.table("docs/TESTING.hu.md", block)]
+            self.assertEqual(english, hungarian, msg=f"blokk {block}")
+
+    def test_contributing_names_every_test_package(self):
+        packages = {name for row in self.table("docs/TESTING.md", 2) for name in row[1]}
+        for document in ("CONTRIBUTING.md", "CONTRIBUTING.hu.md"):
+            text = (ROOT / document).read_text(encoding="utf-8")
+            for package in sorted(packages):
+                self.assertIn(f"`{package}`", text, msg=f"{document}: hiányzik: {package}")
+
+    def test_manual_check_tools_are_not_dependencies(self):
+        for name in ("install.sh", ".github/workflows/tests.yml", "README.md", "README.hu.md",
+                     "CONTRIBUTING.md", "CONTRIBUTING.hu.md"):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            for tool in ("mtools", "sbsigntools"):
+                self.assertNotIn(tool, text, msg=name)
+        for document in self.SUBSECTIONS:
+            for block in (1, 2):
+                cells = {name for row in self.table(document, block) for cell in row for name in cell}
+                self.assertEqual(cells & {"mtools", "sbsigntools"}, set())
+
+    def test_readmes_and_contributing_link_the_table(self):
+        for name, target in (("README.md", "docs/TESTING.md#dependencies"),
+                             ("README.hu.md", "docs/TESTING.hu.md#függőségek"),
+                             ("CONTRIBUTING.md", "docs/TESTING.md#dependencies"),
+                             ("CONTRIBUTING.hu.md", "docs/TESTING.hu.md#függőségek")):
+            self.assertIn(f"]({target})", (ROOT / name).read_text(encoding="utf-8"), msg=name)
+
     def test_wimlib_is_not_a_dependency(self):
         # Removed together with the WIM splitting (see CHANGELOG.md); CONTRIBUTING.md says so.
         for name in ("install.sh", "README.md", "README.hu.md", "docs/TESTING.md", "docs/TESTING.hu.md"):
@@ -525,6 +653,39 @@ class LegacyBiosPackagingTests(unittest.TestCase):
             capture_output=True, text=True, check=True,
         )
         self.assertTrue(result.stdout.startswith("100755 "), msg=result.stdout)
+
+    def test_uninstaller_is_stored_as_executable(self):
+        # T1: it used to be 100644, so ./uninstall.sh did not run.
+        if not (ROOT / ".git").exists() or shutil.which("git") is None:
+            self.skipTest("nem git munkapéldány")
+        result = subprocess.run(
+            ["git", "-C", str(ROOT), "ls-files", "--stage", "uninstall.sh"],
+            capture_output=True, text=True, check=True,
+        )
+        self.assertTrue(result.stdout.startswith("100755 "), msg=result.stdout)
+
+    def test_readmes_describe_the_uninstall_and_the_kept_packages(self):
+        sections = {"README.md": "## Uninstall", "README.hu.md": "## Eltávolítás"}
+        for readme, heading in sections.items():
+            with self.subTest(readme=readme):
+                text = self.read(readme)
+                self.assertIn(heading + "\n", text)
+                section = text.split(heading, 1)[1].split("\n## ", 1)[0]
+                for needle in ("./uninstall.sh", "bash uninstall.sh", "~/.config/BootMediaKit",
+                               "sudo pacman -D --asdeps 7zip", "pacman -Qdtq"):
+                    self.assertIn(needle, section)
+                self.assertIn("pacman -D --asexplicit", text.split(heading, 1)[0])
+
+    def test_installer_marks_the_installed_packages_explicit(self):
+        lines = self.read("install.sh").splitlines()
+        install = [index for index, line in enumerate(lines) if line.startswith("pacman -S --needed ")]
+        explicit = [index for index, line in enumerate(lines) if line.startswith("pacman -D -q --asexplicit ")]
+        self.assertEqual((len(install), len(explicit)), (1, 1))
+        self.assertLess(install[0], explicit[0])
+        self.assertEqual(
+            lines[install[0]].split()[3:], lines[explicit[0]].split()[4:],
+            msg="a --asexplicit listának a telepített csomaglistával kell egyeznie",
+        )
 
     def test_readmes_list_grub_with_the_host_boot_loader_note(self):
         english = self.read("README.md")

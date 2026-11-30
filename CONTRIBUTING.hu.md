@@ -26,12 +26,12 @@ A felhasználóknak és a közreműködőknek szóló dokumentumok angolul (ered
 
 ## Fejlesztői környezet
 
-A jelenlegi alap Arch-alapú Linuxot céloz. A futási függőségek azok az Arch-csomagok, amelyeket az `install.sh` telepít, és mindkét README felsorol: `pyside6`, `util-linux`, `parted`, `ntfs-3g`, `ntfsprogs`, `dosfstools`, `polkit`, `7zip` és `grub` (csak a `grub-install` és az i386-pc modulok, a Windows Legacy BIOS módhoz). A `wimlib` a 0.1.2 óta nincs használatban (nincs WIM-darabolás). A tesztekhez ezen felül a DejaVu Sans és a Noto Sans betűtípus kell (Arch: `ttf-dejavu`, `noto-fonts`), a `shellcheck`, a `desktop-file-utils`, és az integrációs tesztek QEMU-s indítási próbáihoz a `qemu-system-x86_64` (Arch: `qemu-system-x86`).
+A jelenlegi alap Arch-alapú Linuxot céloz. A futási függőségek azok az Arch-csomagok, amelyeket az `install.sh` telepít, és mindkét README felsorol: `pyside6`, `util-linux`, `parted`, `ntfs-3g`, `ntfsprogs`, `dosfstools`, `polkit`, `7zip` és `grub` (csak a `grub-install` és az i386-pc modulok, a Windows Legacy BIOS módhoz). A `wimlib` a 0.1.2 óta nincs használatban (nincs WIM-darabolás). A tesztekhez ezen felül a DejaVu Sans és a Noto Sans betűtípus kell (Arch: `ttf-dejavu`, `noto-fonts`), a `shellcheck`, a `desktop-file-utils`, az integrációs tesztekhez a `mkfs.ext4` (Arch: `e2fsprogs`), és azok QEMU-s indítási próbáihoz a `qemu-system-x86_64` (Arch: `qemu-system-x86`). A futásidejű, a teszt- és a CI-függőségek teljes táblázata: [docs/TESTING.hu.md](docs/TESTING.hu.md#függőségek).
 
 ## Tesztek
 
 ```bash
-python3 -m py_compile app.py worker.py iso_utils.py ui_helpers.py theme.py fetch_uefi_ntfs.py version.py
+python3 -m py_compile app.py worker.py iso_utils.py ui_helpers.py theme.py diagnostics.py fetch_uefi_ntfs.py version.py
 bash -n install.sh uninstall.sh bootmediakit-worker
 QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests -v
 ```
@@ -42,13 +42,13 @@ A GUI-tesztekhez `PySide6` kell. A CI ezen felül a `shellcheck -S warning insta
 sudo -E env BMK_INTEGRATION=1 QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests/integration -v
 ```
 
-A Windows Legacy BIOS pendrive QEMU/SeaBIOS-os indítási próbájával együtt, ahogy a CI is futtatja:
+A Windows Legacy BIOS pendrive QEMU/SeaBIOS-os és a Windows UEFI pendrive QEMU/OVMF-es (Secure Boot nélküli) indítási próbájával együtt, ahogy a CI is futtatja:
 
 ```bash
 sudo -E env BMK_INTEGRATION=1 BMK_QEMU=1 QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests/integration -v
 ```
 
-A követelményeiket és a kihagyási feltételeiket, valamint egy kész pendrive csak olvasó kézi QEMU-próbáját lásd a `docs/TESTING.hu.md`-ben. Az alkalmazás verziószáma csak a `version.py`-ban él; csak egy kiadási commit változtathatja meg.
+Az OVMF-próbához QEMU firmware-leírókkal érkező OVMF-firmware kell (Arch: `edk2-ovmf`; Ubuntu CI: `ovmf`, amelynek firmware-fájljai az általa behúzott `ovmf-generic` csomagból jönnek). A követelményeiket és a kihagyási feltételeiket, valamint egy kész pendrive csak olvasó kézi QEMU-próbáját lásd a `docs/TESTING.hu.md`-ben. Az alkalmazás verziószáma csak a `version.py`-ban él; csak egy kiadási commit változtathatja meg.
 
 Ne állítsd, hogy egy fizikai eszközzel vagy a Windows Setuppal kapcsolatos hiba javítva van, pusztán egységtesztek alapján. Valódi USB-írási tesztet csak eldobható adathordozón végezz.
 

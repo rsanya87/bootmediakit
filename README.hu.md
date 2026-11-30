@@ -4,11 +4,12 @@
 
 **BootMediaKit** egy grafikus, nyílt forráskódú Linuxos USB-készítő. A grafikus felület Python és PySide6 alapú; a lemezre írást külön, root tulajdonú wrapperen és saját Polkit-szabályon át indított, izolált Python worker végzi.
 
-**Verzió:** `0.5.0` (stabil kiadás, 2026-11-28)  
+**Verzió:** `0.6.0` (stabil kiadás, 2026-11-30)  
 **Elsődleges platform:** Arch Linux család (elsőként CachyOS)  
-**Az alkalmazás licence:** GNU GPL-3.0-only
+**Az alkalmazás licence:** GNU GPL-3.0-only  
+Copyright (C) 2026 rsanya87
 
-> A 0.5.0 a Windows 7 és Windows 8.1 telepítőket külön-külön ellenőrzi, és csak azt ígéri, amit mértünk (lásd: [Kipróbált Windows-verziók](#kipróbált-windows-verziók)): Windows 7 SP1 csak Legacy BIOS módban, Windows 8.1 with Update x64 Legacy BIOS és UEFI módban, Windows 8.1 x86 csak Legacy BIOS módban. A felület a jelszókérés előtt megvizsgálja az ISO-t, és Windows 7-nél, 32 bites Windowsnál és `efi/boot/bootx64.efi` nélküli ISO-nál fel sem kínálja az UEFI módot; a darabolt telepítőképet (`install.swm`) is felismeri. A három írási mód (Linux DD/RAW, Windows UEFI, Windows Legacy BIOS) nem változott, ezt a writer-ujjlenyomat tesztek mutatják. Az automatizált GitHub Actions ellenőrzések sikeresek (418 egység-, csomagolási és offscreen GUI-teszt; 10 rootként futó loop-eszközös integrációs teszt, köztük a Legacy pendrive QEMU/SeaBIOS alatti indítása), és az egységtesztek a fejlesztő CachyOS gépén is sikeresek. A 0.5.0-val fizikailag ellenőrizve a fő gépen: Linux Mint DD/RAW pendrive (UEFI és Legacy BIOS), Windows UEFI (Windows 10/11) és Windows Legacy pendrive, valamint a felület a 880×550-es minimumon; a Windows 7 és 8.1 eredményei virtuális gépből és két fizikai gépről származnak. Ezek a teszteredmények a kipróbált konfigurációkra vonatkoznak, nem általános kompatibilitási garanciát. A BootMediaKit nem teljes Rufus-funkciópótlás.
+> A 0.6.0 a csomagolás előtt lezárja a megbízhatósági és biztonsági regressziókat; új írási módot nem ad. A Windows UEFI írás törli a védő MBR rendszerbetöltő-kód területét, így egy korábbi Legacy írás GRUB-ja nem marad meg; a kiválasztott célmeghajtó sosem vált át másik meghajtóra; a felület a jelszókérés előtt nem indít Windows módú írást olyan ISO-val, amely biztosan nem Windows-telepítő; a telepítő egészében cseréli az alkalmazást, a csomagjait kifejezetten telepítettnek jelöli, és van tesztelt eltávolító; egy diagnosztikai ablak személyes adat nélküli jelentést készít. A Linux RAW író nem változott. Az automatizált GitHub Actions ellenőrzések sikeresek (534 egység-, csomagolási és offscreen GUI-teszt; 15 rootként futó loop-eszközös integrációs teszt, köztük a Legacy pendrive QEMU/SeaBIOS alatti és a Windows UEFI pendrive Secure Boot nélküli QEMU/OVMF alatti indítása). A 0.6.0-val fizikailag ellenőrizve: Windows 11 26H2 aktív Secure Boot mellett három gépen (lásd: [Secure Boot](#secure-boot)), teljes Windows-telepítés Legacy pendrive-ról, hálózati megosztásról kiírt Linux RAW pendrive UEFI és Legacy BIOS módban indítva, valamint a felület KDE Plasma/Wayland alatt. Ezek a teszteredmények a kipróbált konfigurációkra vonatkoznak, nem általános kompatibilitási garanciát. A BootMediaKit nem teljes Rufus-funkciópótlás.
 
 ## Jelenlegi funkciók
 
@@ -23,7 +24,7 @@
 - Világos/sötét megjelenés, amely a rendszert követi (ha az nem állapítható meg, sötét), jobb felül nap/hold gyorsváltóval; a gomb menüje visszaállítja a rendszer szerinti módot.
 - Élő elteltidő-kijelzés a pendrive készítésének tényleges futási idejéről.
 - Saját BootMediaKit alkalmazásikon az ablakhoz, a tálcához és az alkalmazásmenühöz.
-- Jól olvasható meghajtóadatok sötét KDE témán; a partíciók teljes listája a kis `i` információs ikon fölé húzott egérmutatóval jelenik meg.
+- A meghajtóadatok világos és sötét módban is jól olvashatók (KDE Plasma, GNOME, XFCE, Cinnamon, MATE és LXQt alatt ellenőrizve); a partíciók teljes listája a kis `i` információs ikon fölé húzott egérmutatóval jelenik meg.
 
 - ISO, IMG, BIN és RAW lemezképek közvetlen kiírása.
 - Nyers lemezkép írása után opcionális teljes visszaolvasás.
@@ -54,11 +55,13 @@ A tiszta UEFI:NTFS segédképet a telepítő a Rufus hivatalos GitHub-forrásáb
 
 A Windows ISO fájljai eredeti formában kerülnek az NTFS partícióra. Így a FAT32 4 GiB-os fájlkorlátja nem érvényesül, és az ESD/WIM képfájlt sem kell módosítani. CachyOS-on a program először a Linux kernel NTFS3 driverét használja; ha az nem érhető el vagy nem tudja csatolni a kötetet, az ntfs-3g a kompatibilitási tartalék. A fájlok kiírása után csak a cél USB fájlrendszerét szinkronizálja. Kikapcsolt SHA-256 módban először kernel-assisted `copy_file_range`, majd szükség esetén `sendfile` másolást próbál használni. Csak akkor vált a biztonságos streamelt másolásra, ha egyik gyors útvonal sem támogatott. A teljes SHA-256 visszaolvasás a teljes adatmennyiséget újra elolvassa, ezért lassabb USB 2.0 pendrive-oknál jelentős időt adhat hozzá; emiatt alapértelmezésben kikapcsolt, de opcionálisan kérhető.
 
+**Fontos:** a Windows UEFI (GPT) módban készült pendrive csak UEFI módban indul; az a gép, amely Legacy BIOS/CSM módban indítja, nem indul róla. Az UEFI mód törli a pendrive első szektorának BIOS-os boot-kód területét, azt is, amit egy korábbi Legacy-írás ott hagyott. Az egyetlen mért gépen (Lenovo G565, BIOS mód, 2026-11-29) a gép néhány másodpercig várt, üzenet nélkül, majd a belső lemezéről indult; más firmware másképp viselkedhet (például megállhat vagy újraindulhat). Legacy BIOS-os géphez a Legacy BIOS (MBR) mód való.
+
 ### Secure Boot
 
 A Rufus által közzétett UEFI:NTFS segédkép tartalmaz Secure Boot aláírású x64 UEFI:NTFS összetevőket. Ez **nem jelent minden gépen garantált Secure Boot kompatibilitást**: a firmware tanúsítványtárolója, a Microsoft harmadik féltől származó UEFI CA beállítása és a visszavonási lista eltérhet. Egyes gépeken engedélyezni kell a harmadik féltől származó UEFI tanúsítványokat, más esetben a firmware visszautasíthat egy visszavont aláírást. A BootMediaKit nem kapcsolja ki a Secure Bootot és nem módosít firmware-beállításokat.
 
-A kiadás fizikai tesztje során a normál Windows 11 26H2 x64 telepítő Secure Boot kikapcsolt és bekapcsolt állapotában is eljutott a Windows Telepítő partícióválasztó képernyőjéig. A telepítés ezen túl nem folytatódott. Ez kizárólag a tesztelt firmware-en megfigyelt eredmény; más alaplapok és UEFI firmware-ek eltérően viselkedhetnek.
+Mérve 2026-11-30-án a hivatalos Windows 11 26H2 x64 ISO-val, Windows UEFI módban, a BootMediaKit 0.6.0 kiadásjelölt buildjével, aktív Secure Boot mellett (user mód, a firmware-ben ellenőrizve): egy Gigabyte AX370-Gaming K5 alaplapon (BIOS F54e) a pendrive-ról indított teljes telepítés eljutott a Windows beállítási (OOBE) szakaszáig; egy ASRock B550M Phantom Gaming 4 és egy ASRock B650M-HDV/M.2 alaplapon a Windows Telepítő elindult a pendrive-ról, és eljutott a lemezválasztóig. Más firmware, más kulcsok vagy egy későbbi visszavonás eltérő eredményt adhat; csak ezek a gépek és ez a dátum mért.
 
 ## Windows Legacy BIOS/MBR – hogyan működik?
 
@@ -79,7 +82,7 @@ A BootMediaKit ekkor MBR partíciós táblát készít egyetlen aktív NTFS part
 - Windows To Go, FreeDOS, Linux persistence és Windows 11 telepítő testreszabása még nincs.
 - A jelenlegi elrendezés 512 bájtos logikai szektorú USB-meghajtót igényel.
 - A telepítőszkript egyelőre Arch-alapú rendszereket támogat; Debian/Ubuntu és Fedora későbbi fejlesztési cél.
-- A Windows 10 és Windows 11 IoT Enterprise LTSC x64 UEFI telepítése a tesztelt rendszeren sikeresen befejeződött. A normál Windows 11 26H2 x64 ISO Secure Boot be- és kikapcsolt állapotában is eljutott a partícióválasztó képernyőig; a telepítés további része nem lett igazolva.
+- A Windows 10 és Windows 11 IoT Enterprise LTSC x64 UEFI telepítése a tesztelt rendszeren sikeresen befejeződött. Aktív Secure Boot mellett a hivatalos Windows 11 26H2 x64 ISO teljes telepítése a [Secure Boot](#secure-boot) részben felsorolt három gép közül az egyiken eljutott a beállítási (OOBE) szakaszig, a másik kettőn a Windows Telepítő a lemezválasztóig jutott (2026-11-30).
 - A fájl-ellenőrzés a másolt fájlok méretét és SHA-256 hashét ellenőrzi. Az ISO eredetiségét vagy kiadói aláírását nem vizsgálja.
 - Az automatikus világos/sötét mód a Qt jelzését követi. GNOME alatt a Qt ezt a GTK-téma nevéből veheti: sötét GTK-témánál (például `adw-gtk3-dark`) az Automatikus mód akkor is sötét, ha a GNOME Beállításokban a világos megjelenés van kiválasztva (GNOME 51.1 alatt mérve). A menü kézi Világos/Sötét módja ezt felülírja.
 
@@ -93,7 +96,7 @@ A Windows-támogatás csak az alábbi kombinációkra vonatkozik. A méréseket 
 - **Windows 8 (8.1 nélkül):** nem próbáltuk ki.
 - **Secure Boot:** Windows 7 és Windows 8.1 adathordozóval nem tesztelt.
 
-A részletes jegyzőkönyv: [docs/progress.md](docs/progress.md), az ISO-k listája: [docs/TESTING.hu.md](docs/TESTING.hu.md).
+A részletes jegyzőkönyv: [docs/history/0.5.0.md](docs/history/0.5.0.md), az ISO-k listája: [docs/TESTING.hu.md](docs/TESTING.hu.md).
 
 ## Telepítés Arch-alapú Linuxon
 
@@ -122,12 +125,33 @@ Szükséges Arch csomagok:
 - `7zip` — Windows ISO felismerése
 - `grub` — a `grub-install` és az i386-pc modulok a Windows Legacy BIOS módhoz. A BootMediaKit csak ezeket használja, és a `grub-install`-t kizárólag a kiválasztott pendrive-ra futtatja. A csomag telepítése **nem** módosítja a gép saját rendszerbetöltőjét. A csomag telepítés utáni üzenete a `grub-install` és a `grub-mkconfig` futtatását javasolja; ez a gép saját rendszerbetöltőjére vonatkozik, a BootMediaKit-hez nem kell.
 
+A futásidejű, a teszt- és a CI-függőségek teljes táblázata, azzal együtt, hogy melyik csomag melyik programot adja: [docs/TESTING.hu.md](docs/TESTING.hu.md#függőségek).
+
 Az íráshoz a polkit szolgáltatás és a grafikus munkamenetben futó polkit hitelesítési ügynök szükséges; az ügynök jeleníti meg a jelszókérő ablakot. A legtöbb asztali környezet elindít ilyet (Archon például `polkit-kde-agent`, `polkit-gnome`, `lxqt-policykit` vagy `mate-polkit`); minimális ablakkezelőnél vagy távoli munkamenetben előfordulhat, hogy a disztribúció ügynökét magadnak kell elindítanod. A BootMediaKit nem hoz magával ügynököt, nem indít ilyet, és soha nem tér át `sudo`-ra. Ügynök nélkül a hitelesítés sikertelen (a pkexec kilépési kódja 127); a BootMediaKit ilyenkor leírja, mit ellenőrizz, és a célmeghajtóhoz nem nyúl.
+
+A telepítő a fenti csomagokat kifejezetten telepítettként jelöli (`pacman -D --asexplicit`), azokat is, amelyek egy másik csomag függőségeként már a gépen voltak. Különben annak a másik csomagnak az eltávolítása után árvává válhatnának (a `pacman -S --needed` a már telepített csomagot kihagyja, és a telepítési okát nem változtatja). Az eltávolító ezt nem vonja vissza.
+
+## Eltávolítás
+
+```bash
+./uninstall.sh
+```
+
+A script maga kéri a rendszergazdai jelszót (`sudo`). Ha a fájl nem futtatható, például egy régebbi példányban, futtasd így: `bash uninstall.sh`. Eltávolítja, amit a telepítő a rendszerre tett: a `/usr/lib/bootmediakit` könyvtárat, a worker-wrappert a `/usr/libexec/bootmediakit` alatt, a polkit-akciót, a menübejegyzést, az ikont, a `bootmediakit` parancsot és a UEFI:NTFS segédképet a `/usr/share/bootmediakit` alatt.
+
+Megtartja a beállításaidat (`~/.config/BootMediaKit`, például a megjelenés választását) és a fenti csomagokat, amelyek kifejezetten telepítettként maradnak. Ha valamelyikre már nincs szükséged, te döntesz róla: például jelöld ismét függőségként, majd listázd ki azokat a csomagokat, amelyekre már semmi nem épül:
+
+```bash
+sudo pacman -D --asdeps 7zip
+pacman -Qdtq
+```
+
+Csomagot csak akkor távolíts el, ha meggyőződtél róla, hogy a gépen más nem használja.
 
 ## Automatikus tesztek
 
 ```bash
-python3 -m py_compile app.py worker.py iso_utils.py ui_helpers.py theme.py fetch_uefi_ntfs.py version.py
+python3 -m py_compile app.py worker.py iso_utils.py ui_helpers.py theme.py diagnostics.py fetch_uefi_ntfs.py version.py
 bash -n install.sh uninstall.sh bootmediakit-worker
 QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests -v
 ```
@@ -149,6 +173,12 @@ Elsőként az Arch/CachyOS változatot stabilizáljuk. A Debian/Ubuntu csomag ez
 ## Windows Telepítő több belső meghajtó esetén
 
 Ha a `setupact.log` naplóban `GetMachineInfo: Couldn't find info for boot disk`, `CanBeSystemVolume` vagy „The selected disk is not the computer's boot disk” jelenik meg, előfordulhat, hogy a Windows PE több belső HDD/SSD mellett rosszul azonosítja a boot-/rendszerlemezt. Ez nem feltétlenül a telepítő pendrive hibája. A `Shift+F10` után futtasd a `diskpart`, majd `list disk` parancsot, és a kapacitás alapján azonosítsd a céllemezt. Diagnosztikai próbához ideiglenesen válaszd le a nem célként használt belső meghajtókat, és csak a cél SSD maradjon csatlakoztatva a telepítő USB mellett. **Ne futtass `clean` parancsot a másodlagos lemezen.** UEFI-s Windows telepítéshez a céllemeznek GPT partíciós táblát kell használnia. [Microsoft UEFI/GPT útmutató](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/configure-uefigpt-based-hard-drive-partitions?view=windows-11).
+
+## Diagnosztikai adatok hibabejelentéshez
+
+A napló melletti **Diagnosztika…** gomb egy csak olvasható ablakot nyit, benne rövid jelentéssel a hibabejelentéshez: a program verziója és hogy a telepített példány fut-e, a kernel és a disztribúció, a Python, a PySide6 és a Qt verziója, az asztali környezet és a munkamenet típusa, a `grub-install`, az `sfdisk`, a `wipefs`, az `lsblk`, a `mkfs.ntfs`, az `ntfs-3g`, a `7z` és, ha telepítve van, a `qemu-system-x86_64` verziója (maguktól a programoktól, `LC_ALL=C`-vel), elérhető-e a kernel `ntfs3` drivere, valamint az utolsó művelet (mód, eredmény, a worker üzenetazonosítói, a használt NTFS-driver, a meghajtó mérete, csatolófelülete és logikai szektormérete).
+
+A jelentés nem tartalmazza a lemezkép útvonalát és nevét, az eszköz- és partícióneveket, a modellt, a sorozatszámot, a WWN-t, a by-id neveket, a kötetcímkéket, a UUID-ket, a csatolási pontokat, a felhasználó- és a gépnevet, valamint a home könyvtárat; az utolsó művelet hibaüzenete szűrve kerül bele, és az a sor, amelyben ilyen érték maradna, `<removed>` jelzést kap. A BootMediaKit semmit nem küld el és nem ment: a jelentést te olvasod el, és a **Másolás a vágólapra** gombbal másolod ki.
 
 ## Biztonság
 

@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT))
 
 from PySide6.QtCore import QEvent, QPoint, QProcess, QRect, Qt
 from PySide6.QtGui import QFontDatabase, QFontInfo
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication, QLabel, QWidget
 from shiboken6 import isValid
 
 import app as gui
@@ -58,7 +58,10 @@ def require_test_fonts():
 UI_STATES = (
     "raw",
     "raw-grub-missing",
+    "raw-ia32-only",
     "windows-no-iso",
+    "windows-not-installer",
+    "windows-unverified",
     "windows-uefi",
     "windows-legacy",
     "windows-legacy-grub-missing",
@@ -75,9 +78,23 @@ def apply_ui_state(window, state):
     window._bios_grub_available = not state.endswith("grub-missing")
     window.apply_grub_availability()
     if state.startswith("raw"):
+        # A RAW image with only a 32-bit UEFI loader: the longer RAW text.
+        window._ia32_only_image = state == "raw-ia32-only"
         window.select_mode("raw")
         return
-    if state != "windows-no-iso":
+    if state == "windows-not-installer":
+        # An ISO that 7z lists without an install image: Windows mode blocked.
+        window.iso_edit.setText(str(WINDOWS_ISO))
+        window._windows_iso_path = None
+        window._installer_state = "not_windows"
+        window._installer_state_path = str(WINDOWS_ISO.resolve())
+    elif state == "windows-unverified":
+        # An ISO that 7z cannot list: UEFI description with the note.
+        window.iso_edit.setText(str(WINDOWS_ISO))
+        window._windows_iso_path = None
+        window._installer_state = "unknown"
+        window._installer_state_path = str(WINDOWS_ISO.resolve())
+    elif state != "windows-no-iso":
         window.iso_edit.setText(str(WINDOWS_ISO))
         window._windows_iso_path = str(WINDOWS_ISO.resolve())
     # UEFI not offered (T1): Legacy selected, the reason in the description.
@@ -89,6 +106,26 @@ def apply_ui_state(window, state):
         # next to the selector, which stays on UEFI.
         window.boot_mode_combo.setCurrentIndex(1 if window._bios_grub_available else 0)
     window.update_boot_mode_controls()
+
+
+# Target-selection notices (the item after T3) on top of every mode state.
+DEVICE_NOTICES = ("lost", "lost_no_id", "reselected")
+LONG_DEVICE_LABEL = "Very Long Vendor Model Name USB 3.2 Flash Drive, 14.5 GiB"
+
+
+def apply_device_notice(window, notice):
+    """Show a target-selection notice without any device (the combo stays
+    empty, so its placeholder is shown as well)."""
+    window._lost_device = None if notice == "reselected" else {"key": None, "label": LONG_DEVICE_LABEL}
+    window._device_notice = notice
+    window.device_changed(-1)
+    if notice == "reselected":
+        # The reselected notice is shown with a selected drive; only its
+        # status text matters for the layout.
+        window._device_status_shown = True
+        window.status_label.setText(gui.gui_text("gui.device.reselected"))
+    else:
+        window.show_device_notice()
 
 
 # Buttons whose style sheet draws the text bold while the size hint is
@@ -299,6 +336,103 @@ class ResponsiveLayoutTests(LayoutTestCase):
                         self.assert_controls_usable(window, must_be_in_viewport=True)
                         self.assertEqual(cut_off_texts(window), [], msg=f"levágott felirat {self.font_context()}")
 
+    def test_device_notices_keep_the_layout(self):
+        # Every mode state with each target-selection notice: the detail line
+        # elides (full text in its tooltip), the status line must not be cut.
+        for family, font_size in FONT_MATRIX:
+            for state in UI_STATES:
+                for notice in DEVICE_NOTICES:
+                    window = self.make_window(font_size=font_size, font_family=family)
+                    apply_ui_state(window, state)
+                    apply_device_notice(window, notice)
+                    for width, height in TESTED_SIZES:
+                        with self.subTest(font=(family, font_size), state=state, notice=notice, size=(width, height)):
+                            self.settle(window, width, height)
+                            self.assert_no_page_scrollbar(window)
+                            self.assert_controls_usable(window, must_be_in_viewport=True)
+                            self.assertEqual(cut_off_texts(window), [], msg=f"levágott felirat {self.font_context()}")
+                            if notice != "reselected":
+                                # The notice wraps (checked by cut_off_texts), it is not elided.
+                                self.assertNotIsInstance(window.device_notice, gui.ElidedLabel)
+                                self.assertTrue(window.device_notice.isVisible())
+                                self.assertTrue(window.device_notice.wordWrap())
+                                self.assertFalse(window.device_detail.isVisible())
+                            # The right column is in the window's widget tree, so a theme
+                            # change polishes the moved cards too (INVARIANTS C4).
+                            self.assertTrue(window.isAncestorOf(window.right_column))
+
+    def test_mode_card_keeps_its_contents_at_the_top_in_wide_windows(self):
+        # The mode card shares its row with the progress card; in a tall
+        # two-column window the spare height stays under its contents instead
+        # of stretching the mode buttons and spreading the texts (smaller
+        # proposal, 2026-11-29).
+        for family, font_size in FONT_MATRIX:
+            for state in UI_STATES:
+                with self.subTest(font=(family, font_size), state=state):
+                    window = self.make_window(font_size=font_size, font_family=family)
+                    apply_ui_state(window, state)
+                    self.settle(window, 1366, 708)
+                    self.assertEqual(window.layout_profile(), "wide")
+                    for button in (window.raw_button, window.windows_button):
+                        expected = max(button.minimumHeight(), button.heightForWidth(button.width()))
+                        self.assertEqual(button.height(), expected, msg=self.font_context())
+                    card = window.mode_card
+                    last = window.verify_checkbox.label
+                    bottom = last.mapTo(card, last.rect().bottomLeft()).y()
+                    self.assertGreater(card.height() - bottom, 40, msg=self.font_context())
+
+    def test_image_card_keeps_its_contents_at_the_top_in_wide_windows(self):
+        # The image card shares its row with the taller drive card; its
+        # contents stay packed at the top instead of spreading out
+        # (smaller proposal, 2026-11-29).
+        for family, font_size in FONT_MATRIX:
+            for state in UI_STATES:
+                with self.subTest(font=(family, font_size), state=state):
+                    window = self.make_window(font_size=font_size, font_family=family)
+                    apply_ui_state(window, state)
+                    self.settle(window, 1366, 708)
+                    self.assertEqual(window.layout_profile(), "wide")
+                    card = window.image_card
+                    title = next(label for label in card.findChildren(QLabel) if label.objectName() == "sectionTitle")
+                    spacing = card.layout().spacing()
+                    top_margin = card.layout().contentsMargins().top()
+                    self.assertLessEqual(title.y(), top_margin + 2, msg=self.font_context())
+                    # The title keeps its own height (a spread layout stretched it).
+                    self.assertLessEqual(title.height(), title.sizeHint().height() + 2, msg=self.font_context())
+                    # Packed: each item follows the previous one at the layout
+                    # spacing (a spread layout adds the spare height between them).
+                    edit_top = window.iso_edit.mapTo(card, window.iso_edit.rect().topLeft()).y()
+                    self.assertLessEqual(edit_top - (title.geometry().bottom() + 1), spacing + 2,
+                                         msg=self.font_context())
+                    info_top = window.file_info.y()
+                    row_bottom = max(window.iso_edit.mapTo(card, window.iso_edit.rect().bottomLeft()).y(),
+                                     window.browse_button.mapTo(card, window.browse_button.rect().bottomLeft()).y())
+                    self.assertLessEqual(info_top - (row_bottom + 1), spacing + 2, msg=self.font_context())
+
+    def test_first_window_on_tall_screens_is_not_screen_high(self):
+        # Since the T3 log header the single-column need passed 900 px with
+        # Noto Sans 10 pt and the window opened at the full work area height
+        # (2560x1440 on Wayland, maintainer report; docs/progress.md).
+        for family, font_size in FONT_MATRIX:
+            for area in ((0, 0, 2560, 1380), (0, 0, 1920, 1020)):
+                with self.subTest(font=(family, font_size), area=area):
+                    window = self.make_window(font_size=font_size, font_family=family, work_area=area)
+                    for _ in range(5):
+                        QApplication.processEvents()
+                    need = window._single_column_height
+                    self.assertGreater(need, 0)
+                    self.assertLessEqual(window.geometry().height(), max(900, need), msg=self.font_context())
+                    self.assertLess(window.geometry().height(), area[3] - 100, msg=self.font_context())
+                    self.assertEqual(window.layout_profile(), "normal", msg=self.font_context())
+                    self.assert_no_page_scrollbar(window)
+
+    def test_empty_selection_shows_the_placeholder(self):
+        window = self.make_window(font_size=9.0)
+        self.settle(window, gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT)
+        self.assertEqual(window.device_combo.currentIndex(), -1)
+        self.assertEqual(window.device_combo.placeholderText(), gui.gui_text("gui.device.choose"))
+        self.assertFalse(window.start_button.isEnabled())
+
     def test_a_mode_change_chooses_the_layout_again(self):
         # Windows Legacy and RAW show a longer description than Windows UEFI.
         # Switching through the real controls must choose the layout again:
@@ -346,7 +480,10 @@ class ResponsiveLayoutTests(LayoutTestCase):
         expected = {
             "raw": ("raw", False, ""),
             "raw-grub-missing": ("raw", False, "Legacy nem elérhető: sudo pacman -S grub"),
+            "raw-ia32-only": ("raw", False, ""),
             "windows-no-iso": ("windows", False, ""),
+            "windows-not-installer": ("windows", False, ""),
+            "windows-unverified": ("windows", False, ""),
             "windows-uefi": ("windows", True, ""),
             "windows-legacy": ("windows-bios", True, ""),
             "windows-legacy-grub-missing": ("windows", True, "Legacy nem elérhető: sudo pacman -S grub"),
@@ -911,6 +1048,17 @@ class LayoutHelperTests(unittest.TestCase):
         self.assertEqual(size(1366, 728, 860, (880, 540)), (960, 704))
         self.assertEqual(size(1024, 596, 860, (880, 540)), (960, 572))
         self.assertEqual(size(800, 480, 860, (880, 540)), (776, 456))
+
+    def test_tall_work_area_grows_to_the_single_column_need_not_to_the_screen(self):
+        # A single-column need above the 900 px profile height on a tall work
+        # area: the window takes the need, not the whole screen height.
+        size = ui_helpers.initial_window_size
+        self.assertEqual(size(2560, 1380, 909, (880, 550)), (740, 909))
+        self.assertEqual(size(1920, 1020, 909, (880, 550)), (740, 909))
+        self.assertEqual(size(1920, 1020, 868, (880, 550)), (740, 900))
+        # Only a work area too short for one column gets two columns and its full height.
+        self.assertEqual(size(1920, 930, 909, (880, 550)), (960, 906))
+        self.assertEqual(size(1366, 708, 909, (880, 550)), (960, 684))
 
     def test_clamp_minimum_size(self):
         self.assertEqual(ui_helpers.clamp_minimum_size((880, 540), (1366, 700)), (880, 540))

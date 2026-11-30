@@ -4,11 +4,12 @@ English | [Magyar](README.hu.md)
 
 BootMediaKit is an open-source Linux desktop application for creating bootable USB media from ISO and raw disk-image files. The interface is built with Python and PySide6. Disk-writing operations are delegated to a dedicated root-owned worker wrapper through a BootMediaKit-specific Polkit action. The GUI itself remains unprivileged.
 
-**Version:** `0.5.0` (stable release, 2026-11-28)  
+**Version:** `0.6.0` (stable release, 2026-11-30)  
 **Current platform target:** Arch Linux family (initial development and testing on CachyOS)  
-**Application license:** GNU GPL-3.0-only
+**Application license:** GNU GPL-3.0-only  
+Copyright (C) 2026 rsanya87
 
-> 0.5.0 checks the Windows 7 and Windows 8.1 installers on their own and promises only what was measured (see [Tested Windows versions](#tested-windows-versions)): Windows 7 SP1 in Legacy BIOS mode only, Windows 8.1 with Update x64 in Legacy BIOS and UEFI mode, Windows 8.1 x86 in Legacy BIOS mode only. The interface reads the ISO before the password prompt and does not offer the UEFI mode for Windows 7, 32-bit Windows or an ISO without `efi/boot/bootx64.efi`; a split install image (`install.swm`) is recognised. The three write modes (Linux DD/RAW, Windows UEFI, Windows Legacy BIOS) are unchanged, as the writer fingerprint tests show. The automated GitHub Actions checks passed (418 unit, packaging and offscreen GUI tests; 10 loop-device integration tests as root, including QEMU/SeaBIOS boots of Legacy media), and the unit tests passed on the maintainer's CachyOS system. Physically checked for 0.5.0 on the main computer: Linux Mint DD/RAW media (UEFI and Legacy BIOS), Windows UEFI (Windows 10/11) and Windows Legacy media, and the GUI at the 880×550 minimum; the Windows 7 and 8.1 results come from a virtual machine and two physical computers. These results describe the tested configurations, not universal compatibility. BootMediaKit is not a full Rufus feature replacement.
+> 0.6.0 closes the reliability and safety regressions before packaging; it adds no new write mode. A Windows UEFI write clears the boot code area of the protective MBR, so the GRUB of an earlier Legacy write no longer survives; the selected target drive never moves to another drive; the interface does not start a Windows-mode write with an ISO that is certainly not a Windows installer, before the password prompt; the installer replaces the application as a whole, keeps its packages explicitly installed and has a tested uninstaller; a diagnostics window builds a report without personal data. The Linux RAW writer is unchanged. The automated GitHub Actions checks passed (534 unit, packaging and offscreen GUI tests; 15 loop-device integration tests as root, including QEMU/SeaBIOS boots of Legacy media and a QEMU/OVMF boot of Windows UEFI media without Secure Boot). Physically checked for 0.6.0: Windows 11 26H2 with Secure Boot active on three machines (see [Secure Boot](#secure-boot)), a full Windows installation from a Legacy drive, Linux RAW media written from a network share and started in UEFI and Legacy BIOS mode, and the GUI on KDE Plasma/Wayland. These results describe the tested configurations, not universal compatibility. BootMediaKit is not a full Rufus feature replacement.
 
 ## Current capabilities
 
@@ -23,7 +24,7 @@ BootMediaKit is an open-source Linux desktop application for creating bootable U
 - Light/dark appearance that follows the system (dark when it cannot be determined), with a sun/moon quick switch at the top right; its menu restores the system mode.
 - Live elapsed-time display for the actual USB creation operation.
 - Original BootMediaKit application icon for the window, taskbar and application menu.
-- Readable device metadata on dark KDE themes; full partition details appear in a hover tooltip from a compact information icon.
+- Device details are readable in both light and dark mode (checked on KDE Plasma, GNOME, XFCE, Cinnamon, MATE and LXQt); the full partition list appears in a tooltip when the mouse pointer rests on the small `i` information icon.
 
 - Write ISO, IMG, BIN, and RAW images directly to a selected USB drive.
 - Optional full read-back verification for raw image writes.
@@ -51,11 +52,13 @@ The pristine helper image is downloaded during installation from the official Ru
 
 The Windows files are copied without converting the install image. This avoids the FAT32 4 GiB file-size limit and avoids changing Microsoft's ESD/WIM payload. The kernel NTFS3 driver is preferred on CachyOS/Linux kernels that provide it; ntfs-3g remains a fallback for compatibility. When the extra SHA-256 pass is disabled, BootMediaKit attempts Linux `copy_file_range`, then `sendfile`, for kernel-assisted file copies; filesystems that do not support either cross-filesystem path transparently fall back to regular streaming copy. Progress output is throttled and only the USB filesystem is synced, not every filesystem on the host. A second SHA-256 read-back pass is optional because it reads the full USB payload again and can significantly increase time on low-end USB 2.0 sticks.
 
+**Important:** a drive made in the Windows UEFI (GPT) mode starts only in UEFI mode; a computer that starts it in Legacy BIOS/CSM mode does not boot from it. The UEFI mode clears the BIOS boot code area of the drive's first sector, including what an earlier Legacy write left there. On the one computer measured (a Lenovo G565 in BIOS mode, 2026-11-29) the computer waited a few seconds without a message and then started from its internal disk; other firmware may behave differently (for example stop or restart). For a Legacy BIOS computer, use the Legacy BIOS (MBR) mode.
+
 ### Secure Boot
 
 The upstream UEFI:NTFS helper image contains Secure Boot-signed x64 UEFI:NTFS components. This does **not** guarantee that every machine will boot it with Secure Boot enabled: firmware trust databases, Microsoft third-party UEFI CA settings, and revocation lists vary. A firmware may require third-party UEFI certificates to be enabled, or may reject a revoked signature. BootMediaKit does not disable Secure Boot or alter firmware settings.
 
-On the hardware used for release validation, the standard Windows 11 26H2 x64 installer reached the Windows Setup disk-selection screen with Secure Boot both enabled and disabled. The installation was not continued beyond that point. This confirms the observed boot path on that test firmware only; other systems may differ.
+Measured on 2026-11-30 with the official Windows 11 26H2 x64 ISO in Windows UEFI mode, with the BootMediaKit 0.6.0 release candidate build and Secure Boot active (user mode, checked in the firmware): on a Gigabyte AX370-Gaming K5 (BIOS F54e), a full installation from the drive reached the Windows setup (OOBE) phase; on an ASRock B550M Phantom Gaming 4 and an ASRock B650M-HDV/M.2, Windows Setup started from the drive and reached disk selection. Other firmware, other keys or a later revocation can behave differently; only these machines and this date are measured.
 
 ## Windows Legacy BIOS/MBR workflow
 
@@ -76,7 +79,7 @@ BootMediaKit then creates an MBR partition table with a single active NTFS parti
 - Windows To Go, FreeDOS, Linux persistence and Windows 11 setup customization are not implemented.
 - The current layout requires a 512-byte logical-sector USB device.
 - The current installer targets Arch-based distributions only. Debian/Ubuntu and Fedora support are future work.
-- Physical UEFI installation tests for Windows 10 and Windows 11 IoT Enterprise LTSC x64 completed successfully on the tested system(s). The standard Windows 11 26H2 x64 ISO was also tested with Secure Boot enabled and disabled and reached the Setup disk-selection screen; installation beyond that point was not verified.
+- Physical UEFI installation tests for Windows 10 and Windows 11 IoT Enterprise LTSC x64 completed successfully on the tested system(s). With Secure Boot active, a full installation of the official Windows 11 26H2 x64 ISO reached the setup (OOBE) phase on one of the three machines listed under [Secure Boot](#secure-boot), and Windows Setup reached disk selection on the other two (2026-11-30).
 - USB file verification checks file sizes and SHA-256 hashes after copying. It does not validate the Windows ISO publisher signature or the authenticity of the ISO itself.
 - The automatic light/dark mode follows what Qt reports. Under GNOME, Qt may take it from the GTK theme name: with a dark GTK theme (for example `adw-gtk3-dark`) the automatic mode is dark even when GNOME Settings select the light appearance (measured on GNOME 51.1). The manual light or dark mode in the menu overrides it.
 
@@ -90,7 +93,7 @@ Windows support covers only the combinations below. They were measured by the ma
 - **Windows 8 (without 8.1):** not tried.
 - **Secure Boot:** not tested with Windows 7 or Windows 8.1 media.
 
-The detailed records are in [docs/progress.md](docs/progress.md) (in Hungarian) and the ISO list in [docs/TESTING.md](docs/TESTING.md).
+The detailed records are in [docs/history/0.5.0.md](docs/history/0.5.0.md) (in Hungarian) and the ISO list in [docs/TESTING.md](docs/TESTING.md).
 
 ## Install on Arch-based systems
 
@@ -119,12 +122,33 @@ Arch dependencies:
 - `7zip` — Windows ISO detection
 - `grub` — `grub-install` and the i386-pc modules for the Windows Legacy BIOS mode. BootMediaKit uses only these, and runs `grub-install` exclusively on the selected USB drive. Installing the package does **not** change your computer's own boot loader. Its post-install message suggests running `grub-install` and `grub-mkconfig`; that refers to your computer's own boot loader and is not needed for BootMediaKit.
 
+The full table of runtime, test and CI dependencies, with the program each package provides, is in [docs/TESTING.md](docs/TESTING.md#dependencies).
+
 Writing needs the polkit service and a running polkit authentication agent in your graphical session; the agent shows the password dialog. Most desktop environments start one (on Arch for example `polkit-kde-agent`, `polkit-gnome`, `lxqt-policykit` or `mate-polkit`); with a minimal window manager or a remote session you may have to start your distribution's agent yourself. BootMediaKit brings no agent, starts none and never falls back to `sudo`. Without an agent the authentication fails (pkexec exit code 127) and BootMediaKit shows what to check; the target drive is not touched.
+
+The installer marks the packages above as explicitly installed (`pacman -D --asexplicit`), also the ones that were already on your computer as a dependency of another package. Otherwise removing that other package could leave them as orphans (`pacman -S --needed` skips installed packages without changing their install reason). The uninstaller does not change this.
+
+## Uninstall
+
+```bash
+./uninstall.sh
+```
+
+The script asks for the administrator password itself (`sudo`). If the file is not executable, for example in an older copy, run `bash uninstall.sh` instead. It removes what the installer put on the system: `/usr/lib/bootmediakit`, the worker wrapper under `/usr/libexec/bootmediakit`, the polkit action, the menu entry, the icon, the `bootmediakit` command and the UEFI:NTFS helper image under `/usr/share/bootmediakit`.
+
+It keeps your settings (`~/.config/BootMediaKit`, for example the appearance choice) and the packages listed above, which stay explicitly installed. If you no longer need one of them, the decision is yours: for example, mark it as a dependency again, then list the packages that nothing needs any more:
+
+```bash
+sudo pacman -D --asdeps 7zip
+pacman -Qdtq
+```
+
+Remove a package only after checking that nothing else on your computer uses it.
 
 ## Run the automated tests
 
 ```bash
-python3 -m py_compile app.py worker.py iso_utils.py ui_helpers.py theme.py fetch_uefi_ntfs.py version.py
+python3 -m py_compile app.py worker.py iso_utils.py ui_helpers.py theme.py diagnostics.py fetch_uefi_ntfs.py version.py
 bash -n install.sh uninstall.sh bootmediakit-worker
 QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests -v
 ```
@@ -146,6 +170,12 @@ The immediate priority is to make the Arch/CachyOS implementation reliable befor
 ## Windows Setup with multiple internal drives
 
 A Windows Setup log containing `GetMachineInfo: Couldn't find info for boot disk`, `CanBeSystemVolume`, or `The selected disk is not the computer's boot disk` can indicate that Windows PE has misidentified the boot/system disk when several internal HDDs or SSDs are connected. This is a Windows Setup disk-selection issue, not proof that the USB source is corrupt. Verify the disk numbers and capacities with `diskpart` / `list disk`; for diagnosis, temporarily disconnect non-target internal drives and leave only the intended Windows target disk connected. Do not run `clean` on a disk unless you intend to erase it. For UEFI Windows installation, the target disk must use GPT. See [Microsoft's UEFI/GPT partition guidance](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/configure-uefigpt-based-hard-drive-partitions?view=windows-11).
+
+## Diagnostics for bug reports
+
+The **Diagnosztika…** (Diagnostics) button next to the log opens a read-only window with a short report for a bug report: the program version and whether it runs from the installed copy, the kernel and distribution, the Python, PySide6 and Qt versions, the desktop and session type, the versions of `grub-install`, `sfdisk`, `wipefs`, `lsblk`, `mkfs.ntfs`, `ntfs-3g`, `7z` and, if installed, `qemu-system-x86_64` (from the programs themselves, with `LC_ALL=C`), whether the kernel's `ntfs3` driver is available, and the last operation (mode, result, the worker's message identifiers, the NTFS driver used, the drive's size, transport and logical sector size).
+
+The report leaves out the image path and name, device and partition names, model, serial number, WWN, by-id names, volume labels, UUIDs, mount points, the user name, the host name and the home directory; the error message of the last operation is filtered, and a line that would still hold such a value is replaced by `<removed>`. BootMediaKit sends nothing and saves nothing: you read the report and copy it with **Másolás a vágólapra** (Copy to clipboard).
 
 ## Safety
 

@@ -23,7 +23,9 @@ The recorded timeline is normalised (temporary paths become placeholders)
 and compared with the golden files in tests/fixtures/writer_fingerprints/.
 
 The golden files were produced from the last release before 0.4 work
-started (the writers are unchanged since). Changing them is a
+started. Since then only the four Windows files were regenerated, through
+the A6 gate, for the progress-bar weighting (percent values only, plus one
+copy progress event each; docs/progress.md). Changing them is a
 change to a frozen writer: it needs the INVARIANTS A6 decision gate and the
 maintainer's approval. Set BMK_UPDATE_WRITER_FINGERPRINTS=1 to rewrite them;
 the run then fails on purpose so that the diff is reviewed before anything
@@ -640,6 +642,48 @@ class WriterFingerprintTests(FakeSystemTestCase):
                     grub_index = calls.index(next(step for step in calls if step.get("run") == grub[0]))
                     self.assertEqual(calls[grub_index - 1].get("call"), "validate_target")
                     self.assertIn({"fsync": "<TEMP>/usb/grub/grub.cfg"}, steps)
+
+
+class WindowsProgressPercentTests(FakeSystemTestCase):
+    """Progress-bar weighting (docs/progress.md): the Windows writers' percent
+    never goes down, and nothing before the first copy progress event is
+    above 10 % (the copy, not the few seconds of preparation, gets the
+    scale). Checked on the golden files and on a live writer run."""
+
+    WINDOWS_CASES = tuple(case for case in WriterFingerprintTests.CASES if case[0].startswith("windows"))
+    COPY_PROGRESS_PREFIX = "Windows fájlok másolása… "
+    MAX_BEFORE_COPY = 10
+
+    def assert_weighting(self, events: list[dict[str, object]], is_copy_progress) -> None:
+        percents = [event["percent"] for event in events if "percent" in event]
+        self.assertTrue(percents)
+        for earlier, later in zip(percents, percents[1:]):
+            self.assertLessEqual(earlier, later, msg=f"a százalék visszalép: {percents}")
+        first_copy = next(i for i, event in enumerate(events) if is_copy_progress(event))
+        before = [event["percent"] for event in events[:first_copy] if "percent" in event]
+        self.assertTrue(before)
+        self.assertLessEqual(max(before), self.MAX_BEFORE_COPY, msg=f"a másolás előtt: {before}")
+        self.assertEqual(percents[-1], 100)
+
+    def test_golden_files_percent_is_monotonic_and_low_before_the_copy(self):
+        for name, _mode, _verify in self.WINDOWS_CASES:
+            with self.subTest(name=name):
+                steps = [json.loads(line) for line in
+                         (GOLDEN_DIR / f"{name}.jsonl").read_text(encoding="utf-8").splitlines()]
+                events = [step["emit"] for step in steps if "emit" in step]
+                self.assert_weighting(
+                    events, lambda event: str(event.get("message", "")).startswith(self.COPY_PROGRESS_PREFIX)
+                )
+
+    def test_live_writer_percent_is_monotonic_and_low_before_the_copy(self):
+        for name, mode, verify in self.WINDOWS_CASES:
+            with self.subTest(name=name):
+                system = self.make_system()
+                code = system.run(mode, self.source_for(system, mode), verify=verify)
+                self.assertEqual(code, 0)
+                self.assert_weighting(
+                    system.full_events, lambda event: event.get("msg_id") == "worker.copy.progress"
+                )
 
 
 class CancellationBoundaryTests(FakeSystemTestCase):

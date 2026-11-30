@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT))
 
 from PySide6.QtCore import QEvent, QProcess, QSettings, Qt
 from PySide6.QtGui import QColor, QPalette
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
 from shiboken6 import isValid
 
@@ -67,7 +68,7 @@ class QtAppMixin:
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.settings_path = Path(temp.name) / "BootMediaKit.conf"
+        self.settings_path = Path(temp.name) / "BootMediaKit.ini"
         self.addCleanup(self.restore_application)
 
     def settings(self):
@@ -713,6 +714,115 @@ class WindowThemeTests(QtAppMixin, unittest.TestCase):
             window.operation_finished(0, QProcess.ExitStatus.NormalExit)
         self.assertEqual(window.status_label.property("state"), "success")
         self.assertEqual(window.status_icon.accessibleName(), "Állapot: sikeres")
+
+    # -- spinner of the "progress" status icon ---------------------------------
+
+    def test_progress_icon_phase_zero_is_the_resting_icon_and_other_phases_turn_it(self):
+        tokens = {key: QColor("#000000") for key in ("focus", "success_icon", "warning_icon", "error_icon")}
+        resting = theme.status_icon_pixmap("progress", tokens).toImage()
+        self.assertEqual(theme.status_icon_pixmap("progress", tokens, phase=0).toImage(), resting)
+        self.assertEqual(theme.status_icon_pixmap("progress", tokens, phase=360).toImage(), resting)
+        for phase in (30, 90, 180):
+            self.assertNotEqual(theme.status_icon_pixmap("progress", tokens, phase=phase).toImage(), resting)
+        for state in ("success", "warning", "error", "idle"):
+            self.assertEqual(
+                theme.status_icon_pixmap(state, tokens, phase=90).toImage(),
+                theme.status_icon_pixmap(state, tokens).toImage(),
+                msg=f"{state} must ignore the phase",
+            )
+
+    def test_progress_state_runs_the_spinner_and_the_icon_changes(self):
+        import app as gui
+
+        window = self.make_window(self.controller("light"))
+        self.assertFalse(window.status_spin_timer.isActive())
+        window.set_status_state("progress")
+        self.assertTrue(window.status_spin_timer.isActive())
+        self.assertGreaterEqual(window.status_spin_timer.interval(), 80)
+        self.assertLessEqual(window.status_spin_timer.interval(), 100)
+        self.assertEqual(window.status_spin_timer.interval(), gui.STATUS_SPIN_INTERVAL_MS)
+        first = window.status_icon.pixmap().toImage()
+        # Real timer ticks through the event loop, not a direct call.
+        QTest.qWait(3 * gui.STATUS_SPIN_INTERVAL_MS + 60)
+        self.assertNotEqual(window._status_phase, 0)
+        self.assertNotEqual(window.status_icon.pixmap().toImage(), first)
+        # The accessible name and the text do not change while it turns.
+        self.assertEqual(window.status_icon.accessibleName(), "Állapot: folyamatban")
+        self.assertEqual(window.status_icon.toolTip(), "Állapot: folyamatban")
+        # Entering progress again does not restart or duplicate the timer.
+        phase = window._status_phase
+        window.set_status_state("progress")
+        self.assertTrue(window.status_spin_timer.isActive())
+        self.assertEqual(window._status_phase, phase)
+
+    def test_every_other_state_stops_the_spinner_and_draws_the_resting_icon(self):
+        window = self.make_window(self.controller("light"))
+        ratio = window.devicePixelRatioF()
+        for state in ("success", "warning", "error", "idle"):
+            with self.subTest(state=state):
+                window.set_status_state("progress")
+                window.advance_status_spinner()
+                window.advance_status_spinner()
+                self.assertTrue(window.status_spin_timer.isActive())
+                window.set_status_state(state)
+                self.assertFalse(window.status_spin_timer.isActive())
+                self.assertEqual(window._status_phase, 0)
+                self.assertEqual(
+                    window.status_icon.pixmap().toImage(),
+                    theme.status_icon_pixmap(state, window.theme.tokens(), 16, ratio).toImage(),
+                )
+                # A stray tick after the state change does not turn anything.
+                window.advance_status_spinner()
+                self.assertEqual(window._status_phase, 0)
+                self.assertFalse(window.status_spin_timer.isActive())
+
+    def test_operation_end_error_and_cancel_paths_stop_the_spinner(self):
+        cases = (
+            ("success", lambda w: w.operation_finished(0, QProcess.ExitStatus.NormalExit)),
+            ("error", lambda w: w.operation_finished(1, QProcess.ExitStatus.NormalExit)),
+            ("error", lambda w: w.operation_finished(0, QProcess.ExitStatus.CrashExit)),
+            ("warning", lambda w: w.handle_worker_line('{"cancelled": true, "error": "x", "message": "x"}')),
+            ("error", lambda w: w.handle_worker_line('{"error": "x", "message": "x"}')),
+            ("error", lambda w: w.process_error(QProcess.ProcessError.FailedToStart)),
+        )
+        for expected, finish in cases:
+            with self.subTest(expected=expected):
+                window = self.make_window(self.controller("light"))
+                window.set_status_state("progress")
+                window._worker_started = True
+                with patch("app.QMessageBox.information"), patch("app.QMessageBox.critical"), \
+                        patch("app.QMessageBox.warning"):
+                    finish(window)
+                self.assertEqual(window.status_label.property("state"), expected)
+                self.assertFalse(window.status_spin_timer.isActive())
+
+    def test_theme_change_redraws_the_turning_icon_in_the_new_colours(self):
+        controller = self.controller("light")
+        window = self.make_window(controller)
+        window.set_status_state("progress")
+        window.advance_status_spinner()
+        light_image = window.status_icon.pixmap().toImage()
+        window.theme_button.click()
+        self.assertEqual(controller.scheme, "dark")
+        self.assertTrue(window.status_spin_timer.isActive())
+        self.assertNotEqual(window._status_phase, 0)
+        expected = theme.status_icon_pixmap(
+            "progress", window.theme.tokens(), 16, window.devicePixelRatioF(), window._status_phase
+        ).toImage()
+        self.assertEqual(window.status_icon.pixmap().toImage(), expected)
+        self.assertNotEqual(window.status_icon.pixmap().toImage(), light_image)
+        window.advance_status_spinner()
+        expected = theme.status_icon_pixmap(
+            "progress", window.theme.tokens(), 16, window.devicePixelRatioF(), window._status_phase
+        ).toImage()
+        self.assertEqual(window.status_icon.pixmap().toImage(), expected)
+
+    def test_closing_the_idle_window_leaves_no_running_spinner(self):
+        window = self.make_window(self.controller("light"))
+        window.set_status_state("progress")
+        self.assertIsNone(window.process)
+        window.close()
+        self.assertFalse(window.status_spin_timer.isActive())
 
 
 class FixedColourTests(unittest.TestCase):

@@ -14,15 +14,29 @@ import shutil
 import signal
 import subprocess
 import sys
+from collections import deque
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QCoreApplication, QElapsedTimer, QEvent, QProcess, QSize, Qt, QTimer
-from PySide6.QtGui import QAction, QActionGroup, QFont, QFontMetrics, QIcon
+import PySide6
+from PySide6.QtCore import (
+    QCoreApplication,
+    QElapsedTimer,
+    QEvent,
+    QProcess,
+    QSize,
+    Qt,
+    QThread,
+    QTimer,
+    Signal,
+    qVersion,
+)
+from PySide6.QtGui import QAction, QActionGroup, QFont, QFontDatabase, QFontMetrics, QGuiApplication, QIcon
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
+    QDialog,
     QFileDialog,
     QFrame,
     QGridLayout,
@@ -42,11 +56,16 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+import diagnostics
 from iso_utils import (
     UEFI_BLOCK_32_BIT,
     UEFI_BLOCK_NO_X64_LOADER,
     UEFI_BLOCK_WINDOWS_7,
+    NOT_WINDOWS_INSTALLER,
+    INSTALLER_UNKNOWN,
+    ia32_only_uefi_loader,
     is_windows_install_iso,
+    windows_installer_state,
     windows_uefi_block,
 )
 from theme import (
@@ -86,12 +105,18 @@ def human_size(value: int | float) -> str:
     return f"{size:.1f} TiB"
 
 
+# Columns of the GUI's device list (VENDOR: part of the stable key that
+# recognises a returning drive; see stable_device_key()).
+LSBLK_OUTPUT_COLUMNS = (
+    "PATH,NAME,TYPE,SIZE,MODEL,VENDOR,SERIAL,WWN,TRAN,RM,RO,MAJ:MIN,"
+    "PKNAME,FSTYPE,LABEL,PARTTYPE,PARTLABEL,MOUNTPOINTS"
+)
+
+
 def run_lsblk() -> list[dict[str, Any]]:
     command = [
         "lsblk", "--json", "--bytes", "--paths", "--tree",
-        "--output",
-        "PATH,NAME,TYPE,SIZE,MODEL,SERIAL,WWN,TRAN,RM,RO,MAJ:MIN,"
-        "PKNAME,FSTYPE,LABEL,PARTTYPE,PARTLABEL,MOUNTPOINTS",
+        "--output", LSBLK_OUTPUT_COLUMNS,
     ]
     result = subprocess.run(command, capture_output=True, text=True, check=True, timeout=5)
     return json.loads(result.stdout).get("blockdevices", [])
@@ -134,12 +159,48 @@ def disk_identity(disk: dict[str, Any]) -> dict[str, Any]:
         "model": str(disk.get("model") or ""),
         "serial": str(disk.get("serial") or "").strip(),
         "wwn": str(disk.get("wwn") or "").strip(),
+        "vendor": str(disk.get("vendor") or "").strip(),
         "tran": str(disk.get("tran") or "").strip().lower(),
         "rm": disk.get("rm") is True or str(disk.get("rm")).lower() in {"1", "true"},
         "maj_min": maj_min,
         "diskseq": read_diskseq(maj_min),
         "by_id": device_by_id(path),
     }
+
+
+def _collapse(value: Any) -> str:
+    return " ".join(str(value or "").split())
+
+
+# The lost-drive notice by its kind (docs/MESSAGES.md, GUI texts).
+LOST_NOTICE_IDS = {"lost": "gui.device.lost", "lost_no_id": "gui.device.lost_no_id"}
+
+
+def stable_device_key(device: dict[str, Any] | None) -> tuple[str, str, int, str, str] | None:
+    """What recognises the same drive after it was plugged in again.
+
+    The serial number or the WWN, plus the exact size, model and vendor; the
+    device name, maj:min and disk sequence change on every plug-in. A drive
+    without serial number and WWN has no key: it is never reselected
+    automatically (fail-closed).
+    """
+    if not device:
+        return None
+    serial = str(device.get("serial") or "").strip()
+    wwn = str(device.get("wwn") or "").strip()
+    if not serial and not wwn:
+        return None
+    return (serial, wwn, int(device.get("size") or 0), _collapse(device.get("model")), _collapse(device.get("vendor")))
+
+
+def same_device_still_present(previous: dict[str, Any] | None, candidate: dict[str, Any] | None) -> bool:
+    """The same drive in the same plug-in session: name, numbers and identity."""
+    if not previous or not candidate or previous.get("path") != candidate.get("path"):
+        return False
+    for key in ("maj_min", "size", "serial", "wwn", "diskseq"):
+        if str(previous.get(key) or "").strip() != str(candidate.get(key) or "").strip():
+            return False
+    return _collapse(previous.get("model")) == _collapse(candidate.get("model"))
 
 
 def unsafe_layout_reason(disk: dict[str, Any]) -> str:
@@ -209,6 +270,12 @@ COMPOSITOR_RESIZE_CORRECTIONS = 2
 TERMINAL_INTERRUPT_POLL_MS = 200
 EXIT_INTERRUPTED = 130
 
+# Spinner of the "progress" status icon: one step every 90 ms, 30 degrees per
+# step (one turn in about 1.1 s). Reduced motion is not detected: Qt offers no
+# dedicated setting for it (docs/progress.md, spinner fix).
+STATUS_SPIN_INTERVAL_MS = 90
+STATUS_SPIN_STEP_DEGREES = 30
+
 
 class ElidedLabel(QLabel):
     """One-line label that shortens long text with "…" instead of clipping."""
@@ -258,6 +325,29 @@ class ElidedLabel(QLabel):
         elif shown == self._full_text and self._auto_tooltip:
             QLabel.setToolTip(self, "")
             self._auto_tooltip = False
+
+
+class WrappingLabel(QLabel):
+    """A word-wrapping label whose height follows its real width.
+
+    Qt's minimum size hint of a word-wrapping QLabel assumes a narrow width
+    (several lines more than needed); the layout asks heightForWidth for
+    the real height, so the minimum is one line.
+    """
+
+    def __init__(self, text: str = "", parent=None) -> None:
+        super().__init__(text, parent)
+        self.setWordWrap(True)
+
+    def minimumSizeHint(self):  # noqa: N802 - Qt naming
+        return QSize(0, self.fontMetrics().lineSpacing())
+
+    def sizeHint(self):  # noqa: N802 - Qt naming
+        hint = super().sizeHint()
+        width = self.contentsRect().width()
+        if width > 0:
+            hint.setHeight(self.heightForWidth(self.width()))
+        return hint
 
 
 class CheckBoxLabel(QLabel):
@@ -445,6 +535,43 @@ def gui_text(msg_id: str) -> str:
             "A háttérfolyamat záró jelzés nélkül állt le, ezért nem tudjuk, módosult-e a célmeghajtó. "
             "A célmeghajtó részleges állapotban maradhat; újrahasználat előtt készítsd el újra."
         ),
+        "gui.device.choose": tr("Válassz céleszközt"),
+        "gui.device.lost": tr(
+            "A kiválasztott pendrive ({device}) eltűnt. Az írás le van tiltva; válassz céleszközt a listából. "
+            "Ha ugyanezt a pendrive-ot csatlakoztatod újra, a program visszaválasztja, ha egyértelműen felismeri."
+        ),
+        "gui.device.lost_no_id": tr(
+            "A kiválasztott pendrive ({device}) eltűnt. Az írás le van tiltva; válassz céleszközt a listából. "
+            "A program ezt a pendrive-ot nem ismeri fel biztosan, ezért nem választja vissza."
+        ),
+        "gui.device.lost_status": tr("A kiválasztott pendrive eltűnt; válassz céleszközt."),
+        "gui.device.reselected": tr("A korábbi pendrive ismét ki van választva."),
+        "gui.device.changed_title": tr("A céleszköz megváltozott"),
+        "gui.device.changed_during_confirmation": tr(
+            "A kiválasztott meghajtó a megerősítés közben eltűnt vagy megváltozott; az írás nem indult el. "
+            "Ellenőrizd a kiválasztást, és indítsd újra."
+        ),
+        "gui.result.target_gone": tr(
+            "A kiválasztott pendrive a művelet indulása előtt eltűnt (valószínűleg kihúzták). "
+            "A célmeghajtóhoz nem nyúltunk; csatlakoztasd újra, és válaszd ki a listából."
+        ),
+        "gui.diagnostics.button": tr("Diagnosztika…"),
+        "gui.diagnostics.button_tooltip": tr(
+            "A hibabejelentéshez szükséges adatok a programról, a rendszerről és az utolsó műveletről; "
+            "személyes adat nélkül, a program semmit nem küld el."
+        ),
+        "gui.diagnostics.title": tr("Diagnosztikai adatok"),
+        "gui.diagnostics.intro": tr(
+            "A program, a rendszer, a lemezkezelő programok és az utolsó művelet adatai. "
+            "Nem tartalmazza a lemezkép útvonalát és nevét, az eszköz- és partícióneveket, "
+            "a modellt, a sorozatszámot, a kötetcímkéket, a csatolási pontokat, a felhasználó- és a gépnevet. "
+            "A program semmit nem küld el és nem ment fájlba: a szöveget te másolod ki."
+        ),
+        "gui.diagnostics.collecting": tr("Adatok gyűjtése…"),
+        "gui.diagnostics.ready": tr("Kész. Nézd át, mielőtt továbbadod."),
+        "gui.diagnostics.copy": tr("Másolás a vágólapra"),
+        "gui.diagnostics.copied": tr("A szöveg a vágólapra került."),
+        "gui.diagnostics.close": tr("Bezárás"),
         "gui.button.erase_and_write": tr("Törlés és írás"),
         "gui.button.erase_this_drive": tr("Igen, ezt a meghajtót törlöm"),
         "gui.button.cancel": tr("Mégse"),
@@ -494,8 +621,23 @@ def gui_text(msg_id: str) -> str:
             "Ehhez az ISO-hoz csak a Legacy BIOS mód használható. Telepítsd a grub csomagot "
             "(sudo pacman -S grub), majd indítsd újra a programot."
         ),
+        "gui.mode.raw_ia32_only": tr(
+            "Csak 32 bites UEFI-betöltő: 64 bites UEFI-s gépen valószínűleg nem indul; "
+            "BIOS/CSM módban indulhat."
+        ),
+        "gui.mode.windows_not_installer": tr(
+            "Ez a lemezkép nem Windows-telepítő ISO (nincs rajta sources/install.wim, .esd vagy .swm), "
+            "ezért Windows módban nem írható ki; ehhez a „Lemezkép közvetlen kiírása” mód való."
+        ),
+        "gui.mode.windows_not_installer_title": tr("Nem Windows-telepítő ISO"),
+        "gui.mode.windows_unverified": tr("Az ISO tartalma előre nem ellenőrizhető; a program írás előtt ellenőrzi."),
         "gui.mode.windows_legacy_only": tr(
             "MBR, aktív NTFS partíció, GRUB a /grub könyvtárban; UEFI-s gépen CSM-mel indul."
+        ),
+        "gui.confirm.windows_uefi_not_on_legacy": tr(
+            "Legacy BIOS (CSM) módban induló gépen ez a pendrive nem indul, mert nincs rajta BIOS-os boot-kód: "
+            "a mért gépen (Lenovo G565) néhány másodperc után, üzenet nélkül a következő indítóeszköz indult; "
+            "más firmware másképp viselkedhet. Legacy BIOS-os géphez a Legacy BIOS (MBR) mód való."
         ),
         "gui.confirm.windows_bios_legacy_only": tr(
             "Írási mód: Windows telepítő, indítási mód: Legacy BIOS (MBR).\n"
@@ -564,6 +706,67 @@ class LogView(QPlainTextEdit):
         return hint
 
 
+class DiagnosticsCollector(QThread):
+    """Builds the diagnostic report off the GUI thread (T3); standard library
+    work only, the result comes back through a queued signal."""
+
+    report_ready = Signal(str)
+
+    def __init__(self, data: diagnostics.ReportInput, parent=None) -> None:
+        super().__init__(parent)
+        self.data = data
+
+    def run(self) -> None:  # noqa: D401 - Qt naming
+        try:
+            text = diagnostics.build_report(self.data)
+        except Exception as exc:  # never let the thread die silently
+            text = diagnostics.failure_report(exc)
+        self.report_ready.emit(text)
+
+
+class DiagnosticsDialog(QDialog):
+    """Read-only view of the report; the user copies it (T3)."""
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(gui_text("gui.diagnostics.title"))
+        self.setModal(True)
+        layout = QVBoxLayout(self)
+        intro = QLabel(gui_text("gui.diagnostics.intro"))
+        intro.setWordWrap(True)
+        intro.setObjectName("muted")
+        layout.addWidget(intro)
+        self.text_view = QPlainTextEdit()
+        self.text_view.setReadOnly(True)
+        self.text_view.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self.text_view.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        self.text_view.setAccessibleName(tr("Diagnosztikai jelentés"))
+        layout.addWidget(self.text_view, 1)
+        self.status = QLabel(gui_text("gui.diagnostics.collecting"))
+        self.status.setWordWrap(True)
+        layout.addWidget(self.status)
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        self.copy_button = QPushButton(gui_text("gui.diagnostics.copy"))
+        self.copy_button.setEnabled(False)
+        self.copy_button.clicked.connect(self.copy_to_clipboard)
+        self.close_button = QPushButton(gui_text("gui.diagnostics.close"))
+        self.close_button.clicked.connect(self.reject)
+        buttons.addWidget(self.copy_button)
+        buttons.addWidget(self.close_button)
+        layout.addLayout(buttons)
+        self.resize(640, 480)
+
+    def show_report(self, text: str) -> None:
+        self.text_view.setPlainText(text)
+        self.copy_button.setEnabled(True)
+        self.status.setText(gui_text("gui.diagnostics.ready"))
+
+    def copy_to_clipboard(self) -> None:
+        QGuiApplication.clipboard().setText(self.text_view.toPlainText())
+        self.status.setText(gui_text("gui.diagnostics.copied"))
+
+
 class MainWindow(QMainWindow):
     def __init__(self, theme_controller: ThemeController | None = None) -> None:
         super().__init__()
@@ -575,6 +778,12 @@ class MainWindow(QMainWindow):
             theme_controller.apply()
         self.theme = theme_controller
         self._status_state = "idle"
+        # The "progress" icon turns while an operation runs (spinner); the
+        # timer runs only in that state and is stopped by every other one.
+        self._status_phase = 0
+        self.status_spin_timer = QTimer(self)
+        self.status_spin_timer.setInterval(STATUS_SPIN_INTERVAL_MS)
+        self.status_spin_timer.timeout.connect(self.advance_status_spinner)
         self.setWindowTitle(f"{APP_NAME} – bootolható USB készítő")
         self._layout_profile = ""
         self._single_column_height = 0
@@ -596,6 +805,11 @@ class MainWindow(QMainWindow):
         # Why the UEFI mode is not offered for that ISO (iso_utils, T1), and
         # whether Legacy was selected for that reason rather than by the user.
         self._uefi_block: str | None = None
+        self._ia32_only_image = False
+        # Windows installer state of the selected ISO (iso_utils): only the
+        # certain "not a Windows installer" blocks the Windows mode.
+        self._installer_state = ""
+        self._installer_state_path: str | None = None
         self._legacy_forced = False
         self._bios_grub_available = bios_grub_available()
 
@@ -734,6 +948,18 @@ class MainWindow(QMainWindow):
         self.file_info.setMinimumWidth(0)
         self.file_info.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         image_layout.addWidget(self.file_info)
+        self.image_warning = WrappingLabel()
+        self.image_warning.setObjectName("muted")
+        self.image_warning.setProperty("state", "warning")
+        self.image_warning.setMinimumWidth(0)
+        self.image_warning.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
+        self.image_warning.setVisible(False)
+        image_layout.addWidget(self.image_warning)
+        # In the two-column layout this card shares its row with the drive
+        # card and gets its height; the spare height collects under the
+        # contents instead of spreading them apart. (A top alignment of the
+        # layout would ignore the word-wrapping hint's height for width.)
+        image_layout.addStretch(1)
         self.image_card = image_card
 
         # Device selection
@@ -751,7 +977,9 @@ class MainWindow(QMainWindow):
         device_title = QLabel("2. Célmeghajtó")
         device_title.setObjectName("sectionTitle")
         self.refresh_button = QPushButton("↻ Frissítés")
-        self.refresh_button.clicked.connect(self.refresh_devices)
+        # The manual refresh keeps the selection too (it used to pass the
+        # clicked() argument as preserve_selection=False).
+        self.refresh_button.clicked.connect(lambda: self.refresh_devices(preserve_selection=True))
         device_header.addWidget(device_title)
         device_header.addStretch(1)
         device_header.addWidget(self.refresh_button)
@@ -762,7 +990,10 @@ class MainWindow(QMainWindow):
         self.device_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.device_combo.setMinimumContentsLength(12)
         self.device_combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.device_combo.setPlaceholderText(gui_text("gui.device.choose"))
         self.device_combo.currentIndexChanged.connect(self.device_changed)
+        # activated: only a choice made by the user (not a programmatic one).
+        self.device_combo.activated.connect(self.device_chosen_by_user)
         self.device_combo.setAccessibleName(tr("Célmeghajtó"))
         device_layout.addWidget(self.device_combo)
         self.device_detail = ElidedLabel("Csatlakoztass egy USB-meghajtót, majd frissítsd a listát.")
@@ -771,6 +1002,15 @@ class MainWindow(QMainWindow):
         self.device_detail.setMinimumWidth(0)
         self.device_detail.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         device_layout.addWidget(self.device_detail)
+        # The lost-drive notice wraps instead of eliding; it replaces the
+        # detail line while shown (the log gives up the height it needs).
+        self.device_notice = WrappingLabel()
+        self.device_notice.setObjectName("muted")
+        self.device_notice.setProperty("state", "warning")
+        self.device_notice.setMinimumWidth(0)
+        self.device_notice.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
+        self.device_notice.setVisible(False)
+        device_layout.addWidget(self.device_notice)
 
         partition_info_row = QHBoxLayout()
         partition_info_row.setSpacing(5)
@@ -889,6 +1129,10 @@ class MainWindow(QMainWindow):
         verify_row.addWidget(self.verify_checkbox, 0, Qt.AlignmentFlag.AlignTop)
         verify_row.addWidget(self.verify_checkbox.label, 1)
         mode_layout.addLayout(verify_row)
+        # In the two-column layout this card shares its row with the
+        # progress card and gets its height; the contents stay at the top
+        # instead of spreading the buttons and texts apart.
+        mode_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.mode_card = mode_card
         self.update_boot_mode_controls()
 
@@ -936,6 +1180,19 @@ class MainWindow(QMainWindow):
         self.progress.setTextVisible(True)
         self.progress.setAccessibleName(tr("Folyamatjelző"))
         progress_layout.addWidget(self.progress)
+        # Log header (T3): the diagnostics button sits next to the log.
+        log_header = QHBoxLayout()
+        log_header.setSpacing(6)
+        self.log_title = QLabel(tr("Folyamatnapló"))
+        self.log_title.setObjectName("muted")
+        self.log_title.setMinimumWidth(0)
+        self.diagnostics_button = QPushButton(gui_text("gui.diagnostics.button"))
+        self.diagnostics_button.setToolTip(gui_text("gui.diagnostics.button_tooltip"))
+        self.diagnostics_button.setAccessibleDescription(gui_text("gui.diagnostics.button_tooltip"))
+        self.diagnostics_button.clicked.connect(self.open_diagnostics)
+        log_header.addWidget(self.log_title, 1)
+        log_header.addWidget(self.diagnostics_button)
+        progress_layout.addLayout(log_header)
         self.log = LogView()
         self.log.setReadOnly(True)
         self.log.setAccessibleName(tr("Folyamatnapló"))
@@ -953,6 +1210,14 @@ class MainWindow(QMainWindow):
         self.cards_widget = QWidget()
         self.cards_grid = QGridLayout(self.cards_widget)
         self.cards_grid.setContentsMargins(0, 0, 0, 0)
+        # Two-column layout while the lost-drive notice is shown: the drive
+        # card and the progress/log card share one right column spanning both
+        # rows, so the taller drive card (the wrapped notice) takes height from
+        # the log, not from the left column. Otherwise the classic 2x2 grid.
+        self.right_column = QWidget(self.cards_widget)
+        self.right_column.setVisible(False)
+        self.right_column_layout = QVBoxLayout(self.right_column)
+        self.right_column_layout.setContentsMargins(0, 0, 0, 0)
         root_layout.addWidget(self.cards_widget, 1)
 
         footer = QHBoxLayout()
@@ -1000,6 +1265,27 @@ class MainWindow(QMainWindow):
         self._interrupt_requested = False
         self._interrupt_handled = False
         self._last_target_state = ""
+        # Diagnostics (T3): the last lsblk answer, the last operation, and the
+        # identifying values seen at its start; the report never shows them,
+        # they only feed its filter (diagnostics.py).
+        self._lsblk_devices: list[dict[str, Any]] = []
+        self._diag_operation = diagnostics.OperationInfo()
+        self._diag_events: deque[tuple[str, int | None]] = deque(maxlen=diagnostics.MAX_EVENTS)
+        self._diag_snapshot: dict[str, list[str]] = {"image": [], "devices": [], "ids": [], "mounts": []}
+        self._diagnostics_dialog: DiagnosticsDialog | None = None
+        # Target selection (the item after T3): what was lost, which notice
+        # is shown, and how many writable drives the last list had (an
+        # automatic choice is made only when the first one appears).
+        self._lost_device: dict[str, Any] | None = None
+        self._device_notice = ""
+        self._safe_device_count = 0
+        self._device_status_shown = False
+        self._operation_target_path = ""
+        self._busy = False
+        self._notice_layout_shown = False
+        # No drive is selected until the first device list arrives.
+        self.update_start_enabled()
+        self._diagnostics_collector: DiagnosticsCollector | None = None
         self._interrupted_operation = False
         self._size_guard_corrections = 0
         self._size_guard_timer = QTimer(self)
@@ -1174,9 +1460,9 @@ class MainWindow(QMainWindow):
             self.move(x, y)
         self.request_relayout()
 
-    def apply_layout_profile(self, profile: str) -> None:
+    def apply_layout_profile(self, profile: str, *, force: bool = False) -> None:
         """Arrange the cards and set the density for one layout profile."""
-        if profile == self._layout_profile:
+        if profile == self._layout_profile and not force:
             return
         self._layout_profile = profile
         metrics = density_for(profile)
@@ -1202,12 +1488,28 @@ class MainWindow(QMainWindow):
 
         for card in (self.image_card, self.device_card, self.mode_card, self.progress_card):
             self.cards_grid.removeWidget(card)
+            self.right_column_layout.removeWidget(card)
+        self.cards_grid.removeWidget(self.right_column)
+        self.right_column_layout.setSpacing(metrics["spacing"])
         for row in range(5):
             self.cards_grid.setRowStretch(row, 0)
         for column in range(2):
             self.cards_grid.setColumnStretch(column, 0)
-        if profile == "wide":
+        self._wide_with_notice = profile == "wide" and not self.device_notice.isHidden()
+        if self._wide_with_notice:
+            # Lost-drive notice: 1 | (2 above progress), the log gives the height.
+            self.cards_grid.addWidget(self.image_card, 0, 0)
+            self.cards_grid.addWidget(self.mode_card, 1, 0)
+            self.right_column_layout.addWidget(self.device_card, 0)
+            self.right_column_layout.addWidget(self.progress_card, 1)
+            self.cards_grid.addWidget(self.right_column, 0, 1, 2, 1)
+            self.right_column.setVisible(True)
+            self.cards_grid.setRowStretch(1, 1)
+            self.cards_grid.setColumnStretch(0, 1)
+            self.cards_grid.setColumnStretch(1, 1)
+        elif profile == "wide":
             # Two by two, read left to right: 1 | 2, then 3 | progress.
+            self.right_column.setVisible(False)
             self.cards_grid.addWidget(self.image_card, 0, 0)
             self.cards_grid.addWidget(self.device_card, 0, 1)
             self.cards_grid.addWidget(self.mode_card, 1, 0)
@@ -1216,6 +1518,7 @@ class MainWindow(QMainWindow):
             self.cards_grid.setColumnStretch(0, 1)
             self.cards_grid.setColumnStretch(1, 1)
         else:
+            self.right_column.setVisible(False)
             self.cards_grid.addWidget(self.image_card, 0, 0)
             self.cards_grid.addWidget(self.device_card, 1, 0)
             self.cards_grid.addWidget(self.mode_card, 2, 0)
@@ -1318,6 +1621,11 @@ class MainWindow(QMainWindow):
             style.unpolish(widget)
             style.polish(widget)
             widget.update()
+        # Polishing applies the style sheet's minimum sizes again (e.g. the
+        # mode buttons' min-height); the layout profile's sizes are set after
+        # it, as on a fresh start, so a switch matches a fresh start (C4).
+        if self._layout_profile:
+            self.apply_layout_profile(self._layout_profile, force=True)
         self.update_theme_button(tokens)
         self.set_status_state(self._status_state)
         self.update_boot_mode_hint_icon()
@@ -1346,10 +1654,20 @@ class MainWindow(QMainWindow):
             action.setChecked(mode == self.theme.mode)
 
     def set_status_state(self, state: str) -> None:
-        """Status icon and colour; the shape and the text tell the state too."""
+        """Status icon and colour; the shape and the text tell the state too.
+
+        Only the "progress" state animates its icon; entering any other state
+        stops the timer and resets the arc. A theme change calls this again,
+        so a running spinner continues in the new colours.
+        """
         self._status_state = state
-        ratio = self.devicePixelRatioF() if hasattr(self, "devicePixelRatioF") else 1.0
-        self.status_icon.setPixmap(status_icon_pixmap(state, self.theme.tokens(), 16, ratio))
+        if state == "progress":
+            if not self.status_spin_timer.isActive():
+                self.status_spin_timer.start()
+        else:
+            self.status_spin_timer.stop()
+            self._status_phase = 0
+        self.draw_status_icon()
         self.status_icon.setAccessibleName(status_accessible_name(state))
         self.status_icon.setToolTip(status_accessible_name(state))
         if self.status_label.property("state") != state:
@@ -1405,6 +1723,18 @@ class MainWindow(QMainWindow):
             # Decided before the password prompt: Windows 7 and 32-bit Windows
             # are Legacy BIOS only (T1). The worker's pre-check stays.
             self._uefi_block = windows_uefi_block(selected) if is_windows else None
+            if selected.suffix.lower() != ".iso":
+                state = ""
+            elif is_windows:
+                state = "windows"
+            else:
+                state = windows_installer_state(selected)
+            self._installer_state = state
+            self._installer_state_path = str(selected.resolve())
+            # RAW hint only: a 32-bit-only UEFI image (no x64 loader).
+            self._ia32_only_image = not is_windows and ia32_only_uefi_loader(selected)
+            if self.raw_button.isChecked():
+                self.update_raw_description()
             self.update_boot_mode_controls()
             description = f"{selected.name} • {human_size(size)}"
             if is_windows:
@@ -1418,6 +1748,11 @@ class MainWindow(QMainWindow):
         except OSError:
             self._windows_iso_path = None
             self._uefi_block = None
+            self._ia32_only_image = False
+            self._installer_state = ""
+            self._installer_state_path = None
+            if self.raw_button.isChecked():
+                self.update_raw_description()
             self.update_boot_mode_controls()
             self.file_info.setText("A fájl nem olvasható.")
             self.file_info.setToolTip("A kiválasztott fájl nem olvasható.")
@@ -1444,9 +1779,7 @@ class MainWindow(QMainWindow):
             "lsblk",
             [
                 "--json", "--bytes", "--paths", "--tree",
-                "--output",
-                "PATH,NAME,TYPE,SIZE,MODEL,SERIAL,WWN,TRAN,RM,RO,MAJ:MIN,"
-                "PKNAME,FSTYPE,LABEL,PARTTYPE,PARTLABEL,MOUNTPOINTS",
+                "--output", LSBLK_OUTPUT_COLUMNS,
             ],
         )
         self.lsblk_timeout_timer.start()
@@ -1509,6 +1842,7 @@ class MainWindow(QMainWindow):
             return
 
         self._lsblk_request_active = False
+        self._lsblk_devices = devices
         # State change: after a successful refresh the same error may be logged again.
         self._lsblk_last_quiet_error = None
         if self.process is None:
@@ -1572,19 +1906,124 @@ class MainWindow(QMainWindow):
                 if item is not None:
                     item.setEnabled(False)
                     item.setToolTip(unsafe_reason)
-        if current:
-            for index in range(self.device_combo.count()):
-                item = self.device_combo.itemData(index)
-                if item and item.get("path") == current.get("path"):
-                    self.device_combo.setCurrentIndex(index)
-                    break
+        items = [self.device_combo.itemData(index) for index in range(self.device_combo.count())]
+        selectable = [index for index, item in enumerate(items) if item and not item.get("unsafe_reason")]
+        index, notice = self.choose_device_index(items, selectable, current)
+        self._safe_device_count = len(selectable)
+        # Qt selects the first item added to an empty combo; set it explicitly.
+        self.device_combo.setCurrentIndex(index)
         self.device_combo.blockSignals(False)
         self.device_changed(self.device_combo.currentIndex())
+        if notice is not None:
+            if notice and notice != self._device_notice:
+                # Once per change, so the log tells what happened and when.
+                if notice == "reselected":
+                    self.append_log(gui_text("gui.device.reselected"))
+                elif self._lost_device is not None:
+                    self.append_log(gui_text(LOST_NOTICE_IDS[notice]).format(device=self._lost_device["label"] or "?"))
+            self._device_notice = notice
+        self.show_device_notice()
         if not quiet and self.device_combo.count() == 0:
             self.device_detail.setText("Nem található USB / eltávolítható lemez. Csatlakoztass egyet, majd frissítsd a listát.")
 
+    def choose_device_index(
+        self,
+        items: list[dict[str, Any] | None],
+        selectable: list[int],
+        current: dict[str, Any] | None,
+    ) -> tuple[int, str | None]:
+        """Which item to select after a refresh, and the notice to show.
+
+        Never another drive than the selected one: the same drive in the same
+        plug-in session stays selected; one that was plugged in again is
+        reselected only by its stable key and only if exactly one present
+        drive has it. An automatic first choice is made only when the list
+        had no writable drive and now has exactly one, and only while no
+        selected drive is missing. The notice None keeps the current one.
+        """
+        if current:
+            for index in selectable:
+                if same_device_still_present(current, items[index]):
+                    return index, None
+            key = stable_device_key(current)
+            matches = [index for index in selectable if key and stable_device_key(items[index]) == key]
+            if len(matches) == 1:
+                return matches[0], "reselected"
+            self._lost_device = {
+                "key": key,
+                "label": f"{current.get('model_display') or current.get('model') or ''}, "
+                         f"{human_size(int(current.get('size') or 0))}".strip(", "),
+            }
+            return -1, "lost" if key else "lost_no_id"
+        if self._lost_device is not None:
+            key = self._lost_device["key"]
+            matches = [index for index in selectable if key and stable_device_key(items[index]) == key]
+            if len(matches) == 1:
+                self._lost_device = None
+                return matches[0], "reselected"
+            return -1, None
+        if self._safe_device_count == 0 and len(selectable) == 1:
+            return selectable[0], ""
+        return -1, None
+
+    def show_device_notice(self) -> None:
+        """The lost/reselected notice in the detail line and the status line."""
+        notice = self._device_notice
+        lost = notice in ("lost", "lost_no_id") and self._lost_device is not None
+        if lost:
+            self.device_notice.setText(
+                gui_text(LOST_NOTICE_IDS[notice]).format(device=self._lost_device["label"] or "?")
+            )
+        else:
+            self.device_notice.clear()
+        self.device_notice.setVisible(lost)
+        self.device_detail.setVisible(not lost)
+        # No drive is selected while the notice is shown: the partition row
+        # has nothing to show and gives its height to the notice.
+        self.partition_info_label.setVisible(not lost)
+        self.partition_info_button.setVisible(not lost)
+        if lost != self._notice_layout_shown:
+            # The notice changes the height the content needs: choose the
+            # layout again (one column may no longer fit), and in the wide
+            # layout switch between the 2x2 grid and the right column.
+            self._notice_layout_shown = lost
+            if self._layout_profile == "wide":
+                self.apply_layout_profile("wide", force=True)
+            self._last_viewport = None
+            self.update_layout_profile()
+        if self.process is not None:
+            return
+        if lost:
+            self.status_label.setText(gui_text("gui.device.lost_status"))
+            self.set_status_state("warning")
+            self._device_status_shown = True
+        elif notice == "reselected" and self.current_device:
+            self.status_label.setText(gui_text("gui.device.reselected"))
+            self.set_status_state("idle")
+            self._device_status_shown = True
+        elif self._device_status_shown:
+            self.status_label.setText("Készen áll.")
+            self.set_status_state("idle")
+            self._device_status_shown = False
+
+    def device_chosen_by_user(self, _index: int) -> None:
+        """A manual choice ends the lost/reselected notice."""
+        self._lost_device = None
+        self._device_notice = ""
+        self.show_device_notice()
+
+    def update_start_enabled(self) -> None:
+        """Writing needs a selected drive and, in Windows mode, an ISO that is
+        not certainly something else; while busy the button stays off."""
+        if not hasattr(self, "start_button") or not hasattr(self, "_busy"):
+            return  # still being built; the constructor calls this at its end
+        self.start_button.setEnabled(
+            not self._busy and self.current_device is not None and not self.windows_mode_blocked()
+        )
+
     def device_changed(self, index: int) -> None:
         self.current_device = self.device_combo.itemData(index) if index >= 0 else None
+        self.update_start_enabled()
         if not self.current_device:
             self.device_detail.setText("Nincs kiválasztott USB-meghajtó.")
             self.device_detail.setToolTip("")
@@ -1644,12 +2083,10 @@ class MainWindow(QMainWindow):
             self._selected_mode = mode
         if raw:
             self.verify_checkbox.setText("Kiírás utáni teljes visszaolvasás és ellenőrzés")
-            self.mode_description.setText(
-                "ISOHybrid Linux- és egyéb lemezképekhez. A teljes lemezkép közvetlenül "
-                "az USB-re kerül; minden meglévő adat felülíródik. Opcionális visszaolvasás ellenőrzi a kiírást."
-            )
+            self.update_raw_description()
         else:
             self.verify_checkbox.setText("USB-re másolt fájlok teljes SHA-256 visszaellenőrzése")
+            self.update_image_warning()
         self.update_boot_mode_controls()
         self.request_relayout()
 
@@ -1678,6 +2115,20 @@ class MainWindow(QMainWindow):
         self.boot_mode_hint_icon.setVisible(shown)
         self.grub_hint.setVisible(shown)
         self.boot_mode_note.setVisible(not shown)
+
+    def installer_state(self) -> str:
+        """The installer state of the image in the field now, or ""."""
+        if not self._installer_state_path:
+            return ""
+        try:
+            current = str(Path(self.iso_edit.text().strip()).expanduser().resolve())
+        except (OSError, RuntimeError):
+            return ""
+        return self._installer_state if current == self._installer_state_path else ""
+
+    def windows_mode_blocked(self) -> bool:
+        """Windows mode with an ISO that is certainly not a Windows installer."""
+        return self._selected_mode == "windows" and self.installer_state() == NOT_WINDOWS_INSTALLER
 
     def active_uefi_block(self) -> str | None:
         """The UEFI restriction of the selected Windows ISO in Windows mode, or None."""
@@ -1752,6 +2203,9 @@ class MainWindow(QMainWindow):
         self.apply_boot_mode_hint()
         if self._selected_mode == "windows":
             self.update_windows_description()
+        else:
+            self.set_description_warning(False)
+        self.update_start_enabled()
         self.request_relayout()
 
     def boot_mode_changed(self, _index: int) -> None:
@@ -1759,9 +2213,35 @@ class MainWindow(QMainWindow):
             self.update_windows_description()
             self.request_relayout()
 
+    def update_raw_description(self) -> None:
+        """RAW mode text; the 32-bit UEFI hint is shown under the image."""
+        self.mode_description.setText(
+            "ISOHybrid Linux- és egyéb lemezképekhez. A teljes lemezkép közvetlenül "
+            "az USB-re kerül; minden meglévő adat felülíródik. Opcionális visszaolvasás ellenőrzi a kiírást."
+        )
+        self.update_image_warning()
+
+    def update_image_warning(self) -> None:
+        """The 32-bit UEFI hint under the image, in RAW mode only.
+
+        It sits in the image card: in the two-column layout that card is
+        lower than the drive card beside it, so the hint costs no height."""
+        show = self._ia32_only_image and self.raw_button.isChecked()
+        self.image_warning.setText(gui_text("gui.mode.raw_ia32_only") if show else "")
+        self.image_warning.setVisible(show)
+
+    def set_description_warning(self, warning: bool) -> None:
+        self.mode_description.setProperty("state", "warning" if warning else "")
+        self.mode_description.style().unpolish(self.mode_description)
+        self.mode_description.style().polish(self.mode_description)
+
     def update_windows_description(self) -> None:
         block = self.active_uefi_block()
-        if self.selected_boot_mode() == "bios" and block:
+        blocked = self.windows_mode_blocked()
+        self.set_description_warning(blocked)
+        if blocked:
+            self.mode_description.setText(gui_text("gui.mode.windows_not_installer"))
+        elif self.selected_boot_mode() == "bios" and block:
             self.mode_description.setText(
                 gui_text(UEFI_BLOCK_TEXTS[block]) + " " + gui_text("gui.mode.windows_legacy_only")
             )
@@ -1771,10 +2251,13 @@ class MainWindow(QMainWindow):
                 "könyvtárban. Legacy BIOS / CSM indításhoz; UEFI-s géphez az UEFI (GPT) mód kell."
             )
         else:
-            self.mode_description.setText(
+            text = (
                 "Windows x64 UEFI: nagy NTFS adatpartíció és BMK_EFI UEFI:NTFS segédpartíció. "
                 "A nagy install.esd / install.wim fájlok változatlanul másolódnak."
             )
+            if self.installer_state() == INSTALLER_UNKNOWN:
+                text += " " + gui_text("gui.mode.windows_unverified")
+            self.mode_description.setText(text)
 
     def selected_boot_mode(self) -> str:
         if self.boot_mode_combo.currentData() == "bios" and (
@@ -1847,6 +2330,12 @@ class MainWindow(QMainWindow):
         if mode == "windows" and image.suffix.lower() != ".iso":
             QMessageBox.warning(self, "Windows ISO szükséges", "A Windows telepítő módhoz ISO fájlt válassz.")
             return
+        if self.windows_mode_blocked():
+            # Before the password prompt: the worker would refuse it anyway.
+            QMessageBox.warning(
+                self, gui_text("gui.mode.windows_not_installer_title"), gui_text("gui.mode.windows_not_installer")
+            )
+            return
         uefi_block = self.active_uefi_block()
         if worker_mode == "windows" and uefi_block:
             QMessageBox.warning(
@@ -1908,6 +2397,7 @@ class MainWindow(QMainWindow):
                 "A Windows mód GPT-t hoz létre: nagy NTFS telepítőpartíció és "
                 "1 MiB BMK_EFI FAT UEFI:NTFS segédpartíció. A Windows ISO eredeti fájljai másolódnak."
             )
+            details += "\n\n" + gui_text("gui.confirm.windows_uefi_not_on_legacy")
         elif worker_mode == "windows-bios" and uefi_block:
             details += "\n\n" + gui_text("gui.confirm.windows_bios_legacy_only")
         elif worker_mode == "windows-bios":
@@ -1938,6 +2428,15 @@ class MainWindow(QMainWindow):
             ):
                 return
 
+        # The device list keeps refreshing behind a modal dialog: write only if
+        # the confirmed drive is still the selected one, in the same plug-in
+        # session (the worker checks its identity again before wiping).
+        if not same_device_still_present(device, self.current_device):
+            QMessageBox.warning(
+                self, gui_text("gui.device.changed_title"), gui_text("gui.device.changed_during_confirmation")
+            )
+            return
+
         if not PRIVILEGED_WRAPPER.is_file():
             QMessageBox.critical(
                 self,
@@ -1964,6 +2463,7 @@ class MainWindow(QMainWindow):
         # Prefer a persistent /dev/disk/by-id symlink so a hot-unplug/
         # replug cannot redirect the privileged worker to a newly assigned sdX.
         target_path = str(device.get("by_id") or device["path"])
+        self._operation_target_path = target_path
         args = [
             str(PRIVILEGED_WRAPPER),
             worker_mode,
@@ -1972,6 +2472,10 @@ class MainWindow(QMainWindow):
             "1" if self.verify_checkbox.isChecked() else "0",
             identity_json,
         ]
+        self.record_operation_start(worker_mode, image, device)
+        # A new operation ends the lost/reselected notice in the status line.
+        self._device_notice = ""
+        self._device_status_shown = False
 
         self.progress.setValue(0)
         self.log.clear()
@@ -2040,8 +2544,23 @@ class MainWindow(QMainWindow):
         ):
             self._send_cancel_request()
 
+    def draw_status_icon(self) -> None:
+        """Status icon from the current theme tokens and device pixel ratio."""
+        ratio = self.devicePixelRatioF() if hasattr(self, "devicePixelRatioF") else 1.0
+        self.status_icon.setPixmap(
+            status_icon_pixmap(self._status_state, self.theme.tokens(), 16, ratio, self._status_phase)
+        )
+
+    def advance_status_spinner(self) -> None:
+        if self._status_state != "progress":
+            self.status_spin_timer.stop()
+            return
+        self._status_phase = (self._status_phase + STATUS_SPIN_STEP_DEGREES) % 360
+        self.draw_status_icon()
+
     def closeEvent(self, event) -> None:
         if self.process is None:
+            self.status_spin_timer.stop()
             event.accept()
             return
         if self._worker_started:
@@ -2149,6 +2668,7 @@ class MainWindow(QMainWindow):
             self._target_modified = bool(event.get("target_modified"))
         if event.get("cancelled"):
             self._operation_cancelled = True
+        self.record_operation_event(event)
         # The worker's closing events (cancelled, failed and the early errors)
         # carry "error"; only they report the target state at the end.
         if event.get("error") or event.get("cancelled"):
@@ -2190,6 +2710,7 @@ class MainWindow(QMainWindow):
             self._interrupted_operation = True
 
         state = self.target_state(exit_code, exit_status)
+        self.record_operation_end(state, exit_code)
         if state == "complete":
             self.progress.setValue(100)
             self.status_label.setText("Sikeres befejezés.")
@@ -2224,11 +2745,16 @@ class MainWindow(QMainWindow):
             self.status_label.setText("A művelet nem fejeződött be.")
             self.set_status_state("error")
             self.append_log(f"A háttérfolyamat kilépési kódja: {exit_code}")
+            target_gone = self.target_gone(state)
             if state == "unknown":
                 self.append_log(gui_text("gui.result.target_unknown"))
+            elif target_gone:
+                self.append_log(gui_text("gui.result.target_gone"))
             if not was_closing:
                 if state == "unknown":
                     target_text = gui_text("gui.result.target_unknown")
+                elif target_gone:
+                    target_text = gui_text("gui.result.target_gone")
                 elif self._target_modified:
                     target_text = "A célmeghajtó állapota részleges lehet; újrahasználat előtt készítsd el újra."
                 else:
@@ -2245,6 +2771,21 @@ class MainWindow(QMainWindow):
         self.refresh_devices(preserve_selection=True, quiet=True)
         if was_closing:
             self.close()
+
+    def target_gone(self, state: str) -> bool:
+        """The drive vanished before the worker touched it.
+
+        Only after the worker's regular closing event with target_modified
+        false and a normal exit ("not_modified", see target_state()), and only
+        if the target path given to the worker no longer exists; every other
+        end keeps the fail-closed texts (docs/LESSONS.md, INVARIANTS B3).
+        """
+        return (
+            state == "not_modified"
+            and not self._operation_cancelled
+            and bool(self._operation_target_path)
+            and not os.path.exists(self._operation_target_path)
+        )
 
     def target_state(self, exit_code: int, exit_status: QProcess.ExitStatus) -> str:
         """What the GUI may say about the target after the worker ended.
@@ -2265,13 +2806,120 @@ class MainWindow(QMainWindow):
             return "modified" if self._target_modified else "not_modified"
         return "unknown"
 
+    # -- diagnostics (T3) -----------------------------------------------------
+
+    def record_operation_start(self, worker_mode: str, image: Path, device: dict[str, Any]) -> None:
+        mode = {"raw": "raw", "windows": "windows-uefi", "windows-bios": "windows-legacy"}.get(worker_mode, worker_mode)
+        self._diag_operation = diagnostics.OperationInfo(
+            mode=mode, verify=self.verify_checkbox.isChecked(), result="running"
+        )
+        self._diag_events.clear()
+        # The drive may be gone later (unplugged); keep what identifies it.
+        partitions = device.get("partitions") or []
+        self._diag_snapshot = {
+            "image": [str(image), str(image.resolve())],
+            "devices": [str(device.get("path") or ""), *(str(part.get("path") or "") for part in partitions)],
+            "ids": [
+                str(device.get(key) or "") for key in ("model", "serial", "wwn", "by_id", "model_display")
+            ] + [str(part.get(key) or "") for part in partitions for key in ("label", "partlabel")],
+            "mounts": [str(item) for part in partitions for item in (part.get("mountpoints") or []) if item],
+        }
+
+    def record_operation_event(self, event: dict[str, Any]) -> None:
+        msg_id = event.get("msg_id")
+        if isinstance(msg_id, str) and msg_id:
+            percent = event.get("percent")
+            self._diag_events.append((msg_id, int(percent) if isinstance(percent, (int, float)) else None))
+        if event.get("error"):
+            self._diag_operation.error_msg_id = str(msg_id or "")
+            self._diag_operation.error_text = str(event.get("error"))
+
+    def record_operation_end(self, state: str, exit_code: int) -> None:
+        self._diag_operation.result = diagnostics.operation_result(
+            state, cancelled=self._operation_cancelled, exit_code=exit_code, worker_started=self._worker_started
+        )
+        self._diag_operation.exit_code = exit_code
+        self._diag_operation.target_state = state
+
+    def diagnostics_input(self) -> diagnostics.ReportInput:
+        ids: list[str] = list(self._diag_snapshot["ids"])
+        mounts: list[str] = list(self._diag_snapshot["mounts"])
+        devices: list[str] = list(self._diag_snapshot["devices"])
+
+        def walk(node: dict[str, Any]) -> None:
+            for key in ("model", "serial", "wwn", "label", "partlabel"):
+                if node.get(key):
+                    ids.append(str(node[key]).strip())
+            for item in node.get("mountpoints") or []:
+                if item:
+                    mounts.append(str(item))
+            if node.get("path"):
+                devices.append(str(node["path"]))
+            for child in node.get("children") or []:
+                walk(child)
+
+        for node in self._lsblk_devices:
+            walk(node)
+        target = None
+        if self.current_device:
+            device = self.current_device
+            ids += [str(device.get(key) or "") for key in ("by_id", "model_display", "serial_display")]
+            target = diagnostics.TargetInfo(
+                size_bytes=int(device.get("size") or 0),
+                tran=str(device.get("tran") or ""),
+                removable=bool(device.get("rm")),
+                partitions=len(device.get("partitions") or []),
+                logical_sector=diagnostics.logical_sector_size(str(device.get("path") or "")),
+            )
+        operation = self._diag_operation
+        operation.events = tuple(self._diag_events)
+        image_text = self.iso_edit.text().strip()
+        image_path = self._diag_snapshot["image"][0] if self._diag_snapshot["image"] else image_text
+        if image_text and image_text != image_path:
+            ids.append(image_text)
+        ids += self._diag_snapshot["image"][1:]
+        return diagnostics.ReportInput(
+            app_version=APP_VERSION,
+            app_dir=Path(__file__).resolve().parent,
+            pyside_version=PySide6.__version__,
+            qt_version=qVersion(),
+            qt_platform=QGuiApplication.platformName(),
+            operation=operation,
+            target=target,
+            image_path=image_path,
+            device_paths=[item for item in devices if item],
+            identifiers=[item for item in ids if item],
+            mountpoints=mounts,
+        )
+
+    def open_diagnostics(self) -> None:
+        if self.process is not None or self._diagnostics_collector is not None:
+            return
+        dialog = DiagnosticsDialog(self)
+        collector = DiagnosticsCollector(self.diagnostics_input(), self)
+        collector.report_ready.connect(dialog.show_report)
+        collector.finished.connect(self._diagnostics_collector_finished)
+        self._diagnostics_dialog = dialog
+        self._diagnostics_collector = collector
+        self.diagnostics_button.setEnabled(False)
+        collector.start()
+        dialog.show()
+
+    def _diagnostics_collector_finished(self) -> None:
+        collector = self._diagnostics_collector
+        self._diagnostics_collector = None
+        if collector is not None:
+            collector.deleteLater()
+        self.diagnostics_button.setEnabled(self.process is None)
+
     def set_busy(self, busy: bool) -> None:
         if busy and self._lsblk_request_active:
             self.lsblk_timeout_timer.stop()
             self._lsblk_request_active = False
             if self.lsblk_process.state() != QProcess.ProcessState.NotRunning:
                 self.lsblk_process.kill()
-        self.start_button.setEnabled(not busy)
+        self._busy = busy
+        self.update_start_enabled()
         self.cancel_button.setEnabled(busy)
         self.refresh_button.setEnabled(not busy)
         self.browse_button.setEnabled(not busy)
@@ -2283,6 +2931,7 @@ class MainWindow(QMainWindow):
         else:
             self.update_boot_mode_controls()
         self.iso_edit.setEnabled(not busy)
+        self.diagnostics_button.setEnabled(not busy)
         self.refresh_button.setEnabled(not busy and not self._lsblk_request_active)
         if not busy:
             self.refresh_timer.start()
@@ -2303,6 +2952,12 @@ def shutdown_window(window: MainWindow) -> None:
     if window.lsblk_process.state() != QProcess.ProcessState.NotRunning:
         window.lsblk_process.kill()
         window.lsblk_process.waitForFinished(1000)
+
+    # The diagnostics collector only runs version commands with a timeout
+    # each; let it end before its parent window goes.
+    collector = window._diagnostics_collector
+    if collector is not None:
+        collector.wait(int((diagnostics.TOOL_TIMEOUT * len(diagnostics.TOOLS) + 1) * 1000))
 
     window.deleteLater()
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)

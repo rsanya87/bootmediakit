@@ -18,6 +18,7 @@ WINDOWS_INSTALL_IMAGES = frozenset(
     {"sources/install.wim", "sources/install.esd", "sources/install.swm"}
 )
 X64_UEFI_LOADER = "efi/boot/bootx64.efi"
+IA32_UEFI_LOADER = "efi/boot/bootia32.efi"
 BUILD_INFO_FILE = "sources/idwbinfo.txt"
 SEVEN_ZIP_TIMEOUT = 15
 # sources/idwbinfo.txt is a few hundred bytes on the measured ISOs.
@@ -57,7 +58,8 @@ class WindowsIsoInfo:
         """Why the Windows UEFI mode must not be offered, or None.
 
         Windows 7 and 32-bit (x86) Windows are Legacy BIOS only (maintainer
-        decision, docs/progress.md T1). Without build information the rule
+        decision, Windows ISO detection, T1; the closed release records are in
+        docs/history/). Without build information the rule
         is the worker's: an x64 UEFI loader (efi/boot/bootx64.efi) is needed.
         """
         if self.is_windows_7:
@@ -79,8 +81,35 @@ def _normalise(member: str) -> str:
     return member.strip().replace("\\", "/").lower().lstrip("/")
 
 
+# The last listings, keyed by the file's identity, so that the GUI's
+# checks of one selected image (Windows installer, UEFI restriction, 32-bit
+# UEFI hint) share one 7z run. A failed listing is not kept.
+_LISTING_CACHE: dict[tuple[str, int, int, int], dict[str, IsoMember]] = {}
+_LISTING_CACHE_SIZE = 8
+
+
+def _listing_key(path: Path) -> tuple[str, int, int, int] | None:
+    try:
+        info = path.stat()
+    except OSError:
+        return None
+    return (str(path.resolve()), info.st_size, info.st_mtime_ns, info.st_ino)
+
+
 def list_iso_members(path: Path) -> dict[str, IsoMember] | None:
     """Return the ISO members by lower-case path, or None if 7z fails."""
+    key = _listing_key(path)
+    if key is not None and key in _LISTING_CACHE:
+        return _LISTING_CACHE[key]
+    members = _list_iso_members_uncached(path)
+    if key is not None and members is not None:
+        if len(_LISTING_CACHE) >= _LISTING_CACHE_SIZE:
+            _LISTING_CACHE.pop(next(iter(_LISTING_CACHE)))
+        _LISTING_CACHE[key] = members
+    return members
+
+
+def _list_iso_members_uncached(path: Path) -> dict[str, IsoMember] | None:
     seven_zip = shutil.which("7z")
     if not seven_zip:
         return None
@@ -184,10 +213,41 @@ def inspect_windows_iso(path: Path, *, read_build: bool = True) -> WindowsIsoInf
     return WindowsIsoInfo(has_install_image, has_loader, branch, arch)
 
 
+WINDOWS_INSTALLER = "windows"
+NOT_WINDOWS_INSTALLER = "not_windows"
+INSTALLER_UNKNOWN = "unknown"
+
+
+def windows_installer_state(path: Path) -> str:
+    """Windows installer, certainly not one (listed, no install image), or
+    unknown (7z cannot list it). Only the certain case may block the
+    Windows mode in the GUI; the unknown one is left to the worker."""
+    info = inspect_windows_iso(path, read_build=False)
+    if info is None:
+        return INSTALLER_UNKNOWN
+    return WINDOWS_INSTALLER if info.has_install_image else NOT_WINDOWS_INSTALLER
+
+
 def is_windows_install_iso(path: Path) -> bool:
     """Best-effort ISO directory listing; this is a UX guard, not trust."""
     info = inspect_windows_iso(path, read_build=False)
     return info is not None and info.has_install_image
+
+
+def ia32_only_uefi_loader(path: Path) -> bool:
+    """True when the image has a 32-bit UEFI loader and no x64 one.
+
+    A hint for the RAW mode, not a check: the GUI shows a warning and the
+    write stays allowed (the image may still boot in BIOS/CSM mode, and its
+    content is not interpreted). False when 7z cannot list the image.
+    """
+    members = list_iso_members(path)
+    if members is None:
+        return False
+    return (
+        _regular_file(members, IA32_UEFI_LOADER) is not None
+        and _regular_file(members, X64_UEFI_LOADER) is None
+    )
 
 
 def windows_uefi_block(path: Path) -> str | None:

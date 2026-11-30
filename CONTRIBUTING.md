@@ -26,12 +26,12 @@ The user and contributor documents exist in English (the original file name) and
 
 ## Development environment
 
-The current baseline targets Arch-based Linux. The runtime dependencies are the Arch packages `install.sh` installs and both READMEs list: `pyside6`, `util-linux`, `parted`, `ntfs-3g`, `ntfsprogs`, `dosfstools`, `polkit`, `7zip` and `grub` (only `grub-install` and the i386-pc modules, for the Windows Legacy BIOS mode). `wimlib` is not used since 0.1.2 (no WIM splitting). The tests additionally need the fonts DejaVu Sans and Noto Sans (Arch: `ttf-dejavu`, `noto-fonts`), `shellcheck`, `desktop-file-utils`, and for the QEMU boot checks of the integration tests `qemu-system-x86_64` (Arch: `qemu-system-x86`).
+The current baseline targets Arch-based Linux. The runtime dependencies are the Arch packages `install.sh` installs and both READMEs list: `pyside6`, `util-linux`, `parted`, `ntfs-3g`, `ntfsprogs`, `dosfstools`, `polkit`, `7zip` and `grub` (only `grub-install` and the i386-pc modules, for the Windows Legacy BIOS mode). `wimlib` is not used since 0.1.2 (no WIM splitting). The tests additionally need the fonts DejaVu Sans and Noto Sans (Arch: `ttf-dejavu`, `noto-fonts`), `shellcheck`, `desktop-file-utils`, for the integration tests `mkfs.ext4` (Arch: `e2fsprogs`), and for their QEMU boot checks `qemu-system-x86_64` (Arch: `qemu-system-x86`). The full table of runtime, test and CI dependencies is in [docs/TESTING.md](docs/TESTING.md#dependencies).
 
 ## Tests
 
 ```bash
-python3 -m py_compile app.py worker.py iso_utils.py ui_helpers.py theme.py fetch_uefi_ntfs.py version.py
+python3 -m py_compile app.py worker.py iso_utils.py ui_helpers.py theme.py diagnostics.py fetch_uefi_ntfs.py version.py
 bash -n install.sh uninstall.sh bootmediakit-worker
 QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests -v
 ```
@@ -42,13 +42,13 @@ The GUI tests need `PySide6`. CI also runs `shellcheck -S warning install.sh uni
 sudo -E env BMK_INTEGRATION=1 QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests/integration -v
 ```
 
-To include the QEMU/SeaBIOS boot check of the Windows Legacy BIOS media, as CI does:
+To include the QEMU/SeaBIOS boot check of the Windows Legacy BIOS media and the QEMU/OVMF boot check of the Windows UEFI media (without Secure Boot), as CI does:
 
 ```bash
 sudo -E env BMK_INTEGRATION=1 BMK_QEMU=1 QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests/integration -v
 ```
 
-See `docs/TESTING.md` for their requirements and skip conditions, and for a read-only manual QEMU check of a finished USB drive. The application version lives only in `version.py`; only a release commit may change it.
+The OVMF check needs an OVMF firmware with QEMU firmware descriptors (Arch: `edk2-ovmf`; Ubuntu CI: `ovmf`, whose firmware files come from the `ovmf-generic` package it pulls in). See `docs/TESTING.md` for their requirements and skip conditions, and for a read-only manual QEMU check of a finished USB drive. The application version lives only in `version.py`; only a release commit may change it.
 
 Do not claim that a physical-device or Windows Setup issue is fixed based only on unit tests. Real USB-writing tests must use disposable media.
 

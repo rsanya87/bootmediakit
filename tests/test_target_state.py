@@ -151,6 +151,53 @@ class FailClosedTargetStateTests(unittest.TestCase):
         self.assertEqual(self.window._last_target_state, "complete")
 
 
+class TargetGoneTests(FailClosedTargetStateTests):
+    """gui.result.target_gone (the item after T3): only after the worker's
+    regular closing event with target_modified false and a normal exit, and
+    only if the target path given to the worker no longer exists."""
+
+    # The inherited fail-closed tests run in the parent class already.
+    test_worker_death_after_every_event_of_every_writer = None
+
+    START = {"message": "elindult", "percent": 0, "worker_started": True, "target_modified": False,
+             "msg_id": "worker.started"}
+    FAILED = {"message": "A művelet megszakadt.", "error": "lsblk: <ID>: Nincs ilyen fájl vagy könyvtár",
+              "target_modified": False, "msg_id": "worker.failed"}
+
+    def gone_text(self):
+        return gui.gui_text("gui.result.target_gone")
+
+    def test_regular_failure_with_a_missing_target_says_it_was_not_touched(self):
+        self.window._operation_target_path = "/nonexistent/bmk-test/by-id/usb-X-0:0"
+        shown = self.finish([self.START, self.FAILED], 1, NORMAL)
+        self.assertIn(self.gone_text(), shown)
+        self.assertEqual(self.window._last_target_state, "not_modified")
+
+    def test_existing_target_keeps_the_previous_text(self):
+        with tempfile.NamedTemporaryFile() as present:
+            self.window._operation_target_path = present.name
+            shown = self.finish([self.START, self.FAILED], 1, NORMAL)
+        self.assertNotIn(self.gone_text(), shown)
+        self.assertIn("A célmeghajtó tartalmát a worker nem módosította.", shown)
+
+    def test_every_other_end_stays_fail_closed(self):
+        self.window._operation_target_path = "/nonexistent/bmk-test/by-id/usb-X-0:0"
+        cases = {
+            "crash after the closing event": ([self.START, self.FAILED], 9, CRASH),
+            "no closing event": ([self.START], 1, NORMAL),
+            "modified before the error": ([self.START, dict(self.FAILED, target_modified=True)], 1, NORMAL),
+        }
+        for context, (events, code, status) in cases.items():
+            with self.subTest(case=context):
+                shown = self.finish(events, code, status)
+                self.assertNotIn(self.gone_text(), shown, msg=context)
+        cancelled = dict(self.FAILED, cancelled=True, msg_id="worker.cancelled")
+        shown = self.finish([self.START, cancelled], 130, NORMAL)
+        self.assertNotIn(self.gone_text(), shown)
+        shown = self.finish([], 127, NORMAL)  # pkexec failed: the worker never started
+        self.assertNotIn(self.gone_text(), shown)
+
+
 class GuiTextIdentifierTests(unittest.TestCase):
     def documented(self):
         table = {}

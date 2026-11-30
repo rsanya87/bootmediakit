@@ -1,6 +1,6 @@
 """Light/dark appearance for the BootMediaKit GUI (T2, theme work; see CHANGELOG.md).
 
-Rules (T2 in docs/history/0.4.0.md, docs/INVARIANTS.md C1):
+Rules (T2 theme work in docs/history/, docs/INVARIANTS.md C1):
 
 * Colours in the style sheet are semantic tokens computed from the active
   QPalette, so a light, dark or high-contrast system palette is followed.
@@ -325,6 +325,7 @@ QMainWindow {{ background: {window}; }}
 QLabel#appTitle {{ font-size: 27px; font-weight: 750; }}
 QLabel#subtitle {{ color: {secondary_text}; font-size: 9pt; }}
 QLabel#muted {{ color: {secondary_text}; }}
+QLabel#muted[state="warning"] {{ color: {warning_text}; font-weight: 600; }}
 QLabel#bootModeHint {{ color: {warning_text}; font-weight: 700; }}
 QLabel#bootModeHint:disabled {{ color: {disabled_text}; }}
 QLabel#version {{ color: {accent_text}; font-size: 9pt; font-weight: 650; padding-right: 10px; }}
@@ -413,8 +414,15 @@ def theme_icon(scheme: str, color: QColor, size: int = 20, ratio: float = 1.0) -
 STATUS_STATES = ("idle", "progress", "success", "warning", "error")
 
 
-def status_icon_pixmap(state: str, tokens: dict[str, QColor], size: int = 16, ratio: float = 1.0) -> QPixmap:
-    """Shape-coded status icon: the state is not told by colour alone."""
+def status_icon_pixmap(
+    state: str, tokens: dict[str, QColor], size: int = 16, ratio: float = 1.0, phase: int = 0
+) -> QPixmap:
+    """Shape-coded status icon: the state is not told by colour alone.
+
+    phase (degrees) turns the open arc of the "progress" state clockwise, so
+    the window can animate it (spinner); 0 draws the resting icon, and the
+    other states ignore it.
+    """
     pixmap = _pixmap(size, ratio)
     if state == "idle":
         return pixmap
@@ -431,7 +439,7 @@ def status_icon_pixmap(state: str, tokens: dict[str, QColor], size: int = 16, ra
     inset = size * 0.1
     box = QRectF(inset, inset, size - 2 * inset, size - 2 * inset)
     if state == "progress":
-        painter.drawArc(box, 90 * 16, -270 * 16)
+        painter.drawArc(box, (90 - phase) * 16, -270 * 16)
     elif state == "success":
         painter.drawEllipse(box)
         path = QPainterPath(QPointF(size * 0.3, size * 0.52))
@@ -467,7 +475,7 @@ def status_accessible_name(state: str) -> str:
 # -- controller ---------------------------------------------------------------
 
 def open_settings() -> QSettings:
-    """Per-user GUI settings (~/.config/BootMediaKit/BootMediaKit.conf)."""
+    """Per-user GUI settings (~/.config/BootMediaKit/BootMediaKit.ini)."""
     return QSettings(QSettings.Format.IniFormat, QSettings.Scope.UserScope, "BootMediaKit", "BootMediaKit")
 
 

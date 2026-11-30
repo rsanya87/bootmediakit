@@ -1,4 +1,4 @@
-"""tr() for the new GUI texts and the pseudo-locale layout check (T5, see docs/history/0.4.0.md).
+"""tr() for the new GUI texts and the pseudo-locale layout check (T5, pseudo-locale work; see docs/history/).
 
 Proof level: source scan and offscreen Qt. The pseudo-locale is a
 deliberate exaggeration (+40 % length, accented letters); it does not
@@ -157,7 +157,7 @@ class PseudoLocaleLayoutTests(layout.LayoutTestCase):
                 self.assertTrue(widget.text().startswith(START), msg=widget.text())
 
     def test_at_the_minimum_the_page_may_scroll_but_no_control_is_lost(self):
-        # Approved deviation (maintainer, T5; docs/history/0.4.0.md): +40 % text needs more
+        # Approved deviation (maintainer, T5 pseudo-locale check; docs/history/): +40 % text needs more
         # height than 880x550 offers; the vertical scroll fallback is allowed
         # there, but no horizontal scrollbar, no overlap and every control must
         # be reachable by scrolling.
@@ -193,6 +193,25 @@ class PseudoLocaleLayoutTests(layout.LayoutTestCase):
                     window = self.pseudo_window(font_size, state, family)
                     self.settle(window, 1024, 590)
                     self.assert_no_page_scrollbar(window)
+
+    def test_device_notices_with_longer_texts(self):
+        # The target-selection notices (the item after T3), pseudo-localized:
+        # 1024x590 without a page scrollbar, the minimum with the allowed
+        # vertical fallback, and nothing cut off.
+        for family, font_size in layout.FONT_MATRIX:
+            for state in layout.UI_STATES:
+                for notice in layout.DEVICE_NOTICES:
+                    with self.subTest(font=(family, font_size), state=state, notice=notice):
+                        window = self.make_window(font_size=font_size, font_family=family)
+                        layout.apply_ui_state(window, state)
+                        layout.apply_device_notice(window, notice)
+                        pseudo_localize_widgets(window)
+                        self.settle(window, 1024, 590)
+                        self.assert_no_page_scrollbar(window)
+                        self.assertEqual(layout.cut_off_texts(window), [], msg=self.font_context())
+                        self.settle(window, gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT)
+                        self.assertFalse(window.scroll_area.horizontalScrollBar().isVisible(), msg=self.font_context())
+                        self.assert_controls_usable(window, must_be_in_viewport=False)
 
     def test_from_1024x600_up_there_is_no_scrollbar(self):
         sizes = [size for size in layout.TESTED_SIZES

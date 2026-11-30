@@ -12,6 +12,8 @@ Eszközök: egy eldobható pendrive (vagy külső SSD, a LESSONS ellenőrzései 
 4. **A gép saját rendszerbetöltője érintetlen**: egy kiírás után a fő gép újraindul a megszokott módon.
 5. **GRUB nélküli állapot** (csak ha a kiadás érinti a Legacy képességvizsgálatot): a Legacy érték szürke a megfelelő szöveggel.
 
+A kötelező pontok a kiadás változásai alapján szűkíthetők: a Claude Code a kiadás diffje alapján pontonként javasolja, melyik pontot érinti a kiadás, és a gazda jóváhagyja a listát. A kihagyott pontok és az indoklás a jegyzőkönyvbe (`docs/TESTING.md`) kerül.
+
 ## Ha a kiadás GUI-t érint
 
 6. Indítás a tesztmátrix szerinti asztali környezetekben (lásd a `docs/progress.md`-t), polkit-jelszókérés megjelenik; a fő felület használható a támogatott minimális méreten.

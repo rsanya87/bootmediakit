@@ -14,12 +14,13 @@ This overview shows the direction; it is not a promise: the plan can change with
 - **0.3.0 (2026-11-24):** a new Windows Legacy BIOS/MBR mode: one active NTFS partition with the GNU GRUB (i386-pc) chainloader installed on the computer. The Linux RAW and the Windows UEFI modes did not change.
 - **0.4.0 (2026-11-27):** a responsive interface independent of the desktop environment: it follows the system's light/dark setting with a dark fallback and a manual switch, has a documented 880×550 minimum window size, and gives a clear error without an authentication agent. Fingerprint tests pin the behaviour of the three disk writers; it did not change. Physically checked under KDE Plasma, GNOME, XFCE, Cinnamon, MATE and LXQt.
 - **0.5.0 (2026-11-28):** Windows 7 and Windows 8.1 checked on their own: Windows 7 SP1 in Legacy BIOS mode only, Windows 8.1 x64 in Legacy BIOS and UEFI mode, Windows 8.1 x86 in Legacy BIOS mode only. The interface does not offer the UEFI mode for Windows 7 and 32-bit Windows, before the password prompt. The three disk writers did not change.
+- **0.6.0 (2026-11-30):** reliability and safety regression closure before packaging: a Windows UEFI write clears the boot code left by an earlier Legacy write, the selected target drive never moves to another drive, a Windows-mode write with an ISO that is certainly not a Windows installer stops before the password prompt, the installer replaces the application as a whole and has a tested uninstaller, and a diagnostics window builds a report without personal data. Windows 11 26H2 was measured with Secure Boot active on three machines. The Linux RAW writer did not change.
 
 The detailed development records of the closed versions: [docs/history/](docs/history/).
 
 ## Where we are
 
-**0.5.0 was completed (2026-11-28).** Next is **0.6.0**: reliability regression closure before packaging: the open physical tests, installation, upgrade and removal.
+**0.6.0 was completed (2026-11-30).** Next is **0.6.5** (working number): an internal architecture tidy-up: `app.py` and `worker.py` split by responsibility, with no change in behaviour.
 
 The detailed development status: [docs/progress.md](docs/progress.md).
 
@@ -29,7 +30,8 @@ The detailed development status: [docs/progress.md](docs/progress.md).
 |---|---|---|
 | 0.4.0 | Responsive interface independent of the desktop environment, with a light/dark theme; the disk writers' behaviour pinned by tests; identifiers on the worker messages | done |
 | 0.5.0 | Checking Windows 7 (Legacy only) and Windows 8/8.1 (Legacy and UEFI) | done |
-| 0.6.0 | Reliability regression closure before packaging: open physical tests, installation, upgrade, removal | planned |
+| 0.6.0 | Reliability regression closure before packaging: open physical tests, installation, upgrade, removal | done |
+| 0.6.5 | Internal architecture tidy-up: `app.py` and `worker.py` split by responsibility, with no change in behaviour (working number, not final) | planned |
 | 0.7.0 | Common installation contract: file list, dependency inventory, only the files needed at run time in the package | planned |
 | 0.8.0 | Hungarian language catalogue and translation infrastructure | planned |
 | 0.8.1 | English language and a language selector ("HU / EN") | planned |
@@ -46,7 +48,9 @@ An intermediate fix version (for example 0.5.1) is made only for a real bug that
 
 - **Windows UEFI from Windows 8.1 x64 up (maintainer decision, 2026-11-28):** the Windows UEFI mode is supported from Windows 8.1 x64 up. Windows 7 and every 32-bit (x86) Windows ISO are Legacy BIOS (MBR) only; the program does not offer the UEFI mode for them. 32-bit (IA32) UEFI is not supported anywhere. Measured reason: Windows 7 in UEFI mode did not start in any of the three environments tried in 0.5.0 (a VM and two physical machines, with an integrated image that does contain `efi/boot/bootx64.efi`); the official Windows 7 SP1 ISO has no UEFI boot loader at all, and changing the installer image is not a goal.
 - **Windows 8.1:** x64 in Legacy and UEFI mode, x86 in Legacy mode only. Windows 8 (without .1) has not been tried; support covers only the versions actually tried.
-- **Secure Boot with Windows 7 / 8.1 media:** not tested in 0.5.0; it moves to the 0.6.0 Secure Boot checks. The Windows measurements were made with Hungarian-language images.
+- **Secure Boot (maintainer decision, 2026-11-28):** the BootMediaKit UEFI media can start with Secure Boot on through the UEFI:NTFS loader if that loader is signed (the signature of the pinned helper image is checked in 0.6.0); whether the installed system works with Secure Boot depends on that system, not on BootMediaKit. Secure Boot with systems older than Windows 10 (Windows 7, 8, 8.1) is not a goal; with Legacy BIOS, Secure Boot does not apply and is not supported. No document claims universal Secure Boot compatibility; the records name only the measured machine and the date. The Windows measurements were made with Hungarian-language images.
+- **0.6.5 after 0.6.0 (maintainer decision, 2026-11-29):** after 0.6.0 is released, and before 0.7.0, an internal maintainability round splits `app.py` and `worker.py` by responsibility. It adds no feature and does not change behaviour; it starts from the released and tested 0.6.0. 0.6.5 is a working number. 0.6.1–0.6.4 are skipped on purpose; a real bug fix after 0.6.0 can still be 0.6.1. The detailed plan is made after 0.6.0 is released.
+- **RAW mode, stop at about 95 % during verification (maintainer decision, 2026-11-28):** closed. Written again with verification, the operation ran to the end without error; the stop could not be reproduced. No code change.
 - **Distributions in 1.0.0:** Arch/CachyOS and Debian/Ubuntu, with native packages. The project adds one distribution family at a time and extends only after the previous one is stable.
 - **Fedora (RPM):** not part of 1.0.0; it will be considered again after a bug-free 1.0.0.
 - **AppImage:** not planned.
