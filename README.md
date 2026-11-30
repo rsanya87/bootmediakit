@@ -58,7 +58,7 @@ The Windows files are copied without converting the install image. This avoids t
 
 The upstream UEFI:NTFS helper image contains Secure Boot-signed x64 UEFI:NTFS components. This does **not** guarantee that every machine will boot it with Secure Boot enabled: firmware trust databases, Microsoft third-party UEFI CA settings, and revocation lists vary. A firmware may require third-party UEFI certificates to be enabled, or may reject a revoked signature. BootMediaKit does not disable Secure Boot or alter firmware settings.
 
-On the hardware used for release validation, the standard Windows 11 26H2 x64 installer reached the Windows Setup disk-selection screen with Secure Boot both enabled and disabled. The installation was not continued beyond that point. This confirms the observed boot path on that test firmware only; other systems may differ.
+Measured with the official Windows 11 26H2 x64 ISO in Windows UEFI mode with Secure Boot active: on an ASRock B550M Phantom Gaming 4 (UEFI P3.90, standard Secure Boot mode), with a BootMediaKit 0.6.0 development build, Windows Setup started from the drive and reached disk selection (2026-11-29); on a Gigabyte AX370-Gaming K5 (BIOS F54e, user mode), with the 0.6.0 release candidate build, the drive started and Windows Setup loaded (2026-11-30). On the same Gigabyte machine a full installation from a drive written with the release candidate build finished and the installed Windows starts in UEFI mode, but a firmware update had left the firmware in setup mode, so Secure Boot was not active during that installation (2026-11-30). Other firmware, other keys or a later revocation can behave differently; only these machines and dates are measured.
 
 ## Windows Legacy BIOS/MBR workflow
 
@@ -79,7 +79,7 @@ BootMediaKit then creates an MBR partition table with a single active NTFS parti
 - Windows To Go, FreeDOS, Linux persistence and Windows 11 setup customization are not implemented.
 - The current layout requires a 512-byte logical-sector USB device.
 - The current installer targets Arch-based distributions only. Debian/Ubuntu and Fedora support are future work.
-- Physical UEFI installation tests for Windows 10 and Windows 11 IoT Enterprise LTSC x64 completed successfully on the tested system(s). The standard Windows 11 26H2 x64 ISO was also tested with Secure Boot enabled and disabled and reached the Setup disk-selection screen; installation beyond that point was not verified.
+- Physical UEFI installation tests for Windows 10 and Windows 11 IoT Enterprise LTSC x64 completed successfully on the tested system(s). With Secure Boot active, the official Windows 11 26H2 x64 ISO reached Windows Setup on the two machines listed under [Secure Boot](#secure-boot); a full installation of it finished on one of them with Secure Boot not active (2026-11-29 and 2026-11-30).
 - USB file verification checks file sizes and SHA-256 hashes after copying. It does not validate the Windows ISO publisher signature or the authenticity of the ISO itself.
 - The automatic light/dark mode follows what Qt reports. Under GNOME, Qt may take it from the GTK theme name: with a dark GTK theme (for example `adw-gtk3-dark`) the automatic mode is dark even when GNOME Settings select the light appearance (measured on GNOME 51.1). The manual light or dark mode in the menu overrides it.
 

@@ -61,7 +61,7 @@ A Windows ISO fájljai eredeti formában kerülnek az NTFS partícióra. Így a 
 
 A Rufus által közzétett UEFI:NTFS segédkép tartalmaz Secure Boot aláírású x64 UEFI:NTFS összetevőket. Ez **nem jelent minden gépen garantált Secure Boot kompatibilitást**: a firmware tanúsítványtárolója, a Microsoft harmadik féltől származó UEFI CA beállítása és a visszavonási lista eltérhet. Egyes gépeken engedélyezni kell a harmadik féltől származó UEFI tanúsítványokat, más esetben a firmware visszautasíthat egy visszavont aláírást. A BootMediaKit nem kapcsolja ki a Secure Bootot és nem módosít firmware-beállításokat.
 
-A kiadás fizikai tesztje során a normál Windows 11 26H2 x64 telepítő Secure Boot kikapcsolt és bekapcsolt állapotában is eljutott a Windows Telepítő partícióválasztó képernyőjéig. A telepítés ezen túl nem folytatódott. Ez kizárólag a tesztelt firmware-en megfigyelt eredmény; más alaplapok és UEFI firmware-ek eltérően viselkedhetnek.
+Mérve a hivatalos Windows 11 26H2 x64 ISO-val, Windows UEFI módban, aktív Secure Boot mellett: egy ASRock B550M Phantom Gaming 4 alaplapon (UEFI P3.90, standard Secure Boot mód) a BootMediaKit 0.6.0 egy fejlesztői buildjével a Windows Telepítő elindult a pendrive-ról, és eljutott a lemezválasztóig (2026-11-29); egy Gigabyte AX370-Gaming K5 alaplapon (BIOS F54e, user mód) a 0.6.0 kiadásjelölt buildjével a pendrive elindult, és a Windows Telepítő betöltött (2026-11-30). Ugyanezen a Gigabyte gépen a kiadásjelölt builddel írt pendrive-ról egy teljes telepítés is befejeződött, és a telepített Windows UEFI módban indul, de egy firmware-frissítés setup módban hagyta a firmware-t, így a telepítés alatt a Secure Boot nem volt aktív (2026-11-30). Más firmware, más kulcsok vagy egy későbbi visszavonás eltérő eredményt adhat; csak ezek a gépek és dátumok mértek.
 
 ## Windows Legacy BIOS/MBR – hogyan működik?
 
@@ -82,7 +82,7 @@ A BootMediaKit ekkor MBR partíciós táblát készít egyetlen aktív NTFS part
 - Windows To Go, FreeDOS, Linux persistence és Windows 11 telepítő testreszabása még nincs.
 - A jelenlegi elrendezés 512 bájtos logikai szektorú USB-meghajtót igényel.
 - A telepítőszkript egyelőre Arch-alapú rendszereket támogat; Debian/Ubuntu és Fedora későbbi fejlesztési cél.
-- A Windows 10 és Windows 11 IoT Enterprise LTSC x64 UEFI telepítése a tesztelt rendszeren sikeresen befejeződött. A normál Windows 11 26H2 x64 ISO Secure Boot be- és kikapcsolt állapotában is eljutott a partícióválasztó képernyőig; a telepítés további része nem lett igazolva.
+- A Windows 10 és Windows 11 IoT Enterprise LTSC x64 UEFI telepítése a tesztelt rendszeren sikeresen befejeződött. Aktív Secure Boot mellett a hivatalos Windows 11 26H2 x64 ISO a [Secure Boot](#secure-boot) részben felsorolt két gépen eljutott a Windows Telepítőig; az egyiken a teljes telepítése is befejeződött, nem aktív Secure Boot mellett (2026-11-29 és 2026-11-30).
 - A fájl-ellenőrzés a másolt fájlok méretét és SHA-256 hashét ellenőrzi. Az ISO eredetiségét vagy kiadói aláírását nem vizsgálja.
 - Az automatikus világos/sötét mód a Qt jelzését követi. GNOME alatt a Qt ezt a GTK-téma nevéből veheti: sötét GTK-témánál (például `adw-gtk3-dark`) az Automatikus mód akkor is sötét, ha a GNOME Beállításokban a világos megjelenés van kiválasztva (GNOME 51.1 alatt mérve). A menü kézi Világos/Sötét módja ezt felülírja.
 
