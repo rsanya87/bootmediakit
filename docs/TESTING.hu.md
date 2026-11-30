@@ -2,6 +2,46 @@
 
 # Tesztelés
 
+## BootMediaKit 0.6.0 — Stabil kiadás (2026-11-30)
+
+A 0.6.0 a csomagolás előtt lezárja a megbízhatósági és biztonsági visszalépéseket. A Windows UEFI writer kinullázza a védő MBR rendszerbetöltő-kód területét (egy Legacy írás GRUB-ja már nem marad meg egy UEFI írás után); a Windows folyamatsáv az elején nem ugrik; a kiválasztott célmeghajtó sosem vált át másik meghajtóra; a telepítő egészében cseréli a programot, a csomagjait kifejezetten telepítettként tartja, és tesztelt eltávolítója van; a diagnosztikai ablak személyes adat nélküli jelentést gyűjt; a GUI a jelszókérés előtt leállítja a Windows módú írást, ha az ISO biztosan nem Windows-telepítő. A Linux RAW writer változatlan (az ujjlenyomat golden fájljai bájtra azonosak).
+
+### Automatizált ellenőrzések
+
+A GitHub Actions készlet sikeresen lefutott a kiadási commit előtti utolsó commiton, amelynek programfájljai azonosak a kiadáséval: [46429545597-es futás](https://github.com/rsanya87/bootmediakit/actions/runs/46429545597) (`ac4ff4e`). A kiadási commit csak a dokumentációt és a verziószámot változtatja. A munkafolyamat ezeket futtatja:
+
+- 534 egység-, csomagolási, offscreen GUI-, téma-, elrendezési, pseudo-locale, üzenetazonosító-, célállapot-, terminál-megszakítási, diagnosztikai, telepítő- és writer-ujjlenyomat teszt (a 0.6.0 elején 418); kihagyott nincs.
+- 15 loop-eszközös integrációs teszt rootként, `BMK_INTEGRATION_REQUIRED=1` és `BMK_QEMU=1` mellett, kihagyott nincs (a 0.6.0 elején 10); új: a Windows UEFI adathordozó egy teszt EFI-programot indít QEMU/OVMF alatt Secure Boot nélkül, egy Legacy írás utáni UEFI írás üresen hagyja a rendszerbetöltő-kód területét, és a telepítő tesztmódja rootként.
+
+A root integrációs tesztek a karbantartó CachyOS rendszerén 2026-11-30-án, a kiadásjelölt állapoton sikeresek voltak (15 teszt, kihagyott nincs).
+
+### A 0.6.0 megerősített fizikai ellenőrzése
+
+A karbantartó jelentése alapján; a pendrive-ok az akkor telepített fejlesztői builddel készültek, amelyet minden teszt előtt a repóval vetett össze. Csak a mért gépek és dátumok szerepelnek.
+
+- **Windows 11 26H2, aktív Secure Boot (kiadási kapu):** a hivatalos, teljes, magyar nyelvű Windows 11 26H2 ISO (nem a Media Creation Tool), Windows UEFI (GPT) mód SHA-256 ellenőrzéssel, a kiadásjelölt build (a programfájlok a `version.py` kivételével azonosak a kiadáséval), mindhárom gépen ugyanaz a pendrive, utólag nem került rá fájl; minden gépen a firmware-ben ellenőrizve: System Mode „User”, Secure Boot „Active” (2026-11-30). Gigabyte AX370-Gaming K5 (BIOS F54e, AGESA ComboAM4v2PI 1.2.0.12, CSM kikapcsolva): a belső lemezek letörlése után a pendrive elindult, a Windows Telepítő végigmásolt, újraindult, és eljutott a beállítási (OOBE) szakaszig: teljes telepítés aktív Secure Boot mellett. A Secure Boot nélküli esetet a korábbi, Secure Boot nélküli UEFI-mérések fedik (például a 0.5.0 I3 UEFI-mérése egy Gigabyte 970A-DS3P alaplapon).
+- **Windows 11 26H2, aktív Secure Boot, második gyártó:** ugyanaz a pendrive és build egy ASRock B550M Phantom Gaming 4 és egy ASRock B650M-HDV/M.2 (Ryzen 5 7600) gépen, System Mode „User”, Secure Boot „Active”: a belső lemezek lecsatolása után a pendrive mindkettőn elindult, és a Setup eljutott a lemezválasztóig (2026-11-30).
+- **GRUB-maradvány UEFI adathordozón:** Legacy írás, majd UEFI írás ugyanarra a pendrive-ra: az első 440 bájt nulla, a védő MBR megtartja a `0x55AA`-t és a `0xEE`-t, a `wipefs` `gpt`-t és `PMBR`-t mutat, `dos`-t nem; UEFI-indítás a telepítő lemezválasztójáig; egy Lenovo G565-ön BIOS módban a gép néhány másodperc után üzenet nélkül a belső lemezéről indult tovább (2026-11-29).
+- **Teljes Windows-telepítés Legacy pendrive-ról:** Windows 10 IoT LTSC egy Core 2 Duo T7200-as laptopon, befejeződött (2026-11-29).
+- **Célmeghajtó-választás:** két eltérő méretű meghajtóval a kiválasztott meghajtó kihúzása után a választás üres, az írás tiltott, és jelzés látszik; visszadugva (más eszköznéven is) újra kiválasztódik; kézi választás megszünteti a jelzést; a „Frissítés” megtartja a választást; a megerősítés mögött kihúzott meghajtó a jelszókérés előtt leállítja az írást; a jelszókérés alatti kihúzás minden változtatás előtt leállítja a workert, és a napló megmagyarázza; az automatikus választás szabályai teljesülnek (2026-11-29).
+- **Telepítő:** a v0.5.0 telepítése a fejlesztői build fölé, majd a frissítés (utána minden csomag kifejezetten telepített), maradék nélküli eltávolítás a beállítások megtartásával, és újratelepítés (2026-11-29).
+- **GUI (csak KDE Plasma/Wayland):** az első ablak egy 2560×1440-es monitoron nem képernyőmagas; az elveszett meghajtó jelzése tördel, és a napló adja át a magasságot; a kártyák széles ablakban is felül maradnak; a 32 bites UEFI-jelzés (szintetikus kép); az UEFI megerősítő mondat; a módgombok mérete témaváltáskor nem változik; Windows módban egy nem-Windows ISO a jelszókérés előtt letiltja az írást, egy 7z által meg nem nyitható ISO tájékoztatást kap, és egy elindított írás a worker előellenőrzésében leáll (2026-11-29).
+- **Folyamatsáv:** az UEFI és a Legacy írás már nem ugrik kb. 42 %-ra; a Windows írás végén a kb. 95 %-os várakozás a pendrive-ra való kiírás, és a pendrive-tól függ (USB 2 és USB 3 mérve, 2026-11-29).
+- **Regressziós ellenőrzőlista, a 0.6.0 változásaira szűkítve:** (1) Linux RAW visszaolvasással, a forrás a karbantartó Samba-szerverén (kernel cifs-csatolás autofs alatt, így egyben a hálózati forrás ellenőrzése): egy MX Linux 25.3 kép RAW módban, teljes visszaolvasással, hiba nélkül kiírva; a pendrive a fő gépen (Gigabyte B850M, csak UEFI) UEFI módban indult (az élő rendszerben a `/sys/firmware/efi` létezik), és egy Core 2 Duo T7200-as laptopon Legacy BIOS módban is, ahol a rendszer fel is települt; (4) a fő gép a tesztek és a pendrive-ról indítások után a megszokott módon indult; (6) a program a telepített buildből indult KDE Plasma/Wayland alatt, és megjelent a polkit-jelszókérő (2026-11-29). A fenti mérések lefedik: (2) Windows UEFI, (3) Windows Legacy. Kihagyva: (5) a GRUB nélküli állapot, mert a Legacy képességvizsgálat nem változott.
+- **`fuseblk` forrás és forrás/cél ütközés (a karbantartó döntése szerint kiadási kapu):** egy Alpine Linux ISO az „A” pendrive ntfs-3g-vel csatolt NTFS-partícióján (`findmnt`: `fuseblk`), a cél a „B” pendrive: az írás lefutott. Ugyanez az ISO, a cél az „A” pendrive: a megerősítés a csatolt kötetet leválasztandóként listázta; a jelszó után a worker az előellenőrzésben, minden változtatás előtt leállt (státusz „A művelet nem fejeződött be.”, napló „HIBA: A forrásfájl a célmeghajtó egyik kötetén található. A céllemezt nem módosítottam; másold a lemezképet egy másik meghajtóra.”, kilépési kód 1), és az „A” pendrive-on az ISO ép maradt (2026-11-29).
+- **Kihúzás és visszadugás tétlen állapotban:** a lista az 5 másodperces frissítési cikluson belül követi a változást; a gyors, többszöri ki- és bedugás nem fagyasztotta le a programot, és a program rendesen bezárható volt (2026-11-29).
+- **Külső USB-ház:** egy 160 GB-os 2,5"-os HDD USB-házban (`TRAN` `usb`, `RM` 0, `LOG-SEC` 512, `PHY-SEC` 4096) `[USB]` címkével jelent meg, a nagy vagy nem cserélhető meghajtók második megerősítése megjelent, egy MX Linux 25.3 RAW-írás visszaolvasással sikeres volt, és a lemez a Core 2 Duo T7200-as laptopon elindult (2026-11-29). 4096 bájtos logikai szektorú házat nem mértünk.
+
+### Kiadási elfogadási jegyzőkönyv
+
+- A 0.2.2 és a 0.3.0 nyitott fizikai tesztjei lezárva, vagy indoklással halasztva, illetve nem támogatottként jelölve: teljesült; nem cél: a Windows 7 és 8.1 adathordozók Secure Bootja; nem alkalmazható: a KDE fájlválasztó `smb://` útvonala (lent).
+- A Linux RAW, a Windows UEFI és a Windows Legacy loop-integrációs és QEMU-tesztjei zöldek; a writer-ujjlenyomat golden fájljai csak az INVARIANTS A6 kapuján, a karbantartó jóváhagyásával változtak (a folyamatsáv súlyozása; az UEFI writer `sfdisk --wipe always` kapcsolója): teljesült (CI).
+- A telepítés, a frissítés, az eltávolítás és az újratelepítés helyes jogosultságokkal tesztelve: teljesült (tesztmód root nélkül és rootként, fizikai ellenőrzés).
+- A CI kihagyott kötelező tesztekkel nem lehet zöld: teljesült (T2).
+- Nincs nyitott, ismert, magas prioritású adatvesztési vagy jogosultsági hiba: teljesült.
+- A GUI csak KDE Plasma/Wayland alatt ellenőrizve (a karbantartó döntése): a teljes asztali környezet-mátrix a tervezett GUI-szétbontás után fut újra.
+- Nem tesztelt vagy halasztott: a KDE fájlválasztó `smb://` útvonala nem alkalmazható (a program fájlválasztója nem kínál `smb://` helyet, így KIO FUSE-útvonal nem jut el hozzá); 4096 bájtos logikai szektorú külső meghajtó; a célmeghajtó-kiválasztás próbája két egyforma pendrive-val (nem volt két egyforma pendrive); a magyartól eltérő nyelvek.
+
 ## BootMediaKit 0.5.0 — Stabil kiadás (2026-11-28)
 
 A 0.5.0 a Windows 7 és Windows 8.1 telepítőket külön-külön ellenőrzi, és csak azt ígéri, amit mértünk. A GUI az indítási módot az ISO alapján, a jelszókérés előtt dönti el (Windows 7 és 32 bites Windows: csak Legacy BIOS). A három writer nem változott: a writer-ujjlenyomat tesztek változatlanul sikeresek; a worker egyetlen változása egy tájékoztató üzenet szövege.

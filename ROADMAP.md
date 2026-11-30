@@ -14,12 +14,13 @@ This overview shows the direction; it is not a promise: the plan can change with
 - **0.3.0 (2026-11-24):** a new Windows Legacy BIOS/MBR mode: one active NTFS partition with the GNU GRUB (i386-pc) chainloader installed on the computer. The Linux RAW and the Windows UEFI modes did not change.
 - **0.4.0 (2026-11-27):** a responsive interface independent of the desktop environment: it follows the system's light/dark setting with a dark fallback and a manual switch, has a documented 880×550 minimum window size, and gives a clear error without an authentication agent. Fingerprint tests pin the behaviour of the three disk writers; it did not change. Physically checked under KDE Plasma, GNOME, XFCE, Cinnamon, MATE and LXQt.
 - **0.5.0 (2026-11-28):** Windows 7 and Windows 8.1 checked on their own: Windows 7 SP1 in Legacy BIOS mode only, Windows 8.1 x64 in Legacy BIOS and UEFI mode, Windows 8.1 x86 in Legacy BIOS mode only. The interface does not offer the UEFI mode for Windows 7 and 32-bit Windows, before the password prompt. The three disk writers did not change.
+- **0.6.0 (2026-11-30):** reliability and safety regression closure before packaging: a Windows UEFI write clears the boot code left by an earlier Legacy write, the selected target drive never moves to another drive, a Windows-mode write with an ISO that is certainly not a Windows installer stops before the password prompt, the installer replaces the application as a whole and has a tested uninstaller, and a diagnostics window builds a report without personal data. Windows 11 26H2 was measured with Secure Boot active on three machines. The Linux RAW writer did not change.
 
 The detailed development records of the closed versions: [docs/history/](docs/history/).
 
 ## Where we are
 
-**0.6.0 – in development.** Goal: reliability regression closure before packaging: the open physical tests, installation, upgrade and removal. The previous release, 0.5.0, was completed on 2026-11-28.
+**0.6.0 was completed (2026-11-30).** Next is **0.6.5** (working number): an internal architecture tidy-up: `app.py` and `worker.py` split by responsibility, with no change in behaviour.
 
 The detailed development status: [docs/progress.md](docs/progress.md).
 
@@ -29,7 +30,7 @@ The detailed development status: [docs/progress.md](docs/progress.md).
 |---|---|---|
 | 0.4.0 | Responsive interface independent of the desktop environment, with a light/dark theme; the disk writers' behaviour pinned by tests; identifiers on the worker messages | done |
 | 0.5.0 | Checking Windows 7 (Legacy only) and Windows 8/8.1 (Legacy and UEFI) | done |
-| 0.6.0 | Reliability regression closure before packaging: open physical tests, installation, upgrade, removal | in development |
+| 0.6.0 | Reliability regression closure before packaging: open physical tests, installation, upgrade, removal | done |
 | 0.6.5 | Internal architecture tidy-up: `app.py` and `worker.py` split by responsibility, with no change in behaviour (working number, not final) | planned |
 | 0.7.0 | Common installation contract: file list, dependency inventory, only the files needed at run time in the package | planned |
 | 0.8.0 | Hungarian language catalogue and translation infrastructure | planned |

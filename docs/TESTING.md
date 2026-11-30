@@ -2,6 +2,46 @@ English | [Magyar](TESTING.hu.md)
 
 # Testing
 
+## BootMediaKit 0.6.0 — Stable release (2026-11-30)
+
+0.6.0 closes the reliability and safety regressions before packaging. The Windows UEFI writer clears the boot code area of the protective MBR (a Legacy write's GRUB no longer survives a UEFI write); the Windows progress bar no longer jumps at the start; the selected target drive never moves to another drive; the installer replaces the application as a whole, keeps its packages explicitly installed and has a tested uninstaller; a diagnostics window collects a report without personal data; the GUI stops a Windows-mode write with an ISO that is certainly not a Windows installer before the password prompt. The Linux RAW writer is unchanged (its fingerprint golden files are byte for byte the same).
+
+### Automated checks
+
+The GitHub Actions suite passed on the last commit before the release commit, whose program files are identical to the release: [run 46429545597](https://github.com/rsanya87/bootmediakit/actions/runs/46429545597) (`ac4ff4e`). The release commit changes only documentation and the version number. The workflow runs:
+
+- 534 unit, packaging, offscreen GUI, theme, layout, pseudo-locale, message identifier, target state, terminal interrupt, diagnostics, installer and writer fingerprint tests (418 at the start of 0.6.0); none skipped.
+- 15 loop-device integration tests as root with `BMK_INTEGRATION_REQUIRED=1` and `BMK_QEMU=1`, none skipped (10 at the start of 0.6.0); new: the Windows UEFI media boots a test EFI program in QEMU/OVMF without Secure Boot, a UEFI write after a Legacy write leaves the boot code area empty, and the installer's test mode as root.
+
+The root integration tests passed on the maintainer's CachyOS system on 2026-11-30 (15 tests, none skipped), on the release candidate.
+
+### Physical validation confirmed for 0.6.0
+
+Reported by the maintainer; the drives were written with the development build that was installed at the time, checked against the repository before each test. Only the measured machines and dates are stated.
+
+- **Windows 11 26H2, Secure Boot active (release gate):** the official full Hungarian Windows 11 26H2 ISO (not the Media Creation Tool), Windows UEFI (GPT) mode with SHA-256 verification, the release candidate build (program files identical to the release except `version.py`), one drive used on all three machines, no file added to it afterwards; on each machine System Mode "User" and Secure Boot "Active" were checked in the firmware (2026-11-30). Gigabyte AX370-Gaming K5 (BIOS F54e, AGESA ComboAM4v2PI 1.2.0.12, CSM disabled): with the internal disks wiped, the drive started, Windows Setup copied the files, restarted and reached the setup (OOBE) phase, a full installation with Secure Boot active. Secure Boot off is covered by earlier UEFI measurements without Secure Boot (for example 0.5.0, I3 UEFI on a Gigabyte 970A-DS3P).
+- **Windows 11 26H2, Secure Boot active, second vendor:** the same drive and build on an ASRock B550M Phantom Gaming 4 and an ASRock B650M-HDV/M.2 (Ryzen 5 7600), System Mode "User" and Secure Boot "Active": with the internal disks disconnected, the drive started and Setup reached disk selection on both (2026-11-30).
+- **GRUB leftover on UEFI media:** a Legacy write, then a UEFI write to the same drive: the first 440 bytes are zero, the protective MBR keeps `0x55AA` and `0xEE`, `wipefs` shows `gpt` and `PMBR` and no `dos`; UEFI boot to Setup disk selection; on a Lenovo G565 in BIOS mode the computer went on to its internal disk after a few seconds without a message (2026-11-29).
+- **Full Windows installation from a Legacy drive:** Windows 10 IoT LTSC on a Core 2 Duo T7200 laptop, finished (2026-11-29).
+- **Target selection:** with two drives of different size, an unplugged selected drive leaves the selection empty and writing disabled with a notice; plugged in again (also under another device name) it is reselected; a manual choice ends the notice; Refresh keeps the selection; a drive unplugged behind the confirmation stops the write before the password prompt; an unplug during the password prompt stops the worker before any change and the log explains it; the automatic-choice rules hold (2026-11-29).
+- **Installer:** v0.5.0 installed over the development build, then the upgrade (every package explicitly installed afterwards), an uninstall without leftovers that keeps the settings, and a reinstall (2026-11-29).
+- **GUI (KDE Plasma/Wayland only):** the first window on a 2560×1440 monitor is not screen high; the lost-drive notice wraps and the log gives up the height; the cards stay packed at the top in wide windows; the 32-bit UEFI hint (synthetic image); the UEFI confirmation sentence; mode buttons keep their size across theme switches; Windows mode with a non-Windows ISO disables the write before the password prompt, an ISO 7z cannot open shows a note and a started write stops in the worker's pre-check (2026-11-29).
+- **Progress bar:** UEFI and Legacy writes no longer jump to about 42 %; the pause at about 95 % at the end of a Windows write is the flush to the drive and depends on the drive (USB 2 and USB 3 measured, 2026-11-29).
+- **Regression checklist, narrowed to the 0.6.0 changes:** (1) Linux RAW with read-back, source on the maintainer's Samba server (kernel cifs mount under autofs, so also the network-source check): an MX Linux 25.3 image written in RAW mode with full read-back, without errors; the drive booted in UEFI mode on the main computer (Gigabyte B850M, UEFI only; `/sys/firmware/efi` present in the live system) and in Legacy BIOS mode on a Core 2 Duo T7200 laptop, where the system was also installed; (4) the main computer started as usual after the tests and the boots from the drive; (6) the program started from the installed build on KDE Plasma/Wayland, and the polkit password prompt appeared (2026-11-29). Covered by the measurements above: (2) Windows UEFI, (3) Windows Legacy. Skipped: (5) the GRUB-less state, because the Legacy capability check did not change.
+- **`fuseblk` source and source/target collision (release gate decision):** an Alpine Linux ISO on an NTFS partition mounted with ntfs-3g (`findmnt`: `fuseblk`) on drive A, drive B as the target: the write finished. The same ISO with drive A as the target: the confirmation listed the mounted volume for unmounting; after the password the worker stopped in its precheck before any change (status „A művelet nem fejeződött be.”, log „HIBA: A forrásfájl a célmeghajtó egyik kötetén található. A céllemezt nem módosítottam; másold a lemezképet egy másik meghajtóra.”, exit code 1), and the ISO on drive A stayed intact (2026-11-29).
+- **Unplug and replug while idle:** the list follows within the 5-second refresh cycle; fast repeated unplugging and replugging caused no freeze, and the program closed normally (2026-11-29).
+- **External USB enclosure:** a 160 GB 2.5" HDD in a USB enclosure (`TRAN` `usb`, `RM` 0, `LOG-SEC` 512, `PHY-SEC` 4096) was listed with the `[USB]` label, the second confirmation for large or non-removable drives appeared, an MX Linux 25.3 RAW write with read-back succeeded, and the drive booted on the Core 2 Duo T7200 laptop (2026-11-29). An enclosure with 4096-byte logical sectors was not measured.
+
+### Release acceptance record
+
+- The open physical tests of 0.2.2 and 0.3.0 closed, or deferred or not supported with a reason: passed; not a goal: Secure Boot with Windows 7 and 8.1 media; does not apply: the KDE file dialog's `smb://` path (below).
+- Linux RAW, Windows UEFI and Windows Legacy loop integration and QEMU tests green; writer fingerprint golden files changed only through the INVARIANTS A6 gate with the maintainer's approval (progress bar weighting; the UEFI writer's `sfdisk --wipe always`): passed (CI).
+- Installation, upgrade, uninstall and reinstall tested with correct permissions: passed (test mode without and with root, physical check).
+- CI cannot pass with skipped required tests: passed (T2).
+- No known high-priority data-loss or permission bug open: passed.
+- GUI checked on KDE Plasma/Wayland only (maintainer decision): the full desktop matrix runs again after the planned GUI split.
+- Not tested or deferred: the KDE file dialog's `smb://` path does not apply (the program's file dialog offers no `smb://` location, so no KIO FUSE path reaches it); an external drive with 4096-byte logical sectors; the target selection check with two identical drives (no two identical drives were available); other languages than Hungarian.
+
 ## BootMediaKit 0.5.0 — Stable release (2026-11-28)
 
 0.5.0 checks the Windows 7 and Windows 8.1 installers on their own and promises only what was measured. The GUI decides the boot mode from the ISO before the password prompt (Windows 7 and 32-bit Windows: Legacy BIOS only). The three writers are unchanged: the writer fingerprint tests pass unmodified; the only worker change is the text of one informational message.

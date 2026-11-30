@@ -14,12 +14,13 @@ Ez az áttekintés az irányt mutatja, nem ígéret: a terv a tesztek eredménye
 - **0.3.0 (2026-11-24):** új Windows Legacy BIOS/MBR mód: egyetlen aktív NTFS partíció a gépre telepített GNU GRUB (i386-pc) láncbetöltőjével. A Linux RAW és a Windows UEFI mód nem változott.
 - **0.4.0 (2026-11-27):** asztali környezettől független, reszponzív felület: a rendszer világos/sötét beállításának követése sötét tartalékkal és kézi váltóval, dokumentált 880×550-es minimális ablakméret, érthető hiba hitelesítési ügynök nélkül. A három lemezíró viselkedését ujjlenyomat-tesztek rögzítik; nem változott. Fizikailag KDE Plasma, GNOME, XFCE, Cinnamon, MATE és LXQt alatt ellenőrizve.
 - **0.5.0 (2026-11-28):** a Windows 7 és a Windows 8.1 külön ellenőrizve: Windows 7 SP1 csak Legacy BIOS módban, Windows 8.1 x64 Legacy BIOS és UEFI módban, Windows 8.1 x86 csak Legacy BIOS módban. A felület a jelszókérés előtt Windows 7-nél és 32 bites Windowsnál fel sem kínálja az UEFI módot. A három lemezíró nem változott.
+- **0.6.0 (2026-11-30):** megbízhatósági és biztonsági regressziózárás a csomagolás előtt: a Windows UEFI írás törli egy korábbi Legacy írás rendszerbetöltő-kódját, a kiválasztott célmeghajtó sosem vált át másik meghajtóra, a Windows módú írás olyan ISO-val, amely biztosan nem Windows-telepítő, a jelszókérés előtt megáll, a telepítő egészében cseréli az alkalmazást, és van tesztelt eltávolító, egy diagnosztikai ablak pedig személyes adat nélküli jelentést készít. A Windows 11 26H2 aktív Secure Boot mellett három gépen mérve. A Linux RAW lemezíró nem változott.
 
 A lezárt verziók részletes fejlesztési naplója: [docs/history/](docs/history/).
 
 ## Hol tartunk
 
-**0.6.0 – fejlesztés alatt.** Cél: megbízhatósági regressziózárás a csomagolás előtt: a nyitott fizikai tesztek, telepítés, frissítés, eltávolítás. Az előző kiadás, a 0.5.0, 2026-11-28-án készült el.
+**A 0.6.0 elkészült (2026-11-30).** Következik a **0.6.5** (munkacím): belső architektúra-rendezés: az `app.py` és a `worker.py` felelősségi körök szerinti szétbontása, viselkedésváltozás nélkül.
 
 A fejlesztés részletes állapota: [docs/progress.md](docs/progress.md).
 
@@ -29,7 +30,7 @@ A fejlesztés részletes állapota: [docs/progress.md](docs/progress.md).
 |---|---|---|
 | 0.4.0 | Asztali környezettől független, reszponzív felület világos/sötét témával; a lemezírók viselkedésének tesztes rögzítése; azonosítók a worker üzenetein | kész |
 | 0.5.0 | Windows 7 (csak Legacy) és Windows 8/8.1 (Legacy és UEFI) ellenőrzése | kész |
-| 0.6.0 | Megbízhatósági regressziózárás a csomagolás előtt: nyitott fizikai tesztek, telepítés, frissítés, eltávolítás | fejlesztés alatt |
+| 0.6.0 | Megbízhatósági regressziózárás a csomagolás előtt: nyitott fizikai tesztek, telepítés, frissítés, eltávolítás | kész |
 | 0.6.5 | Belső architektúra-rendezés: az `app.py` és a `worker.py` felelősségi körök szerinti szétbontása, viselkedésváltozás nélkül (munkacím, a verziószám nem végleges) | tervezett |
 | 0.7.0 | Közös telepítési szerződés: fájllista, függőségleltár, a csomagban csak a futáshoz szükséges fájlok | tervezett |
 | 0.8.0 | Magyar nyelvi katalógus és fordítási infrastruktúra | tervezett |
