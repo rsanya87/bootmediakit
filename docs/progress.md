@@ -93,7 +93,284 @@ ab299ed7a5b24a11c0eab18df8ab9bac33dfc36bd9446c25d48ed408edf9cbc0  windows_uefi_n
 
 ### Mérőszámok
 
-A kiinduló értékeket (a v0.6.0 `main` CI-futása és a fejlesztői gép, külön oszlopban), a tesztfelület-leltárt és a függőségi mátrixot a T1 rögzíti ide.
+*T1 első fele (2026-12-01, Claude Code): csak mérés és leltár, a repó kódja nem változott. A mérés tárgya a `v0.6.0` (`e6b0460`). A tesztazonosítónkénti és patch-hívásonkénti teljes lista és a mérőszkriptek a munkaterületen vannak (a repón kívül); ide az összesítés és a célonkénti leltár kerül. Bizonyító erő: forráselemzés (AST) és egység/offscreen futás; a root integrációs kör értéke a CI-ból.*
+
+**Kiinduló tesztszámok (G1).** A hivatalos érték a v0.6.0 `main` CI-futása; a fejlesztői gép külön oszlopban, a `v0.6.0` helyi git-klónján.
+
+| Mérőszám | v0.6.0 `main` CI `46436550920` (ubuntu-26.04, CPython 3.12.16, PySide6 6.12.0) | Fejlesztői gép (Python 3.14.10, PySide6 6.12.0, Qt 6.12.1) |
+|---|---|---|
+| Forrásbeli `def test_`, egység / integráció | 530 / 15 | 530 / 15 |
+| Összegyűjtött, egység | 534 | 534 |
+| Összegyűjtött, integráció | 15 | 15 (csak betöltve) |
+| Lefutott / sikeres, egység | 534 / 534 | 534 / 534 |
+| Kihagyott / hibás / `setUpClass`-hiba, egység | 0 / 0 / 0 | 0 / 0 / 0 |
+| Lefutott / sikeres, integráció (root) | 15 / 15 | nem futott (root kell) |
+| Kihagyott / hibás / `setUpClass`-hiba, integráció | 0 / 0 / 0 | – |
+
+Az egységkör 534 összegyűjtött tesztje: 530 forrásbeli `def test_` és 4 örökölt teszt (`test_target_state.TargetGoneTests`: `test_closing_events_are_trusted`, `test_death_during_raw_wipefs_is_not_reported_as_untouched`, `test_success`, `test_worker_that_never_started`). A munkaleírás 545-ös értéke a két kör forrásbeli összege (530 + 15). A CI és a fejlesztői gép tesztazonosítói egyeznek (534 + 15). *Mérési megjegyzés:* `git archive`-exportból futtatva 2 teszt kihagyódik (`test_installer_is_stored_as_executable`, `test_uninstaller_is_stored_as_executable`: „nem git munkapéldány”), ezért a fejlesztői gépen git-klón a mérés alapja.
+
+**G2.** A hat golden fájl sha256-ja a `v0.6.0`-n egyezik a fenti listával; `git diff v0.6.0 -- tests/fixtures/writer_fingerprints` a `dev/0.6.5`-ön üres.
+
+**G3.** 46 `emit()`-hívás a `worker.py`-ban; a `tests/test_messages.py` szkennere 47 bejegyzést ad (a feltételes `msg_id` két ága kettő); 42 különböző literál `msg_id` (40 közvetlen és a `worker.raw.done_verified`/`worker.raw.done` pár).
+
+**G4.** A `text_scan` szerint: `app.py` 225 literál (71 `tr()`-ben, 154 nélküle, ebből 142 különböző szöveg), `theme.py` 5 (mind `tr()`-ben), `ui_helpers.py` 0; `tr()` nem literál argumentummal: 0. A régi lista (`legacy_untranslated_texts.json`) 142 elem, pontosan a `GUI_SOURCES` `tr()` nélküli különböző szövegei; a `LEGACY_LIMIT` 145.
+
+**K4 – a `diagnostics.py` szövegmérése (eltér a munkaleírástól, döntésre vár).** A `text_scan` a `diagnostics.py`-ban 20 literált talál (18 különböző), egyiket sem `tr()`-ben: a jelentés angol értékei (`BootMediaKit diagnostics`, `not found`, `not installed (optional)`, `error: `, `exit `, `no output`, `installed copy not found`, `no (`, `available (module)`, `built in`, `ntfs-3g (fallback)`, `not used`, `not started`, és négy formázó töredék: ` GiB, tran=`, `, rm=`, `, logical_sector=`, `, partitions=`). Magyar felhasználói szöveg nincs benne; a diagnosztikai ablak `app.py`-beli kódjában (`DiagnosticsDialog`) egy literál van, `tr()`-ben. Ha a `diagnostics.py` a T2-ben változatlan szkennerrel bekerülne a `GUI_SOURCES`-be, a `test_new_gui_texts_use_tr` elbukna, és a régi listára sem vehetők fel (142 + 18 > 145, a lista nem bővülhet). A K4 „0 elemmel” feltétele így nem teljesül; a megoldás a gazda döntése.
+
+**Tesztfelület-leltár – összesítés (H2, H3, H12, K1), a munkaleírás grep-alapú számaival összevetve.** Egy hívás egy `patch`/`patch.object` hívás a forrásban; a ciklusban több nevet patch-elő hívás egy hívás, de minden neve külön cél.
+
+| Mérőszám | Munkaleírás | Mérve (AST) |
+|---|---|---|
+| `patch.object(worker, "név")` | 62 hívás, 24 név | 65 hívás, 25 név (egység 48 / 22, integráció 17 / 7) |
+| `patch.object(worker.<modul>, …)` | 8 | 8 (7 cél) |
+| `patch("worker.…")` | 161, 47 cél | 161, 47 cél |
+| Worker-patch összesen | 231, 51 első szintű név | 234 (egység 217, integráció 17), 53 első szintű név |
+| `test_worker.py` | 191 hívás, 61 cél | 193 worker-patch, 55 cél (a fájl összes patch-hívása 233, 59 cél) |
+| Közvetlen értékadás a worker névtéren | – | 8: `OUTPUT_BROKEN` 4, `TARGET_MODIFIED` 2 (`test_worker.py`), `TARGET_MODIFIED` 2 (integráció) |
+| `patch.object(gui, "név")` | 22, 11 név | 23, 11 név |
+| `patch.object(gui.MainWindow, …)` | 11 | 11: `confirm` 7, `available_area` 2, `resize_by_program` 1, `on_wayland` 1 |
+| `MainWindow`-példány tagjának cseréje | – | 5: `refresh_devices` 2 (értékadás), `_send_cancel_request` 1 (értékadás), `lsblk_process.readAllStandardOutput`/`readAllStandardError` 2 (`patch.object`) |
+| `QMessageBox`-patch | 10 | 16 hívás, 7 cél: `gui.QMessageBox` 15 hívás (`warning` 7, `critical` 4, `information` 3, `exec` 1), és 1 hívás a `QMessageBox` osztályon közvetlenül, ciklusban 3 névvel (`test_target_state.py`) |
+| `worker.<név>` hivatkozás (olvasás) | 71 név, 276 hely | 71 név, 268 hely |
+| `gui.<név>` hivatkozás (olvasás) | – | 22 név, 132 hely |
+| Összes patch-hívás a tesztekben | – | 374 (egység 356, integráció 18), 106 különböző cél |
+| Az `app.py`/`worker.py` szövegét olvasó tesztfájl (H5) | 10 | 9 fájl; 21 függvény az `app.py`-t, 9 a `worker.py`-t olvassa (lent) |
+
+**K1 – az integrációs tesztek patch-céljai (eltér a munkaleírástól).** A K1 öt nevén (`lsblk_tree`, `emit`, `read_iso_volume_label`, `TARGET_MODIFIED`, `OUTPUT_BROKEN`) túl az integrációs tesztek a `worker.mount_iso`-t (5 hívás) és a `worker.UEFI_NTFS_IMAGE`-t (4) is patch-elik, és két teszt (`test_loop_windows_bios.py` 603. és 656. sor) a `worker.TARGET_MODIFIED`-et közvetlen értékadással állítja vissza; a `loop_helpers.py` a `sys.argv`-t is patch-eli (a segédkép letöltéséhez). Hívásonként: `lsblk_tree` 1, `emit` 1 (`loop_as_usb_disk`), `TARGET_MODIFIED` és `OUTPUT_BROKEN` 1 (`setUp`, egy ciklusban), `mount_iso` 5, `read_iso_volume_label` 5, `UEFI_NTFS_IMAGE` 4.
+
+**H6 – `__file__`-hoz kötött útvonalak:** `app.py` 95. sor (`APP_ICON = Path(__file__).with_name("bootmediakit.svg")`), `app.py` 2883. sor (`app_dir=Path(__file__).resolve().parent`, a `diagnostics_input()`-ban), `worker.py` 2104. sor (`current_worker = Path(__file__).resolve(strict=True)`, a `validate_privileged_install()`-ban).
+
+**H7 – a diagnosztika:** `diagnostics.py` 36. sor: `GUI_FILES` (hat fájl: `app.py`, `diagnostics.py`, `iso_utils.py`, `theme.py`, `ui_helpers.py`, `version.py`), a `gui_files_match()` (165. sor) ezeket veti össze; 371. sor: `installed_worker_sha256` csak a `worker.py`-t hasheli.
+
+**H12** a fenti táblázatban: a `MainWindow` osztályon patch-elt metódusok (`confirm`, `available_area`, `resize_by_program`, `on_wayland`) megegyeznek a D2/d listájával; a példányszintű cserék (`refresh_devices`, `_send_cancel_request`) a listán kívül esnek, ezek a T3/T4 tervében kezelendők.
+
+**H5 – az `app.py`/`worker.py` szövegét olvasó tesztek** (függvény = tesztfüggvény vagy segédfüggvény, amely a fájl szövegét beolvassa vagy egy modulszintű szövegkonstanst használ):
+
+| Tesztfájl | Forrás | Függvények |
+|---|---|---|
+| `test_desktop_polkit.py` | `app.py` | 2: `test_gui_runs_only_pkexec_with_the_fixed_wrapper_and_lsblk`, `test_window_class_and_icon_match_the_application` |
+| `test_i18n.py` | `app.py` | 3: `test_new_texts_are_found_in_tr`, `test_tr_arguments_are_plain_literals`, `untranslated_texts` |
+| `test_install.py` | `app.py` | 1: `assert_installed` |
+| `test_install.py` | `worker.py` | 1: `assert_installed` |
+| `test_layout.py` | `app.py` | 2: `test_no_fixed_application_font`, `test_sizes_are_not_multiplied_by_the_device_pixel_ratio` |
+| `test_messages.py` | `worker.py` | 2: `emit_calls`, `test_worker_stays_standard_library_only` |
+| `test_packaging.py` | `app.py` | 9: `code_programs`, `test_device_summary_is_compact_and_partition_list_is_in_hover_info_tooltip`, `test_elapsed_timer_cannot_expand_progress_header_vertically`, `test_gui_disables_horizontal_scrollbar_and_wraps_long_iso_metadata`, `test_gui_displays_safety_version_under_title_with_readable_secondary_text`, `test_gui_invokes_the_dedicated_polkit_wrapper_not_python_worker`, `test_gui_only_looks_up_grub_and_leaves_grub_install_to_the_worker`, `test_loop_stand_in_exists_only_in_the_test_helper`, `test_wimlib_is_not_a_dependency` |
+| `test_packaging.py` | `worker.py` | 4: `code_programs`, `test_loop_stand_in_exists_only_in_the_test_helper`, `test_wimlib_is_not_a_dependency`, `test_worker_refuses_direct_checkout_or_missing_polkit_context` |
+| `test_target_state.py` | `app.py` | 1: `used` |
+| `test_theme.py` | `app.py` | 3: `test_app_py_has_no_fixed_colours`, `test_no_desktop_specific_branching`, `test_theme_code_never_calls_the_qt_colour_scheme_override` |
+| `test_theme.py` | `worker.py` | 1: `test_gui_settings_stay_on_the_gui_side` |
+| `test_worker.py` | `worker.py` | 1: `wipe_modes_by_writer` |
+
+**Patch-célok leltára (célonként; „Használó termelési függvény”: a v0.6.0 forrásában a nevet használó függvények; `<module>` = modulszintű definíció vagy hivatkozás).**
+
+| Cél | Db | Tesztfüggvény | Kör | Tesztfájlok | Használó termelési függvény |
+|---|---|---|---|---|---|
+| `Path.resolve` | 1 | 1 | egység | test_worker.py | – |
+| `PySide6.QtWidgets.QStyleFactory.create` | 2 | 2 | egység | test_theme.py | – |
+| `QFontDatabase.families` | 1 | 1 | egység | test_layout.py | – |
+| `QMessageBox.critical` | 1 | 1 | egység | test_target_state.py | – |
+| `QMessageBox.information` | 1 | 1 | egység | test_target_state.py | – |
+| `QMessageBox.warning` | 1 | 1 | egység | test_target_state.py | – |
+| `QProcess.start` | 16 | 16 | egység | test_app.py, test_desktop_polkit.py, test_layout.py, test_messages.py, test_target_state.py, test_terminal_interrupt.py, test_theme.py | – |
+| `QScreen.availableGeometry` | 1 | 1 | egység | test_layout.py | – |
+| `QScreen.geometry` | 1 | 1 | egység | test_layout.py | – |
+| `QStyleHints.setColorScheme` | 2 | 2 | egység | test_theme.py | – |
+| `QStyleHints.unsetColorScheme` | 2 | 2 | egység | test_theme.py | – |
+| `app.is_windows_install_iso` | 6 | 6 | egység | test_app.py | MainWindow.inspect_image, MainWindow.start_operation |
+| `app.windows_uefi_block` | 3 | 3 | egység | test_app.py | MainWindow.inspect_image |
+| `app.COMPOSITOR_RESIZE_GUARD_MS` | 2 | 2 | egység | test_layout.py | <module>, MainWindow.correct_outside_resize, MainWindow.start_size_guard |
+| `app.PRIVILEGED_WRAPPER` | 2 | 2 | egység | test_app.py | <module>, MainWindow.start_operation |
+| `app.bios_grub_available` | 2 | 2 | egység | test_app.py | MainWindow.__init__, MainWindow.start_operation |
+| `app.device_by_id` | 2 | 2 | egység | test_app.py | disk_identity |
+| `app.ia32_only_uefi_loader` | 2 | 2 | egység | test_app.py | MainWindow.inspect_image |
+| `app.read_diskseq` | 2 | 2 | egység | test_app.py | disk_identity |
+| `app.DiagnosticsCollector` | 1 | 1 | egység | test_app.py | MainWindow.__init__, MainWindow.open_diagnostics |
+| `app.usable_work_area` | 1 | 1 | egység | test_layout.py | MainWindow.available_area |
+| `app.windows_installer_state` | 1 | 1 | egység | test_app.py | MainWindow.inspect_image |
+| `app.MainWindow.confirm` | 7 | 7 | egység | test_app.py | MainWindow.cancel_operation, MainWindow.closeEvent, MainWindow.start_operation |
+| `app.MainWindow.available_area` | 2 | 2 | egység | test_layout.py | MainWindow.adapt_to_screen, MainWindow.correct_outside_resize, MainWindow.exceeds_work_area, MainWindow.fit_window_to_screen, MainWindow.minimum_client_size, MainWindow.setup_initial_geometry |
+| `app.MainWindow.on_wayland` | 1 | 1 | egység | test_layout.py | MainWindow.adapt_to_screen, MainWindow.available_area |
+| `app.MainWindow.resize_by_program` | 1 | 1 | egység | test_layout.py | MainWindow.adapt_to_screen, MainWindow.correct_outside_resize, MainWindow.fit_window_to_screen, MainWindow.setup_initial_geometry |
+| `app.MainWindow(instance).refresh_devices` | 2 | 2 | egység | test_app.py, test_target_state.py | MainWindow.__init__, MainWindow.operation_finished, MainWindow.refresh_devices_silently |
+| `app.MainWindow(instance)._send_cancel_request` | 1 | 1 | egység | test_terminal_interrupt.py | MainWindow.cancel_operation, MainWindow.close_after_cancel |
+| `app.MainWindow(instance).lsblk_process.readAllStandardError` | 1 | 1 | egység | test_app.py | – |
+| `app.MainWindow(instance).lsblk_process.readAllStandardOutput` | 1 | 1 | egység | test_app.py | – |
+| `app.QMessageBox.warning` | 7 | 7 | egység | test_app.py, test_theme.py | – |
+| `app.QMessageBox.critical` | 4 | 4 | egység | test_app.py, test_desktop_polkit.py, test_theme.py | – |
+| `app.QMessageBox.information` | 3 | 3 | egység | test_desktop_polkit.py, test_theme.py | – |
+| `app.QMessageBox.exec` | 1 | 1 | egység | test_app.py | – |
+| `app.diagnostics.build_report` | 1 | 1 | egység | test_app.py | – |
+| `app.shutil.which` | 1 | 1 | egység | test_app.py | – |
+| `builtins.print` | 6 | 6 | egység | test_worker.py | – |
+| `diagnostics.subprocess.run` | 1 | 1 | egység | test_diagnostics.py | – |
+| `os.environ.*` | 1 | 1 | egység | test_ci_test_summary.py | – |
+| `self.qt_app.palette` | 1 | 1 | egység | test_theme.py | – |
+| `shutil.which` | 18 | 12 | egység | test_worker.py | – |
+| `style_type.polish` | 1 | 1 | egység | test_theme.py | – |
+| `style_type.unpolish` | 1 | 1 | egység | test_theme.py | – |
+| `subprocess.run` | 15 | 12 | egység | test_worker.py | – |
+| `sys.argv` | 1 | 1 | integráció | integration/loop_helpers.py | – |
+| `sys.stderr` | 1 | 1 | egység | test_ci_test_summary.py | – |
+| `theme.qt_color_scheme` | 12 | 11 | egység | test_theme.py | detect_system_scheme |
+| `theme.restore_system_palette` | 2 | 2 | egység | test_theme.py | ThemeController._release |
+| `worker.command` | 25 | 25 | egység | test_worker.py, test_writer_fingerprint.py | _disk_mount_targets, assert_mount_is_partition, cleanup_windows_write, format_ntfs, install_bios_chainloader, lsblk_tree, mount_iso, mount_ntfs_volume, prepare_bmk_uefi_ntfs_image, protected_physical_devices, read_512_byte_sector_count, read_iso_volume_label, source_backing_majmins, sync_filesystem, unmount_disk, verify_gpt_layout, verify_mbr_layout, write_partition_table, write_raw, write_uefi_ntfs_image, write_windows_bios, write_windows_uefi |
+| `worker.emit` | 15 | 15 | egység + integráció | integration/loop_helpers.py, test_worker.py | copy_tree_progress, copy_tree_progress.report_progress, copy_windows_files, install_bios_chainloader, main, mount_ntfs_volume, unmount_disk, verify_copied_files, write_raw, write_uefi_ntfs_image, write_windows_bios, write_windows_uefi |
+| `worker._source_mounts_for_path` | 14 | 14 | egység | test_worker.py | source_backing_majmins |
+| `worker.validate_target` | 10 | 10 | egység | test_worker.py, test_writer_fingerprint.py | install_bios_chainloader, write_raw, write_windows_bios, write_windows_uefi |
+| `worker.TARGET_MODIFIED` | 9 | 9 | egység + integráció | integration/loop_helpers.py, integration/test_loop_windows_bios.py, test_messages.py, test_worker.py | <module>, cleanup_windows_write, emit, main, write_raw, write_windows_bios, write_windows_uefi |
+| `worker._block_ancestor_majmins` | 8 | 8 | egység | test_worker.py | ensure_source_not_on_target, source_backing_majmins |
+| `worker.OUTPUT_BROKEN` | 7 | 5 | egység + integráció | integration/loop_helpers.py, test_worker.py | <module>, check_cancelled, emit, main |
+| `worker.UEFI_NTFS_IMAGE_SIZE` | 7 | 7 | egység | test_worker.py | <module>, calculate_gpt_layout, prepare_bmk_uefi_ntfs_image, verify_uefi_ntfs_image, write_uefi_ntfs_image |
+| `worker.mount_iso` | 7 | 7 | egység + integráció | integration/test_loop_windows.py, integration/test_loop_windows_bios.py, integration/test_loop_windows_uefi_ovmf.py, test_worker.py | write_windows_bios, write_windows_uefi |
+| `worker.read_iso_volume_label` | 7 | 7 | egység + integráció | integration/test_loop_windows.py, integration/test_loop_windows_bios.py, integration/test_loop_windows_uefi_ovmf.py, test_worker.py | write_windows_bios, write_windows_uefi |
+| `worker.GRUB_PC_DIRECTORY` | 5 | 5 | egység | test_worker.py | <module>, require_bios_grub |
+| `worker.UEFI_NTFS_IMAGE` | 5 | 5 | egység + integráció | integration/test_loop_windows.py, integration/test_loop_windows_bios.py, integration/test_loop_windows_uefi_ovmf.py, test_writer_fingerprint.py | <module>, verify_uefi_ntfs_image, write_windows_uefi |
+| `worker.assert_disk_unmounted` | 5 | 5 | egység | test_worker.py, test_writer_fingerprint.py | unmount_disk, write_raw, write_windows_bios, write_windows_uefi |
+| `worker.ensure_source_not_on_target` | 5 | 5 | egység | test_worker.py, test_writer_fingerprint.py | write_raw, write_windows_bios, write_windows_uefi |
+| `worker.require_programs` | 5 | 5 | egység | test_worker.py, test_writer_fingerprint.py | write_raw, write_windows_bios, write_windows_uefi |
+| `worker.unmount_disk` | 5 | 5 | egység | test_worker.py, test_writer_fingerprint.py | cleanup_windows_write, write_raw, write_windows_bios, write_windows_uefi |
+| `worker.validate_privileged_install` | 5 | 5 | egység | test_worker.py, test_writer_fingerprint.py | main |
+| `worker.UEFI_NTFS_GIT_BLOB_SHA1` | 4 | 4 | egység | test_worker.py, test_writer_fingerprint.py | <module>, verify_uefi_ntfs_image |
+| `worker.device_identity` | 4 | 4 | egység | test_worker.py | ensure_source_not_on_target, validate_target |
+| `worker.start_control_reader` | 4 | 4 | egység | test_worker.py, test_writer_fingerprint.py | main |
+| `worker.UEFI_NTFS_SHA256` | 3 | 3 | egység | test_worker.py, test_writer_fingerprint.py | <module>, verify_uefi_ntfs_image |
+| `worker.assert_mount_is_partition` | 3 | 3 | egység | test_worker.py | install_bios_chainloader |
+| `worker.lsblk_tree` | 3 | 3 | egység + integráció | integration/loop_helpers.py, test_worker.py | _block_ancestor_majmins, _block_ancestor_paths, device_identity, inspect_target_layout |
+| `worker.require_bios_grub` | 3 | 3 | egység | test_worker.py, test_writer_fingerprint.py | install_bios_chainloader, write_windows_bios |
+| `worker.write_windows_uefi` | 3 | 3 | egység | test_worker.py | main |
+| `worker.BTRFS_SYSFS_ROOT` | 2 | 2 | egység | test_worker.py | <module>, _btrfs_member_devices |
+| `worker.CHUNK` | 2 | 2 | egység | test_worker.py | <module>, copy_tree_progress, git_blob_sha1, sha256_file, verify_copied_files, verify_uefi_ntfs_image, write_raw, write_uefi_ntfs_image |
+| `worker._disk_mount_targets` | 2 | 2 | egység | test_worker.py | assert_disk_unmounted, unmount_disk |
+| `worker.check_cancelled` | 2 | 2 | egység | test_worker.py | copy_tree_progress, copy_windows_files, install_bios_chainloader, main, verify_copied_files, wait_for_partition_nodes, write_raw, write_uefi_ntfs_image, write_windows_bios, write_windows_uefi |
+| `worker.scan_windows_iso` | 2 | 2 | egység | test_worker.py | write_windows_bios, write_windows_uefi |
+| `worker.source_backing_majmins` | 2 | 2 | egység | test_worker.py | ensure_source_not_on_target |
+| `worker.validate_ntfs_boot_sector` | 2 | 2 | egység | test_worker.py, test_writer_fingerprint.py | write_windows_bios, write_windows_uefi |
+| `worker.verify_mbr_layout` | 2 | 2 | egység | test_worker.py | install_bios_chainloader, write_windows_bios |
+| `worker.verify_uefi_ntfs_image` | 2 | 2 | egység | test_worker.py, test_writer_fingerprint.py | write_windows_uefi |
+| `worker.write_raw` | 2 | 2 | egység | test_worker.py | main |
+| `worker._btrfs_member_devices` | 1 | 1 | egység | test_worker.py | source_backing_majmins |
+| `worker._read_mountinfo` | 1 | 1 | egység | test_worker.py | _disk_mount_targets |
+| `worker._read_mountinfo_records` | 1 | 1 | egység | test_worker.py | _read_mountinfo, _source_mounts_for_path |
+| `worker._write_stderr_safely` | 1 | 1 | egység | test_worker.py | main |
+| `worker.copy_windows_files` | 1 | 1 | egység | test_worker.py | write_windows_bios, write_windows_uefi |
+| `worker.grub_install_args` | 1 | 1 | egység | test_writer_fingerprint.py | install_bios_chainloader |
+| `worker.inspect_target_layout` | 1 | 1 | egység | test_worker.py | _disk_mount_targets, validate_target |
+| `worker.install_bios_chainloader` | 1 | 1 | egység | test_worker.py | write_windows_bios |
+| `worker.mount_ntfs_volume` | 1 | 1 | egység | test_worker.py | write_windows_bios, write_windows_uefi |
+| `worker.prepare_bmk_uefi_ntfs_image` | 1 | 1 | egység | test_worker.py | write_windows_uefi |
+| `worker.read_mbr` | 1 | 1 | egység | test_worker.py | install_bios_chainloader |
+| `worker.verify_gpt_layout` | 1 | 1 | egység | test_worker.py | write_windows_uefi |
+| `worker.wait_for_partition_nodes` | 1 | 1 | egység | test_worker.py | write_windows_bios, write_windows_uefi |
+| `worker.write_windows_bios` | 1 | 1 | egység | test_worker.py | main |
+| `worker.os.stat` | 8 | 8 | egység | test_worker.py, test_writer_fingerprint.py | assert_mount_is_partition, source_backing_majmins, validate_target, wait_for_partition_nodes |
+| `worker.os.fsync` | 5 | 5 | egység | test_worker.py, test_writer_fingerprint.py | install_bios_chainloader, write_raw, write_uefi_ntfs_image |
+| `worker.os.geteuid` | 5 | 5 | egység | test_worker.py, test_writer_fingerprint.py | main |
+| `worker.os.copy_file_range` | 3 | 3 | egység | test_worker.py | copy_tree_progress |
+| `worker.os.sendfile` | 2 | 2 | egység | test_worker.py | copy_tree_progress |
+| `worker.os.open` | 1 | 1 | egység | test_writer_fingerprint.py | install_bios_chainloader, write_raw, write_uefi_ntfs_image |
+| `worker.os.walk` | 1 | 1 | egység | test_writer_fingerprint.py | copy_tree_progress, scan_windows_iso |
+| `worker.os.path.exists` | 2 | 2 | egység | test_worker.py | – |
+| `worker.shutil.which` | 8 | 8 | egység | test_worker.py | mount_ntfs_volume, require_bios_grub, require_programs |
+| `worker.sys.stdout` | 2 | 2 | egység | test_messages.py, test_writer_fingerprint.py | – |
+| `worker.tempfile.mkdtemp` | 3 | 3 | egység | test_worker.py, test_writer_fingerprint.py | write_windows_bios, write_windows_uefi |
+
+**A `worker.<név>` és `gui.<név>` hivatkozások leltára** (olvasó attribútum-hivatkozások a tesztekben, például `worker.CHUNK` vagy a `patch.object(worker.os, …)` első argumentuma; a szöveges `patch("worker.…")` célok és a `patch.object` névargumentumai nincsenek benne):
+
+| Hivatkozás | Db | Fajta | Tesztfájlok |
+|---|---|---|---|
+| `worker.scan_windows_iso` | 21 | function | test_worker.py |
+| `worker.CANCEL_EVENT` | 14 | constant | integration/loop_helpers.py, test_messages.py, test_worker.py, test_writer_fingerprint.py |
+| `worker.TARGET_MODIFIED` | 13 | constant | integration/test_loop_raw.py, integration/test_loop_windows.py, integration/test_loop_windows_bios.py, integration/test_loop_windows_uefi_ovmf.py, test_worker.py |
+| `worker.source_backing_majmins` | 12 | function | test_worker.py |
+| `worker.OperationCancelled` | 11 | class | test_worker.py |
+| `worker.calculate_mbr_layout` | 9 | function | integration/test_loop_windows_bios.py, test_worker.py |
+| `worker.copy_tree_progress` | 8 | function | test_worker.py |
+| `worker.OUTPUT_BROKEN` | 7 | constant | test_worker.py |
+| `worker.calculate_gpt_layout` | 7 | function | integration/test_loop_windows_bios.py, test_worker.py |
+| `worker.compare_device_identity` | 6 | function | test_worker.py |
+| `worker.device_identity` | 6 | function | integration/test_loop_raw.py, integration/test_loop_windows.py, integration/test_loop_windows_bios.py, integration/test_loop_windows_uefi_ovmf.py |
+| `worker.grub_install_args` | 6 | function | test_worker.py, test_writer_fingerprint.py |
+| `worker.validate_ntfs_boot_sector` | 6 | function | integration/test_loop_windows_bios.py, test_worker.py, test_writer_fingerprint.py |
+| `worker.windows_copy_progress_span` | 6 | function | test_worker.py, test_writer_fingerprint.py |
+| `worker.install_bios_chainloader` | 5 | function | test_worker.py |
+| `worker.main` | 5 | function | test_worker.py, test_writer_fingerprint.py |
+| `worker.normalize_iso_volume_label` | 5 | function | test_worker.py |
+| `worker.os` | 5 | import | test_writer_fingerprint.py |
+| `worker.partition_path` | 5 | function | test_worker.py, test_writer_fingerprint.py |
+| `worker.write_windows_uefi` | 5 | function | integration/test_loop_windows.py, integration/test_loop_windows_bios.py, integration/test_loop_windows_uefi_ovmf.py, test_worker.py |
+| `worker.BIOS_GRUB_CFG` | 4 | constant | integration/test_loop_windows_bios.py, test_worker.py, test_writer_fingerprint.py |
+| `worker.CHUNK` | 4 | constant | test_writer_fingerprint.py |
+| `worker.emit` | 4 | function | test_messages.py, test_worker.py |
+| `worker.ensure_source_not_on_target` | 4 | function | test_worker.py |
+| `worker.git_blob_sha1` | 4 | function | test_worker.py, test_writer_fingerprint.py |
+| `worker.make_sfdisk_script` | 4 | function | test_worker.py |
+| `worker.verify_uefi_ntfs_image` | 4 | function | test_worker.py, test_writer_fingerprint.py |
+| `worker.GRUB_PC_REQUIRED_FILES` | 3 | constant | test_app.py, test_worker.py, test_writer_fingerprint.py |
+| `worker.assert_mount_is_partition` | 3 | function | test_worker.py |
+| `worker.check_cancelled` | 3 | function | test_worker.py |
+| `worker.make_mbr_sfdisk_script` | 3 | function | test_worker.py |
+| `worker.verify_mbr_layout` | 3 | function | test_worker.py |
+| `worker.write_raw` | 3 | function | integration/test_loop_raw.py, test_worker.py |
+| `worker.GPT_BASIC_DATA_GUID` | 2 | constant | test_worker.py, test_writer_fingerprint.py |
+| `worker.GPT_NO_DRIVE_LETTER_ATTR` | 2 | constant | test_worker.py, test_writer_fingerprint.py |
+| `worker.GPT_RESERVED_SECTORS` | 2 | constant | test_worker.py, test_writer_fingerprint.py |
+| `worker.GRUB_INSTALL_TIMEOUT` | 2 | constant | test_worker.py, test_writer_fingerprint.py |
+| `worker.GRUB_PC_DIRECTORY` | 2 | constant | test_app.py, test_writer_fingerprint.py |
+| `worker.UEFI_NTFS_IMAGE` | 2 | constant | integration/loop_helpers.py, test_writer_fingerprint.py |
+| `worker.UEFI_NTFS_IMAGE_SIZE` | 2 | constant | test_writer_fingerprint.py |
+| `worker.UPSTREAM_FAT_VOLUME_LABEL` | 2 | constant | test_writer_fingerprint.py |
+| `worker.WINDOWS_BIOS_PROGRAMS` | 2 | constant | integration/test_loop_windows_bios.py, test_writer_fingerprint.py |
+| `worker._decode_mountinfo_field` | 2 | function | integration/loop_helpers.py, test_worker.py |
+| `worker.find_case_insensitive` | 2 | function | test_worker.py |
+| `worker.inspect_target_layout` | 2 | function | test_worker.py |
+| `worker.mount_ntfs_volume` | 2 | function | test_worker.py |
+| `worker.prepare_bmk_uefi_ntfs_image` | 2 | function | test_worker.py |
+| `worker.read_iso_volume_label` | 2 | function | test_worker.py |
+| `worker.require_bios_grub` | 2 | function | test_worker.py |
+| `worker.sys` | 2 | import | test_messages.py, test_writer_fingerprint.py |
+| `worker.validate_target` | 2 | function | test_worker.py |
+| `worker.verify_copied_files` | 2 | function | test_worker.py |
+| `worker.verify_gpt_layout` | 2 | function | integration/test_loop_windows_bios.py, test_worker.py |
+| `worker.write_uefi_ntfs_image` | 2 | function | test_worker.py |
+| `worker.write_windows_bios` | 2 | function | integration/test_loop_windows_bios.py, test_worker.py |
+| `worker.BOOTMEDIA_FAT_VOLUME_LABEL` | 1 | constant | test_writer_fingerprint.py |
+| `worker.GPT_ALIGNMENT_SECTORS` | 1 | constant | test_writer_fingerprint.py |
+| `worker.GRUB_MISSING_MESSAGE` | 1 | constant | test_worker.py |
+| `worker.HOST_BOOT_DIRECTORIES` | 1 | constant | test_writer_fingerprint.py |
+| `worker.MBR_MAX_SECTORS` | 1 | constant | test_writer_fingerprint.py |
+| `worker.MBR_NTFS_PARTITION_TYPE` | 1 | constant | test_writer_fingerprint.py |
+| `worker.UEFI_NTFS_GIT_BLOB_SHA1` | 1 | constant | test_writer_fingerprint.py |
+| `worker.UEFI_NTFS_SHA256` | 1 | constant | test_writer_fingerprint.py |
+| `worker._disk_mount_targets` | 1 | function | test_worker.py |
+| `worker._source_mounts_for_path` | 1 | function | test_worker.py |
+| `worker.assert_disk_unmounted` | 1 | function | test_worker.py |
+| `worker.lsblk_tree` | 1 | function | integration/loop_helpers.py |
+| `worker.tempfile` | 1 | import | test_writer_fingerprint.py |
+| `worker.unmount_disk` | 1 | function | test_worker.py |
+| `worker.validate_privileged_install` | 1 | function | test_worker.py |
+| `worker.write_partition_table` | 1 | function | test_worker.py |
+| `gui.gui_text` | 39 | function | test_app.py, test_layout.py, test_target_state.py, test_terminal_interrupt.py |
+| `gui.MainWindow` | 28 | class | test_app.py, test_desktop_polkit.py, test_layout.py, test_messages.py, test_target_state.py, test_terminal_interrupt.py, test_theme.py |
+| `gui.MIN_WINDOW_HEIGHT` | 14 | constant | test_i18n.py, test_layout.py |
+| `gui.MIN_WINDOW_WIDTH` | 14 | constant | test_i18n.py, test_layout.py |
+| `gui.QMessageBox` | 14 | import | test_app.py, test_desktop_polkit.py |
+| `gui.ElidedLabel` | 2 | class | test_layout.py |
+| `gui.QGuiApplication` | 2 | import | test_app.py |
+| `gui.STATUS_SPIN_INTERVAL_MS` | 2 | constant | test_theme.py |
+| `gui.WrappingButton` | 2 | class | test_layout.py |
+| `gui.diagnostics` | 2 | import | test_app.py |
+| `gui.setPalette` | 2 | – | test_theme.py |
+| `gui.COMPOSITOR_RESIZE_CORRECTIONS` | 1 | constant | test_layout.py |
+| `gui.DiagnosticsDialog` | 1 | class | test_app.py |
+| `gui.PKEXEC_DISMISSED` | 1 | constant | test_desktop_polkit.py |
+| `gui.PKEXEC_NOT_AUTHORIZED` | 1 | constant | test_desktop_polkit.py |
+| `gui.TERMINAL_INTERRUPT_POLL_MS` | 1 | constant | test_terminal_interrupt.py |
+| `gui.__file__` | 1 | – | test_app.py |
+| `gui.install_terminal_interrupt_handler` | 1 | function | test_terminal_interrupt.py |
+| `gui.shutdown_window` | 1 | function | test_app.py |
+| `gui.shutil` | 1 | import | test_app.py |
+| `gui.status_accessible_name` | 1 | import | test_app.py |
+| `gui.tr` | 1 | import | test_i18n.py |
 
 ### Jóváhagyott és dokumentált eltérések a munkaleírástól
 
