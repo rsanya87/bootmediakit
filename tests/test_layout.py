@@ -412,7 +412,7 @@ class ResponsiveLayoutTests(LayoutTestCase):
     def test_first_window_on_tall_screens_is_not_screen_high(self):
         # Since the T3 log header the single-column need passed 900 px with
         # Noto Sans 10 pt and the window opened at the full work area height
-        # (2560x1440 on Wayland, maintainer report; docs/progress.md).
+        # (2560x1440 on Wayland, maintainer report; docs/history/).
         for family, font_size in FONT_MATRIX:
             for area in ((0, 0, 2560, 1380), (0, 0, 1920, 1020)):
                 with self.subTest(font=(family, font_size), area=area):

@@ -119,7 +119,7 @@ def initial_window_size(
     window wide enough for the two-column layout and the whole usable
     height. The choice depends on the work area, not on the profile height:
     a need just above 900 px on a tall screen once opened the window at the
-    full screen height (docs/progress.md). Never larger than the work area
+    full screen height (docs/history/). Never larger than the work area
     minus a 24 px margin.
     """
     usable_width = max(1, int(available_width) - 24)

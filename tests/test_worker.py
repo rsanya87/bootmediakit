@@ -1131,7 +1131,7 @@ class GuiPipeBrokenTests(unittest.TestCase):
 
 
 class ProgressCalculationTests(unittest.TestCase):
-    # The copy starts at 10 % (progress-bar weighting, docs/progress.md); the
+    # The copy starts at 10 % (progress-bar weighting, docs/history/); the
     # end points 96 (no verification) and 85 (SHA-256 read-back follows) stay.
     COPY_BASE_PERCENT = 10
 

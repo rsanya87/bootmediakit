@@ -272,7 +272,7 @@ EXIT_INTERRUPTED = 130
 
 # Spinner of the "progress" status icon: one step every 90 ms, 30 degrees per
 # step (one turn in about 1.1 s). Reduced motion is not detected: Qt offers no
-# dedicated setting for it (docs/progress.md, spinner fix).
+# dedicated setting for it (docs/history/, spinner fix).
 STATUS_SPIN_INTERVAL_MS = 90
 STATUS_SPIN_STEP_DEGREES = 30
 

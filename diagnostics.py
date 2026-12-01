@@ -38,7 +38,7 @@ TOOL_TIMEOUT = 3.0
 MAX_VALUE_LENGTH = 200
 MAX_EVENTS = 20
 # (report name, command, optional). Flags checked against the installed
-# man pages or measured (docs/progress.md, T3).
+# man pages or measured (docs/history/, T3 diagnostics).
 TOOLS: tuple[tuple[str, tuple[str, ...], bool], ...] = (
     ("grub-install", ("grub-install", "--version"), False),
     ("sfdisk", ("sfdisk", "--version"), False),

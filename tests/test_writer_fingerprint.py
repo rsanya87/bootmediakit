@@ -25,7 +25,7 @@ and compared with the golden files in tests/fixtures/writer_fingerprints/.
 The golden files were produced from the last release before 0.4 work
 started. Since then only the four Windows files were regenerated, through
 the A6 gate, for the progress-bar weighting (percent values only, plus one
-copy progress event each; docs/progress.md). Changing them is a
+copy progress event each; docs/history/). Changing them is a
 change to a frozen writer: it needs the INVARIANTS A6 decision gate and the
 maintainer's approval. Set BMK_UPDATE_WRITER_FINGERPRINTS=1 to rewrite them;
 the run then fails on purpose so that the diff is reviewed before anything
@@ -645,7 +645,7 @@ class WriterFingerprintTests(FakeSystemTestCase):
 
 
 class WindowsProgressPercentTests(FakeSystemTestCase):
-    """Progress-bar weighting (docs/progress.md): the Windows writers' percent
+    """Progress-bar weighting (docs/history/): the Windows writers' percent
     never goes down, and nothing before the first copy progress event is
     above 10 % (the copy, not the few seconds of preparation, gets the
     scale). Checked on the golden files and on a live writer run."""

@@ -9,7 +9,7 @@ and by its first step, the sudo re-execution, which a fake sudo stops.
 Proof level: the scripts really run, as the normal user, into a temporary
 directory. Owners (root:root) are checked by the root run in
 tests/integration/test_install_root.py; a real installation by the
-maintainer (docs/progress.md, T1).
+maintainer (docs/history/, T1).
 """
 
 from __future__ import annotations
