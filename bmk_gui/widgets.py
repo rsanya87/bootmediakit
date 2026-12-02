@@ -1,0 +1,263 @@
+"""Qt widgets of the main window with their own size behaviour (T2, moved from app.py).
+
+Labels, check boxes and buttons that elide or wrap their text, and the
+process log view. They hold no application state.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QEvent, QSize, Qt
+from PySide6.QtGui import QFont, QFontMetrics
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QHBoxLayout,
+    QLabel,
+    QPlainTextEdit,
+    QPushButton,
+    QSizePolicy,
+    QWidget,
+)
+
+
+class ElidedLabel(QLabel):
+    """One-line label that shortens long text with "…" instead of clipping."""
+
+    def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._full_text = ""
+        self._auto_tooltip = False
+        self.setText(text)
+
+    def setText(self, text: str) -> None:  # noqa: N802 - Qt naming
+        self._full_text = text or ""
+        self._elide()
+
+    def text(self) -> str:
+        return self._full_text
+
+    def setToolTip(self, text: str) -> None:  # noqa: N802 - Qt naming
+        self._auto_tooltip = False
+        super().setToolTip(text)
+
+    def is_elided(self) -> bool:
+        return super().text() != self._full_text
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().resizeEvent(event)
+        self._elide()
+
+    def minimumSizeHint(self):  # noqa: N802 - Qt naming
+        hint = super().minimumSizeHint()
+        hint.setWidth(0)
+        return hint
+
+    def changeEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().changeEvent(event)
+        # A style sheet may change the font (for example to bold): measure again.
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self._elide()
+
+    def _elide(self) -> None:
+        width = max(0, self.contentsRect().width())
+        shown = self.fontMetrics().elidedText(self._full_text, Qt.TextElideMode.ElideMiddle, width)
+        QLabel.setText(self, shown)
+        if shown != self._full_text and (self._auto_tooltip or not self.toolTip()):
+            QLabel.setToolTip(self, self._full_text)
+            self._auto_tooltip = True
+        elif shown == self._full_text and self._auto_tooltip:
+            QLabel.setToolTip(self, "")
+            self._auto_tooltip = False
+
+
+class WrappingLabel(QLabel):
+    """A word-wrapping label whose height follows its real width.
+
+    Qt's minimum size hint of a word-wrapping QLabel assumes a narrow width
+    (several lines more than needed); the layout asks heightForWidth for
+    the real height, so the minimum is one line.
+    """
+
+    def __init__(self, text: str = "", parent=None) -> None:
+        super().__init__(text, parent)
+        self.setWordWrap(True)
+
+    def minimumSizeHint(self):  # noqa: N802 - Qt naming
+        return QSize(0, self.fontMetrics().lineSpacing())
+
+    def sizeHint(self):  # noqa: N802 - Qt naming
+        hint = super().sizeHint()
+        width = self.contentsRect().width()
+        if width > 0:
+            hint.setHeight(self.heightForWidth(self.width()))
+        return hint
+
+
+class CheckBoxLabel(QLabel):
+    """Wrapping text of a WrappingCheckBox; a click toggles the check box."""
+
+    def __init__(self, check_box: QCheckBox) -> None:
+        super().__init__()
+        self.setObjectName("checkBoxLabel")
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setWordWrap(True)
+        self.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        self.setMinimumWidth(0)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.setBuddy(check_box)
+        self.setProperty("checkFocus", False)
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        check_box = self.buddy()
+        if (
+            event.button() == Qt.MouseButton.LeftButton
+            and self.rect().contains(event.position().toPoint())
+            and check_box is not None
+            and check_box.isEnabled()
+        ):
+            check_box.setFocus(Qt.FocusReason.MouseFocusReason)
+            check_box.click()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+
+class WrappingCheckBox(QCheckBox):
+    """Check box whose text wraps (QCheckBox text never does).
+
+    The QCheckBox itself has no text; ``label`` shows it and must be put next
+    to the box in the layout. ``text()``/``setText()`` keep the QCheckBox API,
+    the accessible name is the full text, focus and the Space key stay on the
+    check box, and the label follows its enabled state (T5, pseudo-locale work).
+    """
+
+    def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._text = ""
+        self.label = CheckBoxLabel(self)
+        self.setText(text)
+
+    def setText(self, text: str) -> None:  # noqa: N802 - Qt naming
+        self._text = text or ""
+        self.label.setText(self._text)
+        self.setAccessibleName(self._text)
+
+    def text(self) -> str:
+        return self._text
+
+    def changeEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.EnabledChange:
+            self.label.setEnabled(self.isEnabled())
+
+    def focusInEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().focusInEvent(event)
+        self._show_focus(True)
+
+    def focusOutEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().focusOutEvent(event)
+        self._show_focus(False)
+
+    def _show_focus(self, focused: bool) -> None:
+        # The focus frame of a check box is drawn around its text, which is
+        # now in the label: mark the label instead.
+        self.label.setProperty("checkFocus", focused)
+        self.label.style().unpolish(self.label)
+        self.label.style().polish(self.label)
+        self.label.update()
+
+
+class WrappingButton(QPushButton):
+    """Checkable push button whose text wraps instead of being cut off.
+
+    QPushButton never wraps, and a checked mode button is drawn bold, which
+    its size hint does not account for; at narrow widths the end of the text
+    was cut off. The QPushButton itself has no text; ``label`` shows it,
+    bold when checked. ``text()``/``setText()`` keep the QPushButton API and
+    the accessible name is the full text. Clicks go through the label to the
+    button; focus, Space and the focus frame stay on the button.
+    """
+
+    CHECKED_WEIGHT = QFont.Weight(650)
+
+    def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._text = ""
+        self.label = QLabel(self)
+        self.label.setObjectName("buttonLabel")
+        self.label.setTextFormat(Qt.TextFormat.PlainText)
+        self.label.setWordWrap(True)
+        self.label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        self.label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.label.setProperty("checked", False)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(10, 4, 10, 4)
+        layout.addWidget(self.label)
+        self.toggled.connect(self._show_checked)
+        self.setText(text)
+
+    def setText(self, text: str) -> None:  # noqa: N802 - Qt naming
+        self._text = text or ""
+        self.label.setText(self._text)
+        self.setAccessibleName(self._text)
+        self.updateGeometry()
+
+    def text(self) -> str:
+        return self._text
+
+    def label_font(self) -> QFont:
+        # From the button's own (inherited) font, so system font changes apply.
+        font = self.font()
+        font.setWeight(self.CHECKED_WEIGHT if self.isChecked() else QFont.Weight.Normal)
+        return font
+
+    def _show_checked(self, checked: bool) -> None:
+        self.label.setFont(self.label_font())
+        self.label.setProperty("checked", checked)
+        self.label.style().unpolish(self.label)
+        self.label.style().polish(self.label)
+        self.updateGeometry()
+
+    def changeEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.EnabledChange:
+            self.label.setEnabled(self.isEnabled())
+        elif event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self.label.setFont(self.label_font())
+
+    def _margins(self) -> tuple[int, int]:
+        margins = self.layout().contentsMargins()
+        return margins.left() + margins.right(), margins.top() + margins.bottom()
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802 - Qt naming
+        return True
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802 - Qt naming
+        horizontal, vertical = self._margins()
+        metrics = QFontMetrics(self.label_font())
+        text_rect = metrics.boundingRect(
+            0, 0, max(1, width - horizontal), 10_000, int(Qt.TextFlag.TextWordWrap), self._text
+        )
+        return max(self.minimumHeight(), text_rect.height() + vertical)
+
+    def sizeHint(self):  # noqa: N802 - Qt naming
+        horizontal, _vertical = self._margins()
+        width = QFontMetrics(self.label_font()).horizontalAdvance(self._text) + horizontal
+        return QSize(width, self.heightForWidth(width))
+
+    def minimumSizeHint(self):  # noqa: N802 - Qt naming
+        # The longest word must fit; the rest may wrap.
+        horizontal, _vertical = self._margins()
+        metrics = QFontMetrics(self.label_font())
+        widest = max((metrics.horizontalAdvance(word) for word in self._text.split()), default=0)
+        width = widest + horizontal
+        return QSize(width, self.heightForWidth(width))
+
+
+class LogView(QPlainTextEdit):
+    """Process log: asks only for its minimum height and takes the spare
+    space; long logs scroll inside the box, never the window."""
+
+    def sizeHint(self):  # noqa: N802 - Qt naming
+        hint = super().sizeHint()
+        hint.setHeight(self.minimumHeight())
+        return hint

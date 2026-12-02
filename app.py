@@ -23,17 +23,15 @@ from PySide6.QtCore import (
     QElapsedTimer,
     QEvent,
     QProcess,
-    QSize,
     Qt,
     QThread,
     QTimer,
     Signal,
     qVersion,
 )
-from PySide6.QtGui import QAction, QActionGroup, QFont, QFontDatabase, QFontMetrics, QGuiApplication, QIcon
+from PySide6.QtGui import QAction, QActionGroup, QFontDatabase, QGuiApplication, QIcon
 from PySide6.QtWidgets import (
     QApplication,
-    QCheckBox,
     QComboBox,
     QDialog,
     QFileDialog,
@@ -56,7 +54,7 @@ from PySide6.QtWidgets import (
 )
 
 import diagnostics
-from bmk_gui import devices
+from bmk_gui import devices, widgets
 from iso_utils import (
     UEFI_BLOCK_32_BIT,
     UEFI_BLOCK_NO_X64_LOADER,
@@ -135,240 +133,6 @@ EXIT_INTERRUPTED = 130
 # dedicated setting for it (docs/history/, spinner fix).
 STATUS_SPIN_INTERVAL_MS = 90
 STATUS_SPIN_STEP_DEGREES = 30
-
-
-class ElidedLabel(QLabel):
-    """One-line label that shortens long text with "…" instead of clipping."""
-
-    def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self._full_text = ""
-        self._auto_tooltip = False
-        self.setText(text)
-
-    def setText(self, text: str) -> None:  # noqa: N802 - Qt naming
-        self._full_text = text or ""
-        self._elide()
-
-    def text(self) -> str:
-        return self._full_text
-
-    def setToolTip(self, text: str) -> None:  # noqa: N802 - Qt naming
-        self._auto_tooltip = False
-        super().setToolTip(text)
-
-    def is_elided(self) -> bool:
-        return super().text() != self._full_text
-
-    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt naming
-        super().resizeEvent(event)
-        self._elide()
-
-    def minimumSizeHint(self):  # noqa: N802 - Qt naming
-        hint = super().minimumSizeHint()
-        hint.setWidth(0)
-        return hint
-
-    def changeEvent(self, event) -> None:  # noqa: N802 - Qt naming
-        super().changeEvent(event)
-        # A style sheet may change the font (for example to bold): measure again.
-        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
-            self._elide()
-
-    def _elide(self) -> None:
-        width = max(0, self.contentsRect().width())
-        shown = self.fontMetrics().elidedText(self._full_text, Qt.TextElideMode.ElideMiddle, width)
-        QLabel.setText(self, shown)
-        if shown != self._full_text and (self._auto_tooltip or not self.toolTip()):
-            QLabel.setToolTip(self, self._full_text)
-            self._auto_tooltip = True
-        elif shown == self._full_text and self._auto_tooltip:
-            QLabel.setToolTip(self, "")
-            self._auto_tooltip = False
-
-
-class WrappingLabel(QLabel):
-    """A word-wrapping label whose height follows its real width.
-
-    Qt's minimum size hint of a word-wrapping QLabel assumes a narrow width
-    (several lines more than needed); the layout asks heightForWidth for
-    the real height, so the minimum is one line.
-    """
-
-    def __init__(self, text: str = "", parent=None) -> None:
-        super().__init__(text, parent)
-        self.setWordWrap(True)
-
-    def minimumSizeHint(self):  # noqa: N802 - Qt naming
-        return QSize(0, self.fontMetrics().lineSpacing())
-
-    def sizeHint(self):  # noqa: N802 - Qt naming
-        hint = super().sizeHint()
-        width = self.contentsRect().width()
-        if width > 0:
-            hint.setHeight(self.heightForWidth(self.width()))
-        return hint
-
-
-class CheckBoxLabel(QLabel):
-    """Wrapping text of a WrappingCheckBox; a click toggles the check box."""
-
-    def __init__(self, check_box: QCheckBox) -> None:
-        super().__init__()
-        self.setObjectName("checkBoxLabel")
-        self.setTextFormat(Qt.TextFormat.PlainText)
-        self.setWordWrap(True)
-        self.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
-        self.setMinimumWidth(0)
-        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.setBuddy(check_box)
-        self.setProperty("checkFocus", False)
-
-    def mouseReleaseEvent(self, event) -> None:  # noqa: N802 - Qt naming
-        check_box = self.buddy()
-        if (
-            event.button() == Qt.MouseButton.LeftButton
-            and self.rect().contains(event.position().toPoint())
-            and check_box is not None
-            and check_box.isEnabled()
-        ):
-            check_box.setFocus(Qt.FocusReason.MouseFocusReason)
-            check_box.click()
-            event.accept()
-            return
-        super().mouseReleaseEvent(event)
-
-
-class WrappingCheckBox(QCheckBox):
-    """Check box whose text wraps (QCheckBox text never does).
-
-    The QCheckBox itself has no text; ``label`` shows it and must be put next
-    to the box in the layout. ``text()``/``setText()`` keep the QCheckBox API,
-    the accessible name is the full text, focus and the Space key stay on the
-    check box, and the label follows its enabled state (T5, pseudo-locale work).
-    """
-
-    def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self._text = ""
-        self.label = CheckBoxLabel(self)
-        self.setText(text)
-
-    def setText(self, text: str) -> None:  # noqa: N802 - Qt naming
-        self._text = text or ""
-        self.label.setText(self._text)
-        self.setAccessibleName(self._text)
-
-    def text(self) -> str:
-        return self._text
-
-    def changeEvent(self, event) -> None:  # noqa: N802 - Qt naming
-        super().changeEvent(event)
-        if event.type() == QEvent.Type.EnabledChange:
-            self.label.setEnabled(self.isEnabled())
-
-    def focusInEvent(self, event) -> None:  # noqa: N802 - Qt naming
-        super().focusInEvent(event)
-        self._show_focus(True)
-
-    def focusOutEvent(self, event) -> None:  # noqa: N802 - Qt naming
-        super().focusOutEvent(event)
-        self._show_focus(False)
-
-    def _show_focus(self, focused: bool) -> None:
-        # The focus frame of a check box is drawn around its text, which is
-        # now in the label: mark the label instead.
-        self.label.setProperty("checkFocus", focused)
-        self.label.style().unpolish(self.label)
-        self.label.style().polish(self.label)
-        self.label.update()
-
-
-class WrappingButton(QPushButton):
-    """Checkable push button whose text wraps instead of being cut off.
-
-    QPushButton never wraps, and a checked mode button is drawn bold, which
-    its size hint does not account for; at narrow widths the end of the text
-    was cut off. The QPushButton itself has no text; ``label`` shows it,
-    bold when checked. ``text()``/``setText()`` keep the QPushButton API and
-    the accessible name is the full text. Clicks go through the label to the
-    button; focus, Space and the focus frame stay on the button.
-    """
-
-    CHECKED_WEIGHT = QFont.Weight(650)
-
-    def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self._text = ""
-        self.label = QLabel(self)
-        self.label.setObjectName("buttonLabel")
-        self.label.setTextFormat(Qt.TextFormat.PlainText)
-        self.label.setWordWrap(True)
-        self.label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        self.label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.label.setProperty("checked", False)
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(10, 4, 10, 4)
-        layout.addWidget(self.label)
-        self.toggled.connect(self._show_checked)
-        self.setText(text)
-
-    def setText(self, text: str) -> None:  # noqa: N802 - Qt naming
-        self._text = text or ""
-        self.label.setText(self._text)
-        self.setAccessibleName(self._text)
-        self.updateGeometry()
-
-    def text(self) -> str:
-        return self._text
-
-    def label_font(self) -> QFont:
-        # From the button's own (inherited) font, so system font changes apply.
-        font = self.font()
-        font.setWeight(self.CHECKED_WEIGHT if self.isChecked() else QFont.Weight.Normal)
-        return font
-
-    def _show_checked(self, checked: bool) -> None:
-        self.label.setFont(self.label_font())
-        self.label.setProperty("checked", checked)
-        self.label.style().unpolish(self.label)
-        self.label.style().polish(self.label)
-        self.updateGeometry()
-
-    def changeEvent(self, event) -> None:  # noqa: N802 - Qt naming
-        super().changeEvent(event)
-        if event.type() == QEvent.Type.EnabledChange:
-            self.label.setEnabled(self.isEnabled())
-        elif event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
-            self.label.setFont(self.label_font())
-
-    def _margins(self) -> tuple[int, int]:
-        margins = self.layout().contentsMargins()
-        return margins.left() + margins.right(), margins.top() + margins.bottom()
-
-    def hasHeightForWidth(self) -> bool:  # noqa: N802 - Qt naming
-        return True
-
-    def heightForWidth(self, width: int) -> int:  # noqa: N802 - Qt naming
-        horizontal, vertical = self._margins()
-        metrics = QFontMetrics(self.label_font())
-        text_rect = metrics.boundingRect(
-            0, 0, max(1, width - horizontal), 10_000, int(Qt.TextFlag.TextWordWrap), self._text
-        )
-        return max(self.minimumHeight(), text_rect.height() + vertical)
-
-    def sizeHint(self):  # noqa: N802 - Qt naming
-        horizontal, _vertical = self._margins()
-        width = QFontMetrics(self.label_font()).horizontalAdvance(self._text) + horizontal
-        return QSize(width, self.heightForWidth(width))
-
-    def minimumSizeHint(self):  # noqa: N802 - Qt naming
-        # The longest word must fit; the rest may wrap.
-        horizontal, _vertical = self._margins()
-        metrics = QFontMetrics(self.label_font())
-        widest = max((metrics.horizontalAdvance(word) for word in self._text.split()), default=0)
-        width = widest + horizontal
-        return QSize(width, self.heightForWidth(width))
 
 
 # pkexec(1), polkit 128: 126 = the user dismissed the authentication dialog;
@@ -554,16 +318,6 @@ def describe_privilege_failure(exit_code: int) -> tuple[str, str, str]:
             "vagy a biztonságos worker nem indult el. A célmeghajtóhoz nem nyúltunk."
         ),
     )
-
-
-class LogView(QPlainTextEdit):
-    """Process log: asks only for its minimum height and takes the spare
-    space; long logs scroll inside the box, never the window."""
-
-    def sizeHint(self):  # noqa: N802 - Qt naming
-        hint = super().sizeHint()
-        hint.setHeight(self.minimumHeight())
-        return hint
 
 
 class DiagnosticsCollector(QThread):
@@ -802,13 +556,13 @@ class MainWindow(QMainWindow):
         image_row.addWidget(self.iso_edit, 1)
         image_row.addWidget(self.browse_button)
         image_layout.addLayout(image_row)
-        self.file_info = ElidedLabel("Támogatott formátumok: ISO, IMG, BIN, RAW")
+        self.file_info = widgets.ElidedLabel("Támogatott formátumok: ISO, IMG, BIN, RAW")
         self.file_info.setObjectName("muted")
         self.file_info.setWordWrap(False)
         self.file_info.setMinimumWidth(0)
         self.file_info.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         image_layout.addWidget(self.file_info)
-        self.image_warning = WrappingLabel()
+        self.image_warning = widgets.WrappingLabel()
         self.image_warning.setObjectName("muted")
         self.image_warning.setProperty("state", "warning")
         self.image_warning.setMinimumWidth(0)
@@ -856,7 +610,7 @@ class MainWindow(QMainWindow):
         self.device_combo.activated.connect(self.device_chosen_by_user)
         self.device_combo.setAccessibleName(tr("Célmeghajtó"))
         device_layout.addWidget(self.device_combo)
-        self.device_detail = ElidedLabel("Csatlakoztass egy USB-meghajtót, majd frissítsd a listát.")
+        self.device_detail = widgets.ElidedLabel("Csatlakoztass egy USB-meghajtót, majd frissítsd a listát.")
         self.device_detail.setObjectName("muted")
         self.device_detail.setWordWrap(False)
         self.device_detail.setMinimumWidth(0)
@@ -864,7 +618,7 @@ class MainWindow(QMainWindow):
         device_layout.addWidget(self.device_detail)
         # The lost-drive notice wraps instead of eliding; it replaces the
         # detail line while shown (the log gives up the height it needs).
-        self.device_notice = WrappingLabel()
+        self.device_notice = widgets.WrappingLabel()
         self.device_notice.setObjectName("muted")
         self.device_notice.setProperty("state", "warning")
         self.device_notice.setMinimumWidth(0)
@@ -907,11 +661,11 @@ class MainWindow(QMainWindow):
         mode_title.setObjectName("sectionTitle")
         mode_layout.addWidget(mode_title)
 
-        self.raw_button = WrappingButton("Lemezkép közvetlen kiírása")
+        self.raw_button = widgets.WrappingButton("Lemezkép közvetlen kiírása")
         self.raw_button.setCheckable(True)
         self.raw_button.setChecked(True)
         self.raw_button.setObjectName("modeButton")
-        self.windows_button = WrappingButton("Windows telepítő (NTFS)")
+        self.windows_button = widgets.WrappingButton("Windows telepítő (NTFS)")
         self.windows_button.setCheckable(True)
         self.windows_button.setObjectName("modeButton")
         self.raw_button.clicked.connect(lambda: self.select_mode("raw"))
@@ -982,7 +736,7 @@ class MainWindow(QMainWindow):
         self.mode_description.setMinimumWidth(0)
         self.mode_description.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
         mode_layout.addWidget(self.mode_description)
-        self.verify_checkbox = WrappingCheckBox("Kiírás utáni teljes visszaolvasás és ellenőrzés")
+        self.verify_checkbox = widgets.WrappingCheckBox("Kiírás utáni teljes visszaolvasás és ellenőrzés")
         self.verify_checkbox.setChecked(True)
         verify_row = QHBoxLayout()
         verify_row.setSpacing(8)
@@ -1053,7 +807,7 @@ class MainWindow(QMainWindow):
         log_header.addWidget(self.log_title, 1)
         log_header.addWidget(self.diagnostics_button)
         progress_layout.addLayout(log_header)
-        self.log = LogView()
+        self.log = widgets.LogView()
         self.log.setReadOnly(True)
         self.log.setAccessibleName(tr("Folyamatnapló"))
         self.log.setMaximumBlockCount(500)
@@ -1081,7 +835,7 @@ class MainWindow(QMainWindow):
         root_layout.addWidget(self.cards_widget, 1)
 
         footer = QHBoxLayout()
-        self.about_label = ElidedLabel("Linux • helyi, nyílt forráskódú projekt")
+        self.about_label = widgets.ElidedLabel("Linux • helyi, nyílt forráskódú projekt")
         self.about_label.setObjectName("muted")
         self.about_label.setMinimumWidth(0)
         self.about_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)

@@ -27,6 +27,7 @@ from shiboken6 import isValid
 import app as gui
 import ui_helpers
 from gui_sources import gui_code_text
+from bmk_gui import widgets
 
 # Logical work areas: 1366x768 at 100 %, and 1280x800 at 125 % (1024x640)
 # minus a 44 px panel. Window frames are not part of the offscreen platform.
@@ -160,16 +161,16 @@ def cut_off_texts(window):
             problems.append(f"{name}: a tördelt szöveg nem fér el ({needed} > {height}): {text!r}")
 
     for widget in window.findChildren(QWidget):
-        if not widget.isVisible() or isinstance(widget, gui.ElidedLabel):
+        if not widget.isVisible() or isinstance(widget, widgets.ElidedLabel):
             continue
         name = widget.objectName() or type(widget).__name__
-        if isinstance(widget, gui.WrappingButton):
+        if isinstance(widget, widgets.WrappingButton):
             label = widget.label
             wrapped_fits(name, widget.text(), widget.label_font(), label.contentsRect().width(),
                          label.contentsRect().height())
         elif isinstance(widget, QLabel):
             text = widget.text()
-            if not text or widget.parent() is not None and isinstance(widget.parent(), gui.WrappingButton):
+            if not text or widget.parent() is not None and isinstance(widget.parent(), widgets.WrappingButton):
                 continue
             if widget.wordWrap():
                 wrapped_fits(name, text, widget.font(), widget.contentsRect().width(), widget.contentsRect().height())
@@ -354,7 +355,7 @@ class ResponsiveLayoutTests(LayoutTestCase):
                             self.assertEqual(cut_off_texts(window), [], msg=f"levágott felirat {self.font_context()}")
                             if notice != "reselected":
                                 # The notice wraps (checked by cut_off_texts), it is not elided.
-                                self.assertNotIsInstance(window.device_notice, gui.ElidedLabel)
+                                self.assertNotIsInstance(window.device_notice, widgets.ElidedLabel)
                                 self.assertTrue(window.device_notice.isVisible())
                                 self.assertTrue(window.device_notice.wordWrap())
                                 self.assertFalse(window.device_detail.isVisible())

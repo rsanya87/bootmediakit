@@ -148,7 +148,7 @@ class PrivilegedPackagingTests(unittest.TestCase):
         self.assertIn("def update_layout_profile(self)", app)
         self.assertIn("def fit_window_to_screen(self)", app)
         self.assertIn("QTimer.singleShot(0, window.fit_window_to_screen)", app)
-        self.assertIn("self.log = LogView()", app)
+        self.assertIn("self.log = widgets.LogView()", app)
         self.assertIn("self.file_info.setWordWrap(False)", app)
 
 
@@ -236,7 +236,7 @@ class SingleVersionSourceTests(unittest.TestCase):
 
 
 class TestCommandDocumentationTests(unittest.TestCase):
-    COMPILE = "-m py_compile app.py worker.py iso_utils.py ui_helpers.py theme.py diagnostics.py fetch_uefi_ntfs.py version.py bmk_gui/__init__.py bmk_gui/devices.py"
+    COMPILE = "-m py_compile app.py worker.py iso_utils.py ui_helpers.py theme.py diagnostics.py fetch_uefi_ntfs.py version.py bmk_gui/__init__.py bmk_gui/devices.py bmk_gui/widgets.py"
     SHELL_SYNTAX = "bash -n install.sh uninstall.sh bootmediakit-worker"
     UNIT = "QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests -v"
     SHELLCHECK = "shellcheck -S warning install.sh uninstall.sh bootmediakit-worker"
