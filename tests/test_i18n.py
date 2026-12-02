@@ -28,9 +28,13 @@ import app as gui
 import test_layout as layout
 import theme
 from pseudo_locale import END, START, PseudoTranslator, pseudo, pseudo_localize_widgets
+from gui_sources import gui_package_files
 from text_scan import text_literals, tr_calls_without_literal
 
 GUI_SOURCES = ("app.py", "theme.py", "ui_helpers.py")
+# The scanned files: the modules above and every file of the bmk_gui
+# package (T2), so moved code stays in the scanner's scope (G4).
+SCANNED_SOURCES = GUI_SOURCES + tuple(gui_package_files())
 LEGACY_FILE = TESTS / "fixtures" / "legacy_untranslated_texts.json"
 # Number of older texts without tr() when the list was made (T5).
 # The list may only shrink; a later release converts them (ROADMAP.md).
@@ -43,7 +47,7 @@ def legacy_texts():
 
 def untranslated_texts():
     found = {}
-    for name in GUI_SOURCES:
+    for name in SCANNED_SOURCES:
         source = (ROOT / name).read_text(encoding="utf-8")
         for literal in text_literals(source):
             if not literal.in_tr:
@@ -69,13 +73,13 @@ class TrSourceTests(unittest.TestCase):
         self.assertEqual(stale, set(), msg="Már nem létező vagy tr()-re átírt szöveg: töröld a listából.")
 
     def test_tr_arguments_are_plain_literals(self):
-        for name in GUI_SOURCES:
+        for name in SCANNED_SOURCES:
             with self.subTest(source=name):
                 source = (ROOT / name).read_text(encoding="utf-8")
                 self.assertEqual(tr_calls_without_literal(source), [])
 
     def test_new_texts_are_found_in_tr(self):
-        literals = {item.text: item.in_tr for name in GUI_SOURCES
+        literals = {item.text: item.in_tr for name in SCANNED_SOURCES
                     for item in text_literals((ROOT / name).read_text(encoding="utf-8"))}
         for text in ("Rendszer / Automatikus", "Megjelenés váltása", "A hitelesítés nem sikerült",
                      "Állapot: készen áll", "Forrás lemezkép",

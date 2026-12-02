@@ -11,6 +11,32 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 import version
+from gui_sources import GUI_PACKAGE, gui_code_files, gui_package_files
+
+GUI_PACKAGE_DIR_LINE = f'install -d -o root -g root -m 0755 "$APP_DIR/{GUI_PACKAGE}"'
+
+
+def gui_install_lines() -> dict[str, str]:
+    """What install.sh must contain for the GUI's own code (H8, T2):
+    every top-level module app.py or the bmk_gui package imports, the
+    package directory and every file of the package. Keyed by a short name."""
+    local_modules = {path.stem for path in ROOT.glob("*.py")}
+    imported = set()
+    for name in gui_code_files():
+        imported |= set(re.findall(r"^(?:from|import) (\w+)", (ROOT / name).read_text(encoding="utf-8"),
+                                   flags=re.MULTILINE))
+    lines = {f"{module}.py": f'"$SCRIPT_DIR/{module}.py" "$APP_DIR/{module}.py"'
+             for module in sorted(imported & local_modules)}
+    package_files = gui_package_files()
+    if package_files:
+        lines[f"{GUI_PACKAGE}/"] = GUI_PACKAGE_DIR_LINE
+    for relative in package_files:
+        lines[relative] = f'install -m 0644 "$SCRIPT_DIR/{relative}" "$APP_DIR/{relative}"'
+    return lines
+
+
+def missing_gui_install_lines(installer: str) -> list[str]:
+    return [name for name, line in gui_install_lines().items() if line not in installer]
 
 
 class PrivilegedPackagingTests(unittest.TestCase):
@@ -52,7 +78,7 @@ class PrivilegedPackagingTests(unittest.TestCase):
 
     def test_gui_only_looks_up_grub_and_leaves_grub_install_to_the_worker(self):
         # Rule 8: grub-install runs only in the worker, on the validated target.
-        for name in ("app.py", "ui_helpers.py"):
+        for name in (*gui_code_files(), "ui_helpers.py"):
             source = (ROOT / name).read_text(encoding="utf-8")
             for line in source.splitlines():
                 if '"grub-install"' in line:
@@ -155,15 +181,30 @@ class SingleVersionSourceTests(unittest.TestCase):
 
     def test_installer_installs_every_module_the_gui_imports(self):
         installer = self.read("install.sh")
-        local_modules = {path.stem for path in ROOT.glob("*.py")}
-        imported = set(
-            re.findall(r"^(?:from|import) (\w+)", self.read("app.py"), flags=re.MULTILINE)
-        )
-        for module in sorted(imported & local_modules):
-            self.assertIn(
-                f'"$SCRIPT_DIR/{module}.py" "$APP_DIR/{module}.py"', installer,
-                msg=f"az install.sh nem telepíti: {module}.py",
-            )
+        self.assertEqual(missing_gui_install_lines(installer), [], msg="az install.sh nem telepíti")
+        # Not vacuous (H8): the GUI imports the package, and the package's
+        # modules exist, so the check above really looked at them.
+        self.assertRegex(self.read("app.py"), rf"(?m)^from {GUI_PACKAGE} import \w")
+        imported = set()
+        for name in gui_code_files():
+            for group in re.findall(rf"(?m)^from {GUI_PACKAGE} import (.+)$", self.read(name)):
+                imported |= {module.strip() for module in group.split(",")}
+        self.assertTrue(imported)
+        for module in sorted(imported):
+            self.assertIn(f"{GUI_PACKAGE}/{module}.py", gui_package_files(), msg=module)
+        self.assertIn(f"{GUI_PACKAGE}/__init__.py", gui_install_lines())
+
+    def test_a_missing_install_line_of_the_gui_fails_the_check(self):
+        # H8, T2: removing any one GUI line from install.sh is found.
+        installer = self.read("install.sh")
+        lines = gui_install_lines()
+        self.assertIn("version.py", lines)
+        self.assertIn(f"{GUI_PACKAGE}/", lines)
+        for name, line in lines.items():
+            with self.subTest(name=name):
+                kept = [text for text in installer.splitlines() if line not in text]
+                self.assertEqual(len(kept), len(installer.splitlines()) - 1, msg=line)
+                self.assertEqual(missing_gui_install_lines("\n".join(kept)), [name])
 
     def test_privileged_worker_does_not_import_the_version_module(self):
         worker = self.read("worker.py")
@@ -195,7 +236,7 @@ class SingleVersionSourceTests(unittest.TestCase):
 
 
 class TestCommandDocumentationTests(unittest.TestCase):
-    COMPILE = "-m py_compile app.py worker.py iso_utils.py ui_helpers.py theme.py diagnostics.py fetch_uefi_ntfs.py version.py"
+    COMPILE = "-m py_compile app.py worker.py iso_utils.py ui_helpers.py theme.py diagnostics.py fetch_uefi_ntfs.py version.py bmk_gui/__init__.py bmk_gui/devices.py"
     SHELL_SYNTAX = "bash -n install.sh uninstall.sh bootmediakit-worker"
     UNIT = "QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests -v"
     SHELLCHECK = "shellcheck -S warning install.sh uninstall.sh bootmediakit-worker"
@@ -275,7 +316,7 @@ class TestCommandDocumentationTests(unittest.TestCase):
 
     def test_compile_command_lists_every_application_module(self):
         listed = set(self.COMPILE.split()[2:])
-        self.assertEqual(listed, {path.name for path in ROOT.glob("*.py")})
+        self.assertEqual(listed, {path.name for path in ROOT.glob("*.py")} | set(gui_package_files()))
 
     def test_ci_cannot_pass_the_integration_step_by_skipping(self):
         workflow = (ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8")
@@ -351,7 +392,7 @@ class TestCommandDocumentationTests(unittest.TestCase):
             self.assertIn(f'"{program}"', helper)
 
     def test_loop_stand_in_exists_only_in_the_test_helper(self):
-        for name in ("worker.py", "app.py"):
+        for name in ("worker.py", *gui_code_files()):
             text = (ROOT / name).read_text(encoding="utf-8")
             self.assertNotIn("BMK_INTEGRATION", text)
             self.assertNotIn('"loop"', text)
@@ -627,7 +668,7 @@ class DependencyDocumentationTests(unittest.TestCase):
         contributing_hu = (ROOT / "CONTRIBUTING.hu.md").read_text(encoding="utf-8")
         self.assertEqual(contributing_hu.count("wimlib"), 1)
         self.assertIn("óta nincs használatban (nincs WIM-darabolás)", contributing_hu)
-        for name in ("worker.py", "app.py", "iso_utils.py"):
+        for name in ("worker.py", *gui_code_files(), "iso_utils.py"):
             self.assertNotIn("wimlib", (ROOT / name).read_text(encoding="utf-8"))
 
 

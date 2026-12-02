@@ -12,7 +12,6 @@ import json
 import os
 import shutil
 import signal
-import subprocess
 import sys
 from collections import deque
 from pathlib import Path
@@ -57,6 +56,7 @@ from PySide6.QtWidgets import (
 )
 
 import diagnostics
+from bmk_gui import devices
 from iso_utils import (
     UEFI_BLOCK_32_BIT,
     UEFI_BLOCK_NO_X64_LOADER,
@@ -93,146 +93,6 @@ APP_VERSION = __version__
 APP_NAME = "BootMediaKit"
 PRIVILEGED_WRAPPER = Path("/usr/libexec/bootmediakit/bootmediakit-worker")
 APP_ICON = Path(__file__).with_name("bootmediakit.svg")
-
-
-def human_size(value: int | float) -> str:
-    size = float(value)
-    units = ("B", "KiB", "MiB", "GiB", "TiB")
-    for unit in units:
-        if size < 1024 or unit == units[-1]:
-            return f"{size:.1f} {unit}" if unit != "B" else f"{int(size)} B"
-        size /= 1024
-    return f"{size:.1f} TiB"
-
-
-# Columns of the GUI's device list (VENDOR: part of the stable key that
-# recognises a returning drive; see stable_device_key()).
-LSBLK_OUTPUT_COLUMNS = (
-    "PATH,NAME,TYPE,SIZE,MODEL,VENDOR,SERIAL,WWN,TRAN,RM,RO,MAJ:MIN,"
-    "PKNAME,FSTYPE,LABEL,PARTTYPE,PARTLABEL,MOUNTPOINTS"
-)
-
-
-def run_lsblk() -> list[dict[str, Any]]:
-    command = [
-        "lsblk", "--json", "--bytes", "--paths", "--tree",
-        "--output", LSBLK_OUTPUT_COLUMNS,
-    ]
-    result = subprocess.run(command, capture_output=True, text=True, check=True, timeout=5)
-    return json.loads(result.stdout).get("blockdevices", [])
-
-
-def read_diskseq(maj_min: str) -> str:
-    try:
-        return (Path("/sys/dev/block") / maj_min / "diskseq").read_text(encoding="ascii").strip()
-    except OSError:
-        return ""
-
-
-def device_by_id(path: str) -> str:
-    wanted = os.path.realpath(path)
-    directory = Path("/dev/disk/by-id")
-    try:
-        matches = sorted(
-            str(entry) for entry in directory.iterdir()
-            if entry.is_symlink() and os.path.realpath(entry) == wanted
-        )
-    except OSError:
-        return ""
-    return next((item for item in matches if "-part" not in Path(item).name), matches[0] if matches else "")
-
-
-def flatten_partitions(node: dict[str, Any]) -> list[dict[str, Any]]:
-    result: list[dict[str, Any]] = []
-    for child in node.get("children") or []:
-        result.append(child)
-        result.extend(flatten_partitions(child))
-    return result
-
-
-def disk_identity(disk: dict[str, Any]) -> dict[str, Any]:
-    path = str(disk.get("path") or "")
-    maj_min = str(disk.get("maj:min") or "")
-    return {
-        "path": path,
-        "size": int(disk.get("size") or 0),
-        "model": str(disk.get("model") or ""),
-        "serial": str(disk.get("serial") or "").strip(),
-        "wwn": str(disk.get("wwn") or "").strip(),
-        "vendor": str(disk.get("vendor") or "").strip(),
-        "tran": str(disk.get("tran") or "").strip().lower(),
-        "rm": disk.get("rm") is True or str(disk.get("rm")).lower() in {"1", "true"},
-        "maj_min": maj_min,
-        "diskseq": read_diskseq(maj_min),
-        "by_id": device_by_id(path),
-    }
-
-
-def _collapse(value: Any) -> str:
-    return " ".join(str(value or "").split())
-
-
-# The lost-drive notice by its kind (docs/MESSAGES.md, GUI texts).
-LOST_NOTICE_IDS = {"lost": "gui.device.lost", "lost_no_id": "gui.device.lost_no_id"}
-
-
-def stable_device_key(device: dict[str, Any] | None) -> tuple[str, str, int, str, str] | None:
-    """What recognises the same drive after it was plugged in again.
-
-    The serial number or the WWN, plus the exact size, model and vendor; the
-    device name, maj:min and disk sequence change on every plug-in. A drive
-    without serial number and WWN has no key: it is never reselected
-    automatically (fail-closed).
-    """
-    if not device:
-        return None
-    serial = str(device.get("serial") or "").strip()
-    wwn = str(device.get("wwn") or "").strip()
-    if not serial and not wwn:
-        return None
-    return (serial, wwn, int(device.get("size") or 0), _collapse(device.get("model")), _collapse(device.get("vendor")))
-
-
-def same_device_still_present(previous: dict[str, Any] | None, candidate: dict[str, Any] | None) -> bool:
-    """The same drive in the same plug-in session: name, numbers and identity."""
-    if not previous or not candidate or previous.get("path") != candidate.get("path"):
-        return False
-    for key in ("maj_min", "size", "serial", "wwn", "diskseq"):
-        if str(previous.get(key) or "").strip() != str(candidate.get(key) or "").strip():
-            return False
-    return _collapse(previous.get("model")) == _collapse(candidate.get("model"))
-
-
-def unsafe_layout_reason(disk: dict[str, Any]) -> str:
-    unsafe_types = {"crypt", "lvm", "raid", "raid0", "raid1", "raid5", "raid6", "raid10", "mpath"}
-    unsafe_fs = {"crypto_luks", "lvm2_member", "swap", "linux_raid_member", "isw_raid_member", "ddf_raid_member"}
-    identity = disk_identity(disk)
-    if not any(identity.get(key) for key in ("serial", "wwn", "diskseq", "by_id")):
-        return "Nem írható cél: a meghajtóhoz nem található stabil fizikai azonosító."
-    for part in flatten_partitions(disk):
-        kind = str(part.get("type") or "").lower()
-        fstype = str(part.get("fstype") or "").lower()
-        if kind in unsafe_types or fstype in unsafe_fs:
-            return (
-                f"Nem írható cél: védett/összetett kötet található "
-                f"({part.get('path')}, {fstype or kind}, {part.get('label') or 'nincs címke'}). "
-                "A LUKS/LVM/RAID/swap réteget előbb külön kell kezelni."
-            )
-    return ""
-
-
-def mounted_paths(node: dict[str, Any]) -> list[str]:
-    found: list[str] = []
-    values = node.get("mountpoints") or []
-    if isinstance(values, str):
-        values = [values]
-    for item in values:
-        if item:
-            found.append(str(item))
-    for child in node.get("children") or []:
-        found.extend(mounted_paths(child))
-    return found
-
 
 
 # Minimum logical client size (T3, layout work). Measured offscreen with the
@@ -1736,11 +1596,11 @@ class MainWindow(QMainWindow):
             if self.raw_button.isChecked():
                 self.update_raw_description()
             self.update_boot_mode_controls()
-            description = f"{selected.name} • {human_size(size)}"
+            description = f"{selected.name} • {devices.human_size(size)}"
             if is_windows:
                 description += " • Windows telepítő ISO felismerve"
             short_description = (
-                f"{human_size(size)} • "
+                f"{devices.human_size(size)} • "
                 + ("Windows telepítő ISO" if is_windows else "Lemezkép")
             )
             self.file_info.setText(short_description)
@@ -1779,7 +1639,7 @@ class MainWindow(QMainWindow):
             "lsblk",
             [
                 "--json", "--bytes", "--paths", "--tree",
-                "--output", LSBLK_OUTPUT_COLUMNS,
+                "--output", devices.LSBLK_OUTPUT_COLUMNS,
             ],
         )
         self.lsblk_timeout_timer.start()
@@ -1855,13 +1715,13 @@ class MainWindow(QMainWindow):
 
     def _populate_devices(
         self,
-        devices: list[dict[str, Any]],
+        disks: list[dict[str, Any]],
         current: dict[str, Any] | None,
         quiet: bool,
     ) -> None:
         self.device_combo.blockSignals(True)
         self.device_combo.clear()
-        for disk in devices:
+        for disk in disks:
             if disk.get("type") != "disk":
                 continue
             transport = (disk.get("tran") or "").lower()
@@ -1881,13 +1741,13 @@ class MainWindow(QMainWindow):
             if not model_display:
                 model_display = "USB-meghajtó"
             size = int(disk.get("size") or 0)
-            identity = disk_identity(disk)
-            partitions = flatten_partitions(disk)
-            mounts = mounted_paths(disk)
-            unsafe_reason = unsafe_layout_reason(disk)
+            identity = devices.disk_identity(disk)
+            partitions = devices.flatten_partitions(disk)
+            mounts = devices.mounted_paths(disk)
+            unsafe_reason = devices.unsafe_layout_reason(disk)
             tag = "USB" if transport == "usb" else "eltávolítható"
             serial = identity.get("serial") or identity.get("wwn") or identity.get("diskseq") or "nincs sorozatszám"
-            label = f"{model_display}   •   {human_size(size)}   •   {path}   [{tag}]"
+            label = f"{model_display}   •   {devices.human_size(size)}   •   {path}   [{tag}]"
             if unsafe_reason:
                 label += "   [VÉDETT]"
             data = {
@@ -1920,7 +1780,7 @@ class MainWindow(QMainWindow):
                 if notice == "reselected":
                     self.append_log(gui_text("gui.device.reselected"))
                 elif self._lost_device is not None:
-                    self.append_log(gui_text(LOST_NOTICE_IDS[notice]).format(device=self._lost_device["label"] or "?"))
+                    self.append_log(gui_text(devices.LOST_NOTICE_IDS[notice]).format(device=self._lost_device["label"] or "?"))
             self._device_notice = notice
         self.show_device_notice()
         if not quiet and self.device_combo.count() == 0:
@@ -1943,21 +1803,21 @@ class MainWindow(QMainWindow):
         """
         if current:
             for index in selectable:
-                if same_device_still_present(current, items[index]):
+                if devices.same_device_still_present(current, items[index]):
                     return index, None
-            key = stable_device_key(current)
-            matches = [index for index in selectable if key and stable_device_key(items[index]) == key]
+            key = devices.stable_device_key(current)
+            matches = [index for index in selectable if key and devices.stable_device_key(items[index]) == key]
             if len(matches) == 1:
                 return matches[0], "reselected"
             self._lost_device = {
                 "key": key,
                 "label": f"{current.get('model_display') or current.get('model') or ''}, "
-                         f"{human_size(int(current.get('size') or 0))}".strip(", "),
+                         f"{devices.human_size(int(current.get('size') or 0))}".strip(", "),
             }
             return -1, "lost" if key else "lost_no_id"
         if self._lost_device is not None:
             key = self._lost_device["key"]
-            matches = [index for index in selectable if key and stable_device_key(items[index]) == key]
+            matches = [index for index in selectable if key and devices.stable_device_key(items[index]) == key]
             if len(matches) == 1:
                 self._lost_device = None
                 return matches[0], "reselected"
@@ -1972,7 +1832,7 @@ class MainWindow(QMainWindow):
         lost = notice in ("lost", "lost_no_id") and self._lost_device is not None
         if lost:
             self.device_notice.setText(
-                gui_text(LOST_NOTICE_IDS[notice]).format(device=self._lost_device["label"] or "?")
+                gui_text(devices.LOST_NOTICE_IDS[notice]).format(device=self._lost_device["label"] or "?")
             )
         else:
             self.device_notice.clear()
@@ -2034,7 +1894,7 @@ class MainWindow(QMainWindow):
 
         model = self.current_device.get("model_display") or self.current_device.get("model") or "Ismeretlen eszköz"
         serial = self.current_device.get("serial_display") or "ismeretlen"
-        capacity = human_size(self.current_device["size"])
+        capacity = devices.human_size(self.current_device["size"])
         summary = f"Kapacitás: {capacity} • Azonosító: {serial} • Eszköz: {model}"
         self.device_detail.setText(summary)
         self.device_detail.setToolTip(
@@ -2050,7 +1910,7 @@ class MainWindow(QMainWindow):
                 path = html.escape(str(part.get("path") or "ismeretlen"))
                 fs = html.escape(str(part.get("fstype") or part.get("type") or "ismeretlen").upper())
                 label = html.escape(str(part.get("label") or "nincs címke"))
-                size = html.escape(human_size(int(part.get("size") or 0)))
+                size = html.escape(devices.human_size(int(part.get("size") or 0)))
                 mounts = part.get("mountpoints") or []
                 if isinstance(mounts, str):
                     mounts = [mounts]
@@ -2359,7 +2219,7 @@ class MainWindow(QMainWindow):
         for part in device.get("partitions") or []:
             fs = part.get("fstype") or part.get("type") or "ismeretlen fájlrendszer"
             label = part.get("label") or "nincs címke"
-            size = human_size(int(part.get("size") or 0))
+            size = devices.human_size(int(part.get("size") or 0))
             mounts = part.get("mountpoints") or []
             if isinstance(mounts, str):
                 mounts = [mounts]
@@ -2380,11 +2240,11 @@ class MainWindow(QMainWindow):
             f"Sorozatszám/WWN: {device.get('serial') or device.get('wwn') or 'nincs'}\n"
             f"Disk sequence: {device.get('diskseq') or 'nincs'}\n"
             f"By-id: {device.get('by_id') or 'nincs'}\n"
-            f"Kapacitás: {human_size(device['size'])}\n"
+            f"Kapacitás: {devices.human_size(device['size'])}\n"
             f"Eszköz: {device['path']}"
         )
         details = (
-            f"Forrás: {image} ({human_size(image_size)})\n\n"
+            f"Forrás: {image} ({devices.human_size(image_size)})\n\n"
             f"Cél fizikai meghajtó:\n{identity_text}\n\n"
             f"Partíciók és kötetek:\n{partition_text}\n\n"
             "A célmeghajtó MINDEN partíciója, fájlrendszere és adata törlődni fog."
@@ -2420,7 +2280,7 @@ class MainWindow(QMainWindow):
         if large_or_nonremovable:
             if not self.confirm(
                 "Második megerősítés – nagy vagy nem-removable meghajtó",
-                f"Ez egy {human_size(device['size'])} méretű vagy nem-removable USB-eszköz.\n\n"
+                f"Ez egy {devices.human_size(device['size'])} méretű vagy nem-removable USB-eszköz.\n\n"
                 f"Valóban ezt a teljes fizikai meghajtót akarod törölni?\n\n{device['path']} — "
                 f"{device.get('model') or 'ismeretlen modell'}",
                 gui_text("gui.button.erase_this_drive"),
@@ -2431,7 +2291,7 @@ class MainWindow(QMainWindow):
         # The device list keeps refreshing behind a modal dialog: write only if
         # the confirmed drive is still the selected one, in the same plug-in
         # session (the worker checks its identity again before wiping).
-        if not same_device_still_present(device, self.current_device):
+        if not devices.same_device_still_present(device, self.current_device):
             QMessageBox.warning(
                 self, gui_text("gui.device.changed_title"), gui_text("gui.device.changed_during_confirmation")
             )

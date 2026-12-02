@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 import diagnostics  # noqa: E402
+from gui_sources import gui_package_files  # noqa: E402
 
 # Canary values: each one is unique, so finding any of them in the report
 # (in any case) means a personal value leaked.
@@ -80,8 +81,9 @@ class ReportTestCase(unittest.TestCase):
         self.app_dir = self.tmp / "src"
         self.app_dir.mkdir()
         for name in diagnostics.GUI_FILES + ("worker.py",):
-            (self.installed / name).write_text(f"# {name}\n")
-            (self.app_dir / name).write_text(f"# {name}\n")
+            for base in (self.installed, self.app_dir):
+                (base / name).parent.mkdir(parents=True, exist_ok=True)
+                (base / name).write_text(f"# {name}\n")
         self.wrapper = self.tmp / "bootmediakit-worker"
         self.wrapper.write_text("#!/bin/sh\n")
 
@@ -227,6 +229,25 @@ class ReportContentTests(ReportTestCase):
         missing = self.tmp / "missing"
         self.assertEqual(diagnostics.gui_files_match(self.app_dir, missing), "installed copy not found")
         self.assertEqual(diagnostics.file_digest(missing / "worker.py"), "not found")
+
+    def test_installed_copy_comparison_covers_the_gui_package(self):
+        # T2: a changed or missing bmk_gui file is not reported as equal.
+        (self.app_dir / "bmk_gui/devices.py").write_text("# changed\n")
+        self.assertIn("gui_files_match_installed: no (bmk_gui/devices.py)", self.report())
+        (self.app_dir / "bmk_gui/devices.py").write_text("# bmk_gui/devices.py\n")
+        (self.installed / "bmk_gui/__init__.py").unlink()
+        self.assertIn("gui_files_match_installed: no (bmk_gui/__init__.py)", self.report())
+
+    def test_gui_files_list_every_file_of_the_gui_package(self):
+        # A new bmk_gui module must be added to GUI_FILES (H7, T2).
+        package = set(gui_package_files())
+        self.assertTrue(package)
+        self.assertEqual({name for name in diagnostics.GUI_FILES if name.startswith("bmk_gui/")}, package)
+        self.assertEqual(
+            {name for name in diagnostics.GUI_FILES if "/" not in name},
+            {"app.py", "diagnostics.py", "iso_utils.py", "theme.py", "ui_helpers.py", "version.py"},
+        )
+        self.assertEqual(len(set(diagnostics.GUI_FILES)), len(diagnostics.GUI_FILES))
 
     def test_ntfs3_module_states(self):
         modules = self.tmp / "modules" / "7.0"

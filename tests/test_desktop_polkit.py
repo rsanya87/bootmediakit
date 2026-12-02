@@ -28,6 +28,7 @@ from PySide6.QtWidgets import QApplication
 from shiboken6 import isValid
 
 import app as gui
+from gui_sources import gui_code_files, gui_code_text, read
 
 # The polkit action, the root wrapper and the worker path checks must not
 # change (docs/INVARIANTS.md B2). These are the files of the last release
@@ -121,14 +122,19 @@ class PrivilegeFailureMessageTests(unittest.TestCase):
 
 class NoPrivilegeFallbackTests(unittest.TestCase):
     def test_gui_runs_only_pkexec_with_the_fixed_wrapper_and_lsblk(self):
-        source = (ROOT / "app.py").read_text(encoding="utf-8")
+        # All GUI code (app.py and the bmk_gui package, T2); the pkexec
+        # start stays in app.py, run_lsblk() lives in bmk_gui/devices.py.
+        source = gui_code_text()
         self.assertEqual(re.findall(r"setProgram\(([^)]*)\)", source), ['"/usr/bin/pkexec"'])
+        self.assertEqual(re.findall(r"setProgram\(([^)]*)\)", read("app.py")), ['"/usr/bin/pkexec"'])
         self.assertEqual(re.findall(r"[\"'](?:sudo|su|doas|run0)[\"']", source), [])
         # The only synchronous subprocess is run_lsblk() (read-only lsblk).
         self.assertEqual(re.findall(r"subprocess\.(?:Popen|call|check_call|check_output)\(", source), [])
-        self.assertEqual(len(re.findall(r"subprocess\.run\(", source)), 1)
-        self.assertIn('def run_lsblk()', source)
-        self.assertRegex(source, r'command = \[\s*"lsblk"')
+        runs = {name: len(re.findall(r"subprocess\.run\(", read(name))) for name in gui_code_files()}
+        self.assertEqual({name: count for name, count in runs.items() if count}, {"bmk_gui/devices.py": 1})
+        devices_source = read("bmk_gui/devices.py")
+        self.assertIn('def run_lsblk()', devices_source)
+        self.assertRegex(devices_source, r'command = \[\s*"lsblk"')
         for agent in ("polkit-kde-authentication-agent", "polkit-gnome-authentication-agent",
                       "lxpolkit", "lxqt-policykit-agent", "polkit-mate-authentication-agent"):
             self.assertNotIn(agent, source)

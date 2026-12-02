@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QApplication
 from shiboken6 import isValid
 
 import app as gui
+from bmk_gui import devices
 import theme as gui_theme
 import ui_helpers
 import worker
@@ -78,8 +79,8 @@ class GuiStabilitySmokeTests(unittest.TestCase):
             "maj:min": "8:16",
             "children": [],
         }
-        with patch.object(gui, "read_diskseq", return_value="17"), patch.object(
-            gui, "device_by_id", return_value=""
+        with patch.object(devices, "read_diskseq", return_value="17"), patch.object(
+            devices, "device_by_id", return_value=""
         ):
             window._populate_devices([disk], None, True)
         data = window.device_combo.currentData()
@@ -1065,7 +1066,7 @@ class DeviceSelectionTests(unittest.TestCase):
             ("read_diskseq", lambda maj_min: self.diskseq.get(maj_min, "")),
             ("device_by_id", lambda path: ""),
         ):
-            patcher = patch.object(gui, name, side_effect=value)
+            patcher = patch.object(devices, name, side_effect=value)
             patcher.start()
             self.addCleanup(patcher.stop)
         self.window = gui.MainWindow()

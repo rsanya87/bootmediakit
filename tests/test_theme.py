@@ -22,6 +22,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from shiboken6 import isValid
 
 import theme
+from gui_sources import gui_code_files, gui_code_text
 
 HEX_OR_RGB = re.compile(r"#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(")
 
@@ -554,7 +555,7 @@ class KdeLikePlatformThemeTests(QtAppMixin, unittest.TestCase):
 
 class NoColorSchemeOverrideTests(unittest.TestCase):
     def test_theme_code_never_calls_the_qt_colour_scheme_override(self):
-        for name in ("theme.py", "app.py"):
+        for name in ("theme.py", *gui_code_files()):
             tree = ast.parse((ROOT / name).read_text(encoding="utf-8"))
             used = sorted(
                 {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
@@ -827,7 +828,7 @@ class WindowThemeTests(QtAppMixin, unittest.TestCase):
 
 class FixedColourTests(unittest.TestCase):
     def test_app_py_has_no_fixed_colours(self):
-        text = (ROOT / "app.py").read_text(encoding="utf-8")
+        text = gui_code_text()  # app.py and the bmk_gui package (T2)
         self.assertEqual(HEX_OR_RGB.findall(text), [])
 
     def test_theme_template_has_no_fixed_colours(self):
@@ -867,7 +868,7 @@ class FixedColourTests(unittest.TestCase):
         self.assertNotIn("theme", re.findall(r"^(?:from|import) (\w+)", worker, flags=re.MULTILINE))
 
     def test_no_desktop_specific_branching(self):
-        source = (ROOT / "theme.py").read_text(encoding="utf-8") + (ROOT / "app.py").read_text(encoding="utf-8")
+        source = (ROOT / "theme.py").read_text(encoding="utf-8") + gui_code_text()
         for name in ("XDG_CURRENT_DESKTOP", "DESKTOP_SESSION", "KDE_FULL_SESSION", "GNOME_DESKTOP_SESSION_ID",
                      "GTK_THEME", "gsettings", "kreadconfig"):
             self.assertNotIn(name, source)

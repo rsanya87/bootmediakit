@@ -27,6 +27,7 @@ from PySide6.QtCore import QProcess
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 import app as gui
+from gui_sources import gui_code_files
 
 GOLDEN = ROOT / "tests" / "fixtures" / "writer_fingerprints"
 MESSAGES = ROOT / "docs" / "MESSAGES.md"
@@ -209,11 +210,20 @@ class GuiTextIdentifierTests(unittest.TestCase):
         return table
 
     def used(self):
-        """Identifiers referred to in app.py outside gui_text() itself."""
-        source = (ROOT / "app.py").read_text(encoding="utf-8")
-        start = source.index("def gui_text(")
-        end = source.index("\ndef ", start + 1)
-        return set(re.findall(r'"(gui\.[a-z0-9_.]+)"', source[:start] + source[end:]))
+        """Identifiers referred to in the GUI code (app.py and the bmk_gui
+        package, T2) outside gui_text() itself."""
+        found = set()
+        definitions = 0
+        for name in gui_code_files():
+            source = (ROOT / name).read_text(encoding="utf-8")
+            if "def gui_text(" in source:
+                definitions += 1
+                start = source.index("def gui_text(")
+                end = source.index("\ndef ", start + 1)
+                source = source[:start] + source[end:]
+            found |= set(re.findall(r'"(gui\.[a-z0-9_.]+)"', source))
+        self.assertEqual(definitions, 1)
+        return found
 
     def test_table_and_code_match(self):
         QApplication.instance() or QApplication([])

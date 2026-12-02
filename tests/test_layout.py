@@ -26,6 +26,7 @@ from shiboken6 import isValid
 
 import app as gui
 import ui_helpers
+from gui_sources import gui_code_text
 
 # Logical work areas: 1366x768 at 100 %, and 1280x800 at 125 % (1024x640)
 # minus a 44 px panel. Window frames are not part of the offscreen platform.
@@ -607,13 +608,13 @@ class ResponsiveLayoutTests(LayoutTestCase):
 
 class FontAndDpiTests(unittest.TestCase):
     def test_no_fixed_application_font(self):
-        source = (ROOT / "app.py").read_text(encoding="utf-8")
+        source = gui_code_text()  # app.py and the bmk_gui package (T2)
         self.assertNotIn("Noto Sans", source)
         self.assertNotRegex(source, r"app\.setFont\(")
         self.assertNotIn("QFont(", source)
 
     def test_sizes_are_not_multiplied_by_the_device_pixel_ratio(self):
-        source = (ROOT / "app.py").read_text(encoding="utf-8") + (ROOT / "ui_helpers.py").read_text(encoding="utf-8")
+        source = gui_code_text() + (ROOT / "ui_helpers.py").read_text(encoding="utf-8")
         self.assertNotRegex(source, r"devicePixelRatio\w*\(\)\s*\*|\*\s*[\w.]*devicePixelRatio")
         for name in ("logicalDotsPerInch", "physicalDotsPerInch", "QT_SCALE_FACTOR", "QT_SCREEN_SCALE_FACTORS"):
             self.assertNotIn(name, source)
