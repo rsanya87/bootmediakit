@@ -246,9 +246,16 @@ class BootModeSelectorTests(unittest.TestCase):
         image.write_bytes(b"\0" * 4096)
         return image
 
+    # What iso_utils returns for the zero-filled test images (7z cannot list
+    # them; the same without 7z): the tests stay hermetic and start no 7z.
+    UNLISTABLE_INSTALLER_STATE = gui.INSTALLER_UNKNOWN
+    UNLISTABLE_IA32_ONLY = False
+
     def select_image(self, window, image, windows_iso, uefi_block=None):
         with patch.object(gui, "is_windows_install_iso", return_value=windows_iso) as probe, patch.object(
             gui, "windows_uefi_block", return_value=uefi_block
+        ), patch.object(gui, "windows_installer_state", return_value=self.UNLISTABLE_INSTALLER_STATE), patch.object(
+            gui, "ia32_only_uefi_loader", return_value=self.UNLISTABLE_IA32_ONLY
         ):
             window.iso_edit.setText(str(image))
             window.inspect_image(str(image))
@@ -299,7 +306,9 @@ class BootModeSelectorTests(unittest.TestCase):
         window.select_mode("windows")
         image = self.make_image("win.iso")
         window.iso_edit.setText(str(image))
-        with patch.object(gui, "is_windows_install_iso", return_value=True) as probe:
+        with patch.object(gui, "is_windows_install_iso", return_value=True) as probe, patch.object(
+            gui, "windows_uefi_block", return_value=None
+        ):
             window.inspect_typed_image()
             window.inspect_typed_image()
         self.assertEqual(probe.call_count, 1)
