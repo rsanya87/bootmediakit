@@ -24,16 +24,13 @@ from PySide6.QtCore import (
     QEvent,
     QProcess,
     Qt,
-    QThread,
     QTimer,
-    Signal,
     qVersion,
 )
-from PySide6.QtGui import QAction, QActionGroup, QFontDatabase, QGuiApplication, QIcon
+from PySide6.QtGui import QAction, QActionGroup, QGuiApplication, QIcon
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
-    QDialog,
     QFileDialog,
     QFrame,
     QGridLayout,
@@ -43,7 +40,6 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMenu,
     QMessageBox,
-    QPlainTextEdit,
     QProgressBar,
     QPushButton,
     QScrollArea,
@@ -54,7 +50,7 @@ from PySide6.QtWidgets import (
 )
 
 import diagnostics
-from bmk_gui import devices, texts, widgets
+from bmk_gui import devices, dialogs, texts, widgets
 from iso_utils import (
     NOT_WINDOWS_INSTALLER,
     INSTALLER_UNKNOWN,
@@ -130,67 +126,6 @@ EXIT_INTERRUPTED = 130
 # dedicated setting for it (docs/history/, spinner fix).
 STATUS_SPIN_INTERVAL_MS = 90
 STATUS_SPIN_STEP_DEGREES = 30
-
-
-class DiagnosticsCollector(QThread):
-    """Builds the diagnostic report off the GUI thread (T3); standard library
-    work only, the result comes back through a queued signal."""
-
-    report_ready = Signal(str)
-
-    def __init__(self, data: diagnostics.ReportInput, parent=None) -> None:
-        super().__init__(parent)
-        self.data = data
-
-    def run(self) -> None:  # noqa: D401 - Qt naming
-        try:
-            text = diagnostics.build_report(self.data)
-        except Exception as exc:  # never let the thread die silently
-            text = diagnostics.failure_report(exc)
-        self.report_ready.emit(text)
-
-
-class DiagnosticsDialog(QDialog):
-    """Read-only view of the report; the user copies it (T3)."""
-
-    def __init__(self, parent=None) -> None:
-        super().__init__(parent)
-        self.setWindowTitle(texts.gui_text("gui.diagnostics.title"))
-        self.setModal(True)
-        layout = QVBoxLayout(self)
-        intro = QLabel(texts.gui_text("gui.diagnostics.intro"))
-        intro.setWordWrap(True)
-        intro.setObjectName("muted")
-        layout.addWidget(intro)
-        self.text_view = QPlainTextEdit()
-        self.text_view.setReadOnly(True)
-        self.text_view.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
-        self.text_view.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
-        self.text_view.setAccessibleName(tr("Diagnosztikai jelentés"))
-        layout.addWidget(self.text_view, 1)
-        self.status = QLabel(texts.gui_text("gui.diagnostics.collecting"))
-        self.status.setWordWrap(True)
-        layout.addWidget(self.status)
-        buttons = QHBoxLayout()
-        buttons.addStretch(1)
-        self.copy_button = QPushButton(texts.gui_text("gui.diagnostics.copy"))
-        self.copy_button.setEnabled(False)
-        self.copy_button.clicked.connect(self.copy_to_clipboard)
-        self.close_button = QPushButton(texts.gui_text("gui.diagnostics.close"))
-        self.close_button.clicked.connect(self.reject)
-        buttons.addWidget(self.copy_button)
-        buttons.addWidget(self.close_button)
-        layout.addLayout(buttons)
-        self.resize(640, 480)
-
-    def show_report(self, text: str) -> None:
-        self.text_view.setPlainText(text)
-        self.copy_button.setEnabled(True)
-        self.status.setText(texts.gui_text("gui.diagnostics.ready"))
-
-    def copy_to_clipboard(self) -> None:
-        QGuiApplication.clipboard().setText(self.text_view.toPlainText())
-        self.status.setText(texts.gui_text("gui.diagnostics.copied"))
 
 
 class MainWindow(QMainWindow):
@@ -698,7 +633,7 @@ class MainWindow(QMainWindow):
         self._diag_operation = diagnostics.OperationInfo()
         self._diag_events: deque[tuple[str, int | None]] = deque(maxlen=diagnostics.MAX_EVENTS)
         self._diag_snapshot: dict[str, list[str]] = {"image": [], "devices": [], "ids": [], "mounts": []}
-        self._diagnostics_dialog: DiagnosticsDialog | None = None
+        self._diagnostics_dialog: dialogs.DiagnosticsDialog | None = None
         # Target selection (the item after T3): what was lost, which notice
         # is shown, and how many writable drives the last list had (an
         # automatic choice is made only when the first one appears).
@@ -711,7 +646,7 @@ class MainWindow(QMainWindow):
         self._notice_layout_shown = False
         # No drive is selected until the first device list arrives.
         self.update_start_enabled()
-        self._diagnostics_collector: DiagnosticsCollector | None = None
+        self._diagnostics_collector: dialogs.DiagnosticsCollector | None = None
         self._interrupted_operation = False
         self._size_guard_corrections = 0
         self._size_guard_timer = QTimer(self)
@@ -2321,8 +2256,8 @@ class MainWindow(QMainWindow):
     def open_diagnostics(self) -> None:
         if self.process is not None or self._diagnostics_collector is not None:
             return
-        dialog = DiagnosticsDialog(self)
-        collector = DiagnosticsCollector(self.diagnostics_input(), self)
+        dialog = dialogs.DiagnosticsDialog(self)
+        collector = dialogs.DiagnosticsCollector(self.diagnostics_input(), self)
         collector.report_ready.connect(dialog.show_report)
         collector.finished.connect(self._diagnostics_collector_finished)
         self._diagnostics_dialog = dialog

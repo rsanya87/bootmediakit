@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QApplication
 from shiboken6 import isValid
 
 import app as gui
-from bmk_gui import devices, texts
+from bmk_gui import devices, dialogs, texts
 import theme as gui_theme
 import ui_helpers
 import worker
@@ -962,7 +962,7 @@ class DiagnosticsWindowTests(unittest.TestCase):
 
     def test_copy_waits_for_the_report(self):
         window = self.make_window()
-        dialog = gui.DiagnosticsDialog(window)
+        dialog = dialogs.DiagnosticsDialog(window)
         self.assertFalse(dialog.copy_button.isEnabled())
         self.assertEqual(dialog.status.text(), texts.gui_text("gui.diagnostics.collecting"))
 
@@ -970,7 +970,7 @@ class DiagnosticsWindowTests(unittest.TestCase):
         window = self.make_window()
         window.process = QProcess(window)
         try:
-            with patch.object(gui, "DiagnosticsCollector") as collector:
+            with patch.object(dialogs, "DiagnosticsCollector") as collector:
                 window.open_diagnostics()
             collector.assert_not_called()
         finally:
