@@ -27,7 +27,7 @@ from shiboken6 import isValid
 import app as gui
 import ui_helpers
 from gui_sources import gui_code_text
-from bmk_gui import widgets
+from bmk_gui import texts, widgets
 
 # Logical work areas: 1366x768 at 100 %, and 1280x800 at 125 % (1024x640)
 # minus a 44 px panel. Window frames are not part of the offscreen platform.
@@ -125,7 +125,7 @@ def apply_device_notice(window, notice):
         # The reselected notice is shown with a selected drive; only its
         # status text matters for the layout.
         window._device_status_shown = True
-        window.status_label.setText(gui.gui_text("gui.device.reselected"))
+        window.status_label.setText(texts.gui_text("gui.device.reselected"))
     else:
         window.show_device_notice()
 
@@ -432,7 +432,7 @@ class ResponsiveLayoutTests(LayoutTestCase):
         window = self.make_window(font_size=9.0)
         self.settle(window, gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT)
         self.assertEqual(window.device_combo.currentIndex(), -1)
-        self.assertEqual(window.device_combo.placeholderText(), gui.gui_text("gui.device.choose"))
+        self.assertEqual(window.device_combo.placeholderText(), texts.gui_text("gui.device.choose"))
         self.assertFalse(window.start_button.isEnabled())
 
     def test_a_mode_change_chooses_the_layout_again(self):

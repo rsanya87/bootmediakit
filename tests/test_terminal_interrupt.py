@@ -164,6 +164,8 @@ class TerminalInterruptPathTests(unittest.TestCase):
         window.process = None
 
     def test_terminal_line_says_no_more_than_the_state(self):
+        from bmk_gui import texts
+
         gui, window = self.make_window()
         self.assertIsNone(window.terminal_interrupt_summary())
         window._interrupted_operation = True
@@ -178,7 +180,7 @@ class TerminalInterruptPathTests(unittest.TestCase):
         for state, msg_id in expected.items():
             with self.subTest(state=state):
                 window._last_target_state = state
-                self.assertEqual(window.terminal_interrupt_summary(), gui.gui_text(msg_id))
+                self.assertEqual(window.terminal_interrupt_summary(), texts.gui_text(msg_id))
 
     def test_the_handler_only_sets_the_flag(self):
         gui, window = self.make_window()

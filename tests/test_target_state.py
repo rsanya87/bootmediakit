@@ -27,6 +27,7 @@ from PySide6.QtCore import QProcess
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 import app as gui
+from bmk_gui import texts
 from gui_sources import gui_code_files
 
 GOLDEN = ROOT / "tests" / "fixtures" / "writer_fingerprints"
@@ -89,7 +90,7 @@ class FailClosedTargetStateTests(unittest.TestCase):
     def assert_fail_closed(self, shown, context):
         for claim in UNCHANGED_CLAIMS:
             self.assertNotIn(claim, shown, msg=context)
-        self.assertIn(gui.gui_text("gui.result.target_unknown"), shown, msg=context)
+        self.assertIn(texts.gui_text("gui.result.target_unknown"), shown, msg=context)
 
     def test_worker_death_after_every_event_of_every_writer(self):
         ends = ((2, CRASH), (9, CRASH), (15, CRASH), (1, NORMAL), (130, NORMAL))
@@ -142,7 +143,7 @@ class FailClosedTargetStateTests(unittest.TestCase):
         for exit_code, exit_status in ((126, NORMAL), (127, NORMAL), (2, CRASH)):
             with self.subTest(exit=exit_code):
                 shown = self.finish([], exit_code, exit_status)
-                self.assertNotIn(gui.gui_text("gui.result.target_unknown"), shown)
+                self.assertNotIn(texts.gui_text("gui.result.target_unknown"), shown)
                 self.assertEqual(self.window._last_target_state, "untouched")
 
     def test_success(self):
@@ -166,7 +167,7 @@ class TargetGoneTests(FailClosedTargetStateTests):
               "target_modified": False, "msg_id": "worker.failed"}
 
     def gone_text(self):
-        return gui.gui_text("gui.result.target_gone")
+        return texts.gui_text("gui.result.target_gone")
 
     def test_regular_failure_with_a_missing_target_says_it_was_not_touched(self):
         self.window._operation_target_path = "/nonexistent/bmk-test/by-id/usb-X-0:0"
@@ -233,7 +234,7 @@ class GuiTextIdentifierTests(unittest.TestCase):
         for msg_id, text in table.items():
             with self.subTest(msg_id=msg_id):
                 # The table keeps a text on one line; line breaks count as spaces.
-                self.assertEqual(" ".join(gui.gui_text(msg_id).split()), text)
+                self.assertEqual(" ".join(texts.gui_text(msg_id).split()), text)
 
 
 if __name__ == "__main__":

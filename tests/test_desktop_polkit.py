@@ -28,6 +28,7 @@ from PySide6.QtWidgets import QApplication
 from shiboken6 import isValid
 
 import app as gui
+from bmk_gui import texts
 from gui_sources import gui_code_files, gui_code_text, read
 
 # The polkit action, the root wrapper and the worker path checks must not
@@ -117,7 +118,7 @@ class PrivilegeFailureMessageTests(unittest.TestCase):
         self.assertEqual(window.status_label.text(), "A jogosultságkérés vagy a worker indítása nem sikerült.")
 
     def test_exit_codes_match_the_pkexec_manual(self):
-        self.assertEqual((gui.PKEXEC_DISMISSED, gui.PKEXEC_NOT_AUTHORIZED), (126, 127))
+        self.assertEqual((texts.PKEXEC_DISMISSED, texts.PKEXEC_NOT_AUTHORIZED), (126, 127))
 
 
 class NoPrivilegeFallbackTests(unittest.TestCase):

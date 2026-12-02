@@ -74,9 +74,9 @@ Rules:
 | `worker.raw.done_verified` | A lemezkép sikeresen kiírva és ellenőrizve. | none | success with verification |
 | `worker.raw.done` | A lemezkép sikeresen kiírva. | none | success without verification |
 
-## GUI texts (`app.py`)
+## GUI texts (`bmk_gui/texts.py`)
 
-Texts the GUI writes itself, with an identifier, through `gui_text()` in `app.py`; the text is translated by `tr()`, the identifier names it in the documentation and the tests. `tests/test_target_state.py` checks that this table and `gui_text()` list the same identifiers with the same texts.
+Texts the GUI writes itself, with an identifier, through `gui_text()` in `bmk_gui/texts.py` (in `app.py` until the T2 module split); the text is translated by `tr()`, the identifier names it in the documentation and the tests. `tests/test_target_state.py` checks that this table and `gui_text()` list the same identifiers with the same texts.
 
 | `msg_id` | Text (Hungarian) | Where |
 |---|---|---|

@@ -37,7 +37,7 @@ INSTALLED_WRAPPER = Path("/usr/libexec/bootmediakit/bootmediakit-worker")
 # the list equal to the package in the repository.
 GUI_FILES = (
     "app.py", "diagnostics.py", "iso_utils.py", "theme.py", "ui_helpers.py", "version.py",
-    "bmk_gui/__init__.py", "bmk_gui/devices.py", "bmk_gui/widgets.py",
+    "bmk_gui/__init__.py", "bmk_gui/devices.py", "bmk_gui/widgets.py", "bmk_gui/texts.py",
 )
 TOOL_TIMEOUT = 3.0
 MAX_VALUE_LENGTH = 200

@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QApplication
 from shiboken6 import isValid
 
 import app as gui
-from bmk_gui import devices
+from bmk_gui import devices, texts
 import theme as gui_theme
 import ui_helpers
 import worker
@@ -350,7 +350,7 @@ class BootModeSelectorTests(unittest.TestCase):
                 self.assertEqual(window.selected_worker_mode(), "windows-bios")
                 # The reason is shown in full in the wrapping description, not elided.
                 self.assertTrue(window.mode_description.text().startswith(hint))
-                self.assertTrue(window.mode_description.text().endswith(gui.gui_text("gui.mode.windows_legacy_only")))
+                self.assertTrue(window.mode_description.text().endswith(texts.gui_text("gui.mode.windows_legacy_only")))
                 self.assertEqual(window.grub_hint.text(), "")
                 self.assertIn(hint, uefi.toolTip())
                 self.assertIn(hint, window.boot_mode_combo.toolTip())
@@ -434,7 +434,7 @@ class BootModeSelectorTests(unittest.TestCase):
         self.assertIsNone(window.process)
         self.assertEqual(warning.call_args.args[1], "Hiányzó GRUB")
         # UEFI is not offered for this ISO, so the dialog must not suggest it.
-        self.assertEqual(warning.call_args.args[2], gui.gui_text("gui.grub.missing_legacy_only"))
+        self.assertEqual(warning.call_args.args[2], texts.gui_text("gui.grub.missing_legacy_only"))
         self.assertIn("sudo pacman -S grub", warning.call_args.args[2])
         self.assertIn("csak a Legacy BIOS mód használható", warning.call_args.args[2])
         self.assertNotIn("UEFI (GPT) indítási módot", warning.call_args.args[2])
@@ -539,8 +539,8 @@ class BootModeSelectorTests(unittest.TestCase):
         # this drive does not start on a Legacy BIOS computer.
         self.assertNotIn("indítási mód: Legacy", details)
         self.assertNotIn("GRUB", details)
-        self.assertTrue(details.endswith(gui.gui_text("gui.confirm.windows_uefi_not_on_legacy")))
-        self.assertEqual(details.count("Legacy"), gui.gui_text("gui.confirm.windows_uefi_not_on_legacy").count("Legacy"))
+        self.assertTrue(details.endswith(texts.gui_text("gui.confirm.windows_uefi_not_on_legacy")))
+        self.assertEqual(details.count("Legacy"), texts.gui_text("gui.confirm.windows_uefi_not_on_legacy").count("Legacy"))
         self.assertFalse(window.boot_mode_combo.isEnabled())
 
     def test_verify_label_click_toggles_the_box_and_reaches_the_worker(self):
@@ -695,7 +695,7 @@ class BootModeSelectorTests(unittest.TestCase):
         confirm = self.start_and_capture(window, image)
         self.assertIsNone(window.process)
         confirm.assert_not_called()
-        self.assertEqual(confirm.warning.call_args.args[1], gui.gui_text("gui.boot_mode.uefi_unavailable_title"))
+        self.assertEqual(confirm.warning.call_args.args[1], texts.gui_text("gui.boot_mode.uefi_unavailable_title"))
         self.assertIn(self.BLOCK_HINTS["windows7"], confirm.warning.call_args.args[2])
 
     def test_finished_operation_keeps_the_uefi_restriction(self):
@@ -763,8 +763,8 @@ class CancelBeforeAuthenticationTests(unittest.TestCase):
     def test_before_the_worker_started(self):
         window = self.make_window(False)
         window._send_cancel_request()
-        self.assertEqual(window.status_label.text(), gui.gui_text("gui.cancel.pending_authentication"))
-        self.assertIn(gui.gui_text("gui.cancel.before_authentication"), window.log.toPlainText())
+        self.assertEqual(window.status_label.text(), texts.gui_text("gui.cancel.pending_authentication"))
+        self.assertIn(texts.gui_text("gui.cancel.before_authentication"), window.log.toPlainText())
         window.process.write.assert_called_once_with(b"cancel\n")
         window.process.closeWriteChannel.assert_called_once_with()
 
@@ -772,7 +772,7 @@ class CancelBeforeAuthenticationTests(unittest.TestCase):
         window = self.make_window(True)
         window._send_cancel_request()
         self.assertEqual(window.status_label.text(), "Biztonságos megszakítás kérése…")
-        self.assertNotIn(gui.gui_text("gui.cancel.before_authentication"), window.log.toPlainText())
+        self.assertNotIn(texts.gui_text("gui.cancel.before_authentication"), window.log.toPlainText())
         window.process.write.assert_called_once_with(b"cancel\n")
 
 
@@ -797,8 +797,8 @@ class HungarianConfirmationButtonsTests(unittest.TestCase):
 
     def test_buttons_are_hungarian_and_the_safe_one_is_default(self):
         window = self.make_window()
-        box = window.confirmation_box("Cím", "Szöveg", gui.gui_text("gui.button.stop_and_close"),
-                                      gui.gui_text("gui.button.continue"))
+        box = window.confirmation_box("Cím", "Szöveg", texts.gui_text("gui.button.stop_and_close"),
+                                      texts.gui_text("gui.button.continue"))
         self.addCleanup(box.deleteLater)
         labels = sorted(button.text().replace("&", "") for button in box.buttons())
         self.assertEqual(labels, ["Folytatás", "Megszakítás és bezárás"])
@@ -867,8 +867,8 @@ class ConfirmationTextByStateTests(unittest.TestCase):
 
     def test_before_the_worker_started(self):
         cancel, close = self.texts(False)
-        self.assertEqual(cancel, gui.gui_text("gui.cancel.confirm_before_start"))
-        self.assertEqual(close, gui.gui_text("gui.close.before_start"))
+        self.assertEqual(cancel, texts.gui_text("gui.cancel.confirm_before_start"))
+        self.assertEqual(close, texts.gui_text("gui.close.before_start"))
         for text in (cancel, close):
             self.assertIn("a pendrive írása még nem kezdődött el", text)
             # Certain only for the Mégse of the authentication dialog.
@@ -886,8 +886,8 @@ class ConfirmationTextByStateTests(unittest.TestCase):
         self.assertTrue(close.startswith("Bezárás előtt biztonságosan megszakítjuk a pendrive készítését."))
 
     def test_status_and_log_promise_nothing_more(self):
-        status = gui.gui_text("gui.cancel.pending_authentication")
-        log = gui.gui_text("gui.cancel.before_authentication")
+        status = texts.gui_text("gui.cancel.pending_authentication")
+        log = texts.gui_text("gui.cancel.before_authentication")
         self.assertEqual(status, "Megszakítás kérve; a hitelesítés után érvényesül.")
         self.assertNotIn("azonnal", log)
         self.assertIn("nem szigorúan garantált", log)
@@ -934,8 +934,8 @@ class DiagnosticsWindowTests(unittest.TestCase):
 
     def test_button_sits_in_the_log_header_and_follows_the_busy_state(self):
         window = self.make_window()
-        self.assertEqual(window.diagnostics_button.text(), gui.gui_text("gui.diagnostics.button"))
-        self.assertEqual(window.diagnostics_button.toolTip(), gui.gui_text("gui.diagnostics.button_tooltip"))
+        self.assertEqual(window.diagnostics_button.text(), texts.gui_text("gui.diagnostics.button"))
+        self.assertEqual(window.diagnostics_button.toolTip(), texts.gui_text("gui.diagnostics.button_tooltip"))
         self.assertTrue(window.diagnostics_button.isEnabled())
         window.set_busy(True)
         self.assertFalse(window.diagnostics_button.isEnabled())
@@ -948,15 +948,15 @@ class DiagnosticsWindowTests(unittest.TestCase):
         dialog, build = self.open_and_wait(window, report)
         build.assert_called_once()
         self.assertTrue(dialog.text_view.isReadOnly())
-        self.assertEqual(dialog.windowTitle(), gui.gui_text("gui.diagnostics.title"))
+        self.assertEqual(dialog.windowTitle(), texts.gui_text("gui.diagnostics.title"))
         self.assertEqual(dialog.text_view.toPlainText(), report)
-        self.assertEqual(dialog.status.text(), gui.gui_text("gui.diagnostics.ready"))
+        self.assertEqual(dialog.status.text(), texts.gui_text("gui.diagnostics.ready"))
         self.assertTrue(dialog.copy_button.isEnabled())
         self.assertTrue(window.diagnostics_button.isEnabled())
         gui.QGuiApplication.clipboard().setText("")
         dialog.copy_button.click()
         self.assertEqual(gui.QGuiApplication.clipboard().text(), dialog.text_view.toPlainText())
-        self.assertEqual(dialog.status.text(), gui.gui_text("gui.diagnostics.copied"))
+        self.assertEqual(dialog.status.text(), texts.gui_text("gui.diagnostics.copied"))
         dialog.close_button.click()
         self.assertFalse(dialog.isVisible())
 
@@ -964,7 +964,7 @@ class DiagnosticsWindowTests(unittest.TestCase):
         window = self.make_window()
         dialog = gui.DiagnosticsDialog(window)
         self.assertFalse(dialog.copy_button.isEnabled())
-        self.assertEqual(dialog.status.text(), gui.gui_text("gui.diagnostics.collecting"))
+        self.assertEqual(dialog.status.text(), texts.gui_text("gui.diagnostics.collecting"))
 
     def test_no_diagnostics_while_an_operation_runs(self):
         window = self.make_window()
@@ -1111,7 +1111,7 @@ class DeviceSelectionTests(unittest.TestCase):
 
     def assert_lost_notice(self, kind="gui.device.lost"):
         window = self.window
-        expected_start = gui.gui_text(kind).split("{device}")[0]
+        expected_start = texts.gui_text(kind).split("{device}")[0]
         # The notice wraps in its own label and replaces the detail line.
         self.assertFalse(window.device_notice.isHidden())
         self.assertTrue(window.device_detail.isHidden())
@@ -1119,7 +1119,7 @@ class DeviceSelectionTests(unittest.TestCase):
         self.assertTrue(window.device_notice.text().startswith(expected_start))
         self.assertIn(self.window._lost_device["label"], window.device_notice.text())
         self.assertEqual(window.device_notice.property("state"), "warning")
-        self.assertEqual(window.status_label.text(), gui.gui_text("gui.device.lost_status"))
+        self.assertEqual(window.status_label.text(), texts.gui_text("gui.device.lost_status"))
         self.assertEqual(window._status_state, "warning")
 
     # -- a)-e) automatic choice ---------------------------------------------
@@ -1141,7 +1141,7 @@ class DeviceSelectionTests(unittest.TestCase):
         y = self.plug(fake_disk("/dev/sdc", "Y1", maj_min="8:32"), 2)
         self.refresh(x, y)
         self.assert_nothing_selected()
-        self.assertEqual(self.window.device_combo.placeholderText(), gui.gui_text("gui.device.choose"))
+        self.assertEqual(self.window.device_combo.placeholderText(), texts.gui_text("gui.device.choose"))
         self.choose("/dev/sdc")
         self.assertEqual(self.selected(), "/dev/sdc")
         self.assertTrue(self.window.start_button.isEnabled())
@@ -1189,11 +1189,11 @@ class DeviceSelectionTests(unittest.TestCase):
         self.refresh(x, back)
         self.assertEqual(self.selected(), "/dev/sdc")
         self.assertTrue(self.window.start_button.isEnabled())
-        self.assertEqual(self.window.status_label.text(), gui.gui_text("gui.device.reselected"))
+        self.assertEqual(self.window.status_label.text(), texts.gui_text("gui.device.reselected"))
         self.assertTrue(self.window.device_notice.isHidden())
         self.assertFalse(self.window.device_detail.isHidden())
         self.refresh(x, back)
-        self.assertEqual(self.window.log.toPlainText().count(gui.gui_text("gui.device.reselected")), 1)
+        self.assertEqual(self.window.log.toPlainText().count(texts.gui_text("gui.device.reselected")), 1)
 
     def test_reused_name_with_another_drive_is_not_selected(self):
         y = self.plug(fake_disk("/dev/sdc", "Y1", maj_min="8:32"), 2)
@@ -1298,8 +1298,8 @@ class DeviceSelectionTests(unittest.TestCase):
     def test_drive_vanishing_during_confirmation_stops_before_pkexec(self):
         warning, _critical = self.start_with_drive_vanishing_in_confirmation(True)
         warning.assert_called_once()
-        self.assertEqual(warning.call_args.args[1], gui.gui_text("gui.device.changed_title"))
-        self.assertEqual(warning.call_args.args[2], gui.gui_text("gui.device.changed_during_confirmation"))
+        self.assertEqual(warning.call_args.args[1], texts.gui_text("gui.device.changed_title"))
+        self.assertEqual(warning.call_args.args[2], texts.gui_text("gui.device.changed_during_confirmation"))
         self.assertIsNone(self.window.process)
 
     def test_unchanged_drive_passes_the_check_after_confirmation(self):
@@ -1336,7 +1336,7 @@ class RawIa32WarningTests(unittest.TestCase):
         probe.assert_called_once()
 
     def test_warning_appears_in_raw_mode_and_goes_with_another_image(self):
-        warning = gui.gui_text("gui.mode.raw_ia32_only")
+        warning = texts.gui_text("gui.mode.raw_ia32_only")
         label = self.window.image_warning
         self.window.select_mode("raw")
         self.inspect(True)
@@ -1404,7 +1404,7 @@ class WindowsInstallerStateTests(unittest.TestCase):
         window.select_mode("windows")
         self.choose("not_windows")
         self.assertFalse(window.start_button.isEnabled())
-        self.assertEqual(window.mode_description.text(), gui.gui_text("gui.mode.windows_not_installer"))
+        self.assertEqual(window.mode_description.text(), texts.gui_text("gui.mode.windows_not_installer"))
         self.assertEqual(window.mode_description.property("state"), "warning")
         self.assertFalse(window.boot_mode_combo.isEnabled())
         self.assertEqual(window.boot_mode_combo.currentData(), "uefi")
@@ -1422,7 +1422,7 @@ class WindowsInstallerStateTests(unittest.TestCase):
             window.start_operation()
         confirm.assert_not_called()
         warning.assert_called_once()
-        self.assertEqual(warning.call_args.args[1], gui.gui_text("gui.mode.windows_not_installer_title"))
+        self.assertEqual(warning.call_args.args[1], texts.gui_text("gui.mode.windows_not_installer_title"))
         self.assertIsNone(window.process)
 
     def test_unknown_iso_is_left_to_the_worker_with_a_note(self):
@@ -1430,7 +1430,7 @@ class WindowsInstallerStateTests(unittest.TestCase):
         window.select_mode("windows")
         self.choose("unknown")
         self.assertTrue(window.start_button.isEnabled())
-        self.assertTrue(window.mode_description.text().endswith(gui.gui_text("gui.mode.windows_unverified")))
+        self.assertTrue(window.mode_description.text().endswith(texts.gui_text("gui.mode.windows_unverified")))
         with patch.object(gui.MainWindow, "confirm", return_value=False) as confirm, patch.object(
             gui.QMessageBox, "warning"
         ) as warning:
@@ -1443,7 +1443,7 @@ class WindowsInstallerStateTests(unittest.TestCase):
         window.select_mode("windows")
         self.choose("windows")
         self.assertTrue(window.start_button.isEnabled())
-        self.assertNotIn(gui.gui_text("gui.mode.windows_unverified"), window.mode_description.text())
+        self.assertNotIn(texts.gui_text("gui.mode.windows_unverified"), window.mode_description.text())
         self.assertNotEqual(window.mode_description.property("state"), "warning")
 
 
