@@ -1229,21 +1229,21 @@ class MainWindow(QMainWindow):
             )
             return
         try:
-            devices = json.loads(stdout).get("blockdevices", [])
-            if not isinstance(devices, list):
+            disks = json.loads(stdout).get("blockdevices", [])
+            if not isinstance(disks, list):
                 raise ValueError("Az lsblk válasza nem tartalmazott eszközlistát.")
         except (json.JSONDecodeError, AttributeError, ValueError) as exc:
             self._finish_lsblk_error(f"Nem sikerült feldolgozni az lsblk válaszát: {exc}")
             return
 
         self._lsblk_request_active = False
-        self._lsblk_devices = devices
+        self._lsblk_devices = disks
         # State change: after a successful refresh the same error may be logged again.
         self._lsblk_last_quiet_error = None
         if self.process is None:
             self.refresh_button.setEnabled(True)
         self._populate_devices(
-            devices,
+            disks,
             self._lsblk_current_selection,
             self._lsblk_quiet,
         )
@@ -2239,7 +2239,7 @@ class MainWindow(QMainWindow):
     def diagnostics_input(self) -> diagnostics.ReportInput:
         ids: list[str] = list(self._diag_snapshot["ids"])
         mounts: list[str] = list(self._diag_snapshot["mounts"])
-        devices: list[str] = list(self._diag_snapshot["devices"])
+        disks: list[str] = list(self._diag_snapshot["devices"])
 
         def walk(node: dict[str, Any]) -> None:
             for key in ("model", "serial", "wwn", "label", "partlabel"):
@@ -2249,7 +2249,7 @@ class MainWindow(QMainWindow):
                 if item:
                     mounts.append(str(item))
             if node.get("path"):
-                devices.append(str(node["path"]))
+                disks.append(str(node["path"]))
             for child in node.get("children") or []:
                 walk(child)
 
@@ -2282,7 +2282,7 @@ class MainWindow(QMainWindow):
             operation=operation,
             target=target,
             image_path=image_path,
-            device_paths=[item for item in devices if item],
+            device_paths=[item for item in disks if item],
             identifiers=[item for item in ids if item],
             mountpoints=mounts,
         )
