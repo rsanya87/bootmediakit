@@ -96,18 +96,22 @@ class PrivilegedPackagingTests(unittest.TestCase):
 
     def test_device_summary_is_compact_and_partition_list_is_in_hover_info_tooltip(self):
         app = (ROOT / "app.py").read_text(encoding="utf-8")
+        # T3b: the window builds the partition row; device_changed, which
+        # fills the summary and the tooltip, is in the device controller.
+        controller = (ROOT / "bmk_gui/device_controller.py").read_text(encoding="utf-8")
         self.assertIn('self.partition_info_label = QLabel("Partíció információk:")', app)
         self.assertIn('self.partition_info_button.setText("i")', app)
-        self.assertIn("self.partition_info_button.setToolTip(tooltip)", app)
-        self.assertIn("self.partition_info_button.setToolTipDuration(15000)", app)
-        self.assertIn('summary = f"Kapacitás: {capacity} • Azonosító: {serial} • Eszköz: {model}"', app)
-        self.assertIn('f"Fájlrendszer: {fs}<br>"', app)
-        self.assertIn('f"Címke: {label}<br>"', app)
-        self.assertIn('f"Méret: {size}<br>"', app)
-        self.assertIn('f"Csatolás: {mount_text}"', app)
-        self.assertIn("import html", app)
-        self.assertIn("html.escape(str(part.get", app)
-        self.assertNotIn('lines.append(\n                f"{part.get(\'path\')}', app)
+        self.assertIn("self.partition_info_button.setToolTip(tooltip)", controller)
+        self.assertIn("self.partition_info_button.setToolTipDuration(15000)", controller)
+        self.assertIn('summary = f"Kapacitás: {capacity} • Azonosító: {serial} • Eszköz: {model}"', controller)
+        self.assertIn('f"Fájlrendszer: {fs}<br>"', controller)
+        self.assertIn('f"Címke: {label}<br>"', controller)
+        self.assertIn('f"Méret: {size}<br>"', controller)
+        self.assertIn('f"Csatolás: {mount_text}"', controller)
+        self.assertIn("import html", controller)
+        self.assertIn("html.escape(str(part.get", controller)
+        for source in (app, controller):
+            self.assertNotIn('lines.append(\n                f"{part.get(\'path\')}', source)
 
     def test_elapsed_timer_cannot_expand_progress_header_vertically(self):
         app = (ROOT / "app.py").read_text(encoding="utf-8")
@@ -236,7 +240,7 @@ class SingleVersionSourceTests(unittest.TestCase):
 
 
 class TestCommandDocumentationTests(unittest.TestCase):
-    COMPILE = "-m py_compile app.py worker.py iso_utils.py ui_helpers.py theme.py diagnostics.py fetch_uefi_ntfs.py version.py bmk_gui/__init__.py bmk_gui/devices.py bmk_gui/dialogs.py bmk_gui/widgets.py bmk_gui/texts.py"
+    COMPILE = "-m py_compile app.py worker.py iso_utils.py ui_helpers.py theme.py diagnostics.py fetch_uefi_ntfs.py version.py bmk_gui/__init__.py bmk_gui/devices.py bmk_gui/dialogs.py bmk_gui/widgets.py bmk_gui/texts.py bmk_gui/device_controller.py"
     SHELL_SYNTAX = "bash -n install.sh uninstall.sh bootmediakit-worker"
     UNIT = "QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests -v"
     SHELLCHECK = "shellcheck -S warning install.sh uninstall.sh bootmediakit-worker"

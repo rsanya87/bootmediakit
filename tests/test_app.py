@@ -38,7 +38,7 @@ class GuiStabilitySmokeTests(unittest.TestCase):
             if isValid(window):
                 window.close()
                 window.refresh_timer.stop()
-                window.lsblk_timeout_timer.stop()
+                window.device_controller.lsblk_timeout_timer.stop()
                 window.deleteLater()
                 QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
                 QApplication.processEvents()
@@ -50,10 +50,10 @@ class GuiStabilitySmokeTests(unittest.TestCase):
         window, start_patch = self.make_window()
         start_patch.assert_called_once()
         self.assertEqual(start_patch.call_args.args[0], "lsblk")
-        self.assertTrue(window._lsblk_request_active)
-        self.assertTrue(window.lsblk_timeout_timer.isActive())
+        self.assertTrue(window.device_controller._lsblk_request_active)
+        self.assertTrue(window.device_controller.lsblk_timeout_timer.isActive())
         self.assertEqual(
-            window.lsblk_process.state(),
+            window.device_controller.lsblk_process.state(),
             QProcess.ProcessState.NotRunning,
         )
 
@@ -82,28 +82,28 @@ class GuiStabilitySmokeTests(unittest.TestCase):
         with patch.object(devices, "read_diskseq", return_value="17"), patch.object(
             devices, "device_by_id", return_value=""
         ):
-            window._populate_devices([disk], None, True)
+            window.device_controller._populate_devices([disk], None, True)
         data = window.device_combo.currentData()
         self.assertEqual(data["model"], "   ")
         self.assertEqual(data["model_display"], "/dev/sdb")
         self.assertTrue(window.device_combo.currentText().startswith("/dev/sdb"))
 
     def _silent_timeout(self, window):
-        window._lsblk_request_active = False
+        window.device_controller._lsblk_request_active = False
         window.refresh_devices(preserve_selection=True, quiet=True)
-        self.assertTrue(window._lsblk_request_active)
-        window._lsblk_timed_out()
+        self.assertTrue(window.device_controller._lsblk_request_active)
+        window.device_controller._lsblk_timed_out()
 
     def _successful_silent_refresh(self, window):
-        window._lsblk_request_active = False
+        window.device_controller._lsblk_request_active = False
         window.refresh_devices(preserve_selection=True, quiet=True)
         with patch.object(
-            window.lsblk_process, "readAllStandardOutput",
+            window.device_controller.lsblk_process, "readAllStandardOutput",
             return_value=b'{"blockdevices": []}',
         ), patch.object(
-            window.lsblk_process, "readAllStandardError", return_value=b""
+            window.device_controller.lsblk_process, "readAllStandardError", return_value=b""
         ):
-            window._lsblk_finished(0, QProcess.ExitStatus.NormalExit)
+            window.device_controller._lsblk_finished(0, QProcess.ExitStatus.NormalExit)
 
     def test_repeated_silent_lsblk_timeout_is_logged_once_until_a_refresh_succeeds(self):
         window, _ = self.make_window()
@@ -122,9 +122,9 @@ class GuiStabilitySmokeTests(unittest.TestCase):
         window, _ = self.make_window()
         window.log.clear()
         self._silent_timeout(window)
-        window._lsblk_request_active = False
+        window.device_controller._lsblk_request_active = False
         window.refresh_devices(preserve_selection=True, quiet=True)
-        window._finish_lsblk_error("Az lsblk parancs váratlanul leállt.")
+        window.device_controller._finish_lsblk_error("Az lsblk parancs váratlanul leállt.")
         text = window.log.toPlainText()
         self.assertEqual(text.count("időtúllépéssel leállt"), 1)
         self.assertEqual(text.count("váratlanul leállt"), 1)
@@ -134,16 +134,16 @@ class GuiStabilitySmokeTests(unittest.TestCase):
         window.log.clear()
         with patch.object(gui.QMessageBox, "warning") as warning:
             for _ in range(2):
-                window._lsblk_request_active = False
+                window.device_controller._lsblk_request_active = False
                 window.refresh_devices()
-                window._lsblk_timed_out()
+                window.device_controller._lsblk_timed_out()
         self.assertEqual(warning.call_count, 2)
         self.assertEqual(window.log.toPlainText(), "")
 
     def test_shutdown_window_explicitly_deletes_the_qobject_tree(self):
         window, _ = self.make_window()
         refresh_timer = window.refresh_timer
-        discovery_process = window.lsblk_process
+        discovery_process = window.device_controller.lsblk_process
         gui.shutdown_window(window)
         self.assertFalse(isValid(window))
         self.assertFalse(isValid(refresh_timer))
@@ -232,7 +232,7 @@ class BootModeSelectorTests(unittest.TestCase):
                 window.process = None
                 window.close()
                 window.refresh_timer.stop()
-                window.lsblk_timeout_timer.stop()
+                window.device_controller.lsblk_timeout_timer.stop()
                 window.deleteLater()
                 QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
                 QApplication.processEvents()
@@ -502,7 +502,7 @@ class BootModeSelectorTests(unittest.TestCase):
 
     def start_and_capture(self, window, image, grub_available=True):
         wrapper = self.make_image("bootmediakit-worker")
-        window.current_device = {
+        window.device_controller.current_device = {
             "path": "/dev/sdz", "size": 16 * 1024**3, "model": "Test", "serial": "S1",
             "wwn": "", "tran": "usb", "rm": True, "maj_min": "8:240", "diskseq": "9",
             "by_id": "/dev/disk/by-id/usb-Test_S1-0:0", "partitions": [], "mounts": [],
@@ -753,7 +753,7 @@ class CancelBeforeAuthenticationTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
         window = gui.MainWindow()
         window.refresh_timer.stop()
-        window.lsblk_timeout_timer.stop()
+        window.device_controller.lsblk_timeout_timer.stop()
         self.addCleanup(window.deleteLater)
         window.process = MagicMock()
         window._worker_started = worker_started
@@ -791,7 +791,7 @@ class HungarianConfirmationButtonsTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
         window = gui.MainWindow()
         window.refresh_timer.stop()
-        window.lsblk_timeout_timer.stop()
+        window.device_controller.lsblk_timeout_timer.stop()
         self.addCleanup(window.deleteLater)
         return window
 
@@ -854,7 +854,7 @@ class ConfirmationTextByStateTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
         window = gui.MainWindow()
         window.refresh_timer.stop()
-        window.lsblk_timeout_timer.stop()
+        window.device_controller.lsblk_timeout_timer.stop()
         self.addCleanup(window.deleteLater)
         window.process = MagicMock()
         window._worker_started = worker_started
@@ -913,7 +913,7 @@ class DiagnosticsWindowTests(unittest.TestCase):
                     window._diagnostics_collector.wait(5000)
                 window.close()
                 window.refresh_timer.stop()
-                window.lsblk_timeout_timer.stop()
+                window.device_controller.lsblk_timeout_timer.stop()
                 window.deleteLater()
                 QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
                 QApplication.processEvents()
@@ -1013,10 +1013,10 @@ class DiagnosticsWindowTests(unittest.TestCase):
             "children": [{"path": "/dev/sdx1", "name": "/dev/sdx1", "type": "part", "label": label,
                           "partlabel": None, "mountpoints": [f"/run/media/guicanaryuser/{label}"]}],
         }
-        window._lsblk_devices = [disk]
+        window.device_controller._lsblk_devices = [disk]
         device = {"path": "/dev/sdx", "model": model, "serial": serial, "by_id": by_id, "size": disk["size"],
                   "tran": "usb", "rm": True, "partitions": disk["children"]}
-        window.current_device = device
+        window.device_controller.current_device = device
         window.iso_edit.setText(image)
         window.record_operation_start("windows", Path(image), device)
         window.record_operation_event({"message": "x", "error": f"lsblk: {by_id}: Nincs ilyen fájl vagy könyvtár",
@@ -1071,8 +1071,8 @@ class DeviceSelectionTests(unittest.TestCase):
             self.addCleanup(patcher.stop)
         self.window = gui.MainWindow()
         self.window.refresh_timer.stop()
-        self.window.lsblk_timeout_timer.stop()
-        self.window._lsblk_request_active = False
+        self.window.device_controller.lsblk_timeout_timer.stop()
+        self.window.device_controller._lsblk_request_active = False
 
         def dispose():
             if isValid(self.window):
@@ -1085,7 +1085,7 @@ class DeviceSelectionTests(unittest.TestCase):
 
     # -- helpers -------------------------------------------------------------
     def refresh(self, *disks):
-        self.window._populate_devices(list(disks), self.window.device_combo.currentData(), True)
+        self.window.device_controller._populate_devices(list(disks), self.window.device_combo.currentData(), True)
 
     def plug(self, disk, seq):
         self.diskseq[disk["maj:min"]] = str(seq)
@@ -1106,7 +1106,7 @@ class DeviceSelectionTests(unittest.TestCase):
 
     def assert_nothing_selected(self):
         self.assertEqual(self.window.device_combo.currentIndex(), -1)
-        self.assertIsNone(self.window.current_device)
+        self.assertIsNone(self.window.device_controller.current_device)
         self.assertFalse(self.window.start_button.isEnabled())
 
     def assert_lost_notice(self, kind="gui.device.lost"):
@@ -1117,7 +1117,7 @@ class DeviceSelectionTests(unittest.TestCase):
         self.assertTrue(window.device_detail.isHidden())
         self.assertTrue(window.device_notice.wordWrap())
         self.assertTrue(window.device_notice.text().startswith(expected_start))
-        self.assertIn(self.window._lost_device["label"], window.device_notice.text())
+        self.assertIn(self.window.device_controller._lost_device["label"], window.device_notice.text())
         self.assertEqual(window.device_notice.property("state"), "warning")
         self.assertEqual(window.status_label.text(), texts.gui_text("gui.device.lost_status"))
         self.assertEqual(window._status_state, "warning")
@@ -1323,7 +1323,7 @@ class RawIa32WarningTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.window = gui.MainWindow()
         self.window.refresh_timer.stop()
-        self.window.lsblk_timeout_timer.stop()
+        self.window.device_controller.lsblk_timeout_timer.stop()
         self.addCleanup(self.window.deleteLater)
         self.image = Path(tempfile.mkdtemp(prefix="bmk-test-")) / "linux32.img"
         self.image.write_bytes(b"\0" * 4096)
@@ -1356,7 +1356,7 @@ class RawIa32WarningTests(unittest.TestCase):
         self.window.select_mode("raw")
         self.inspect(True)
         self.window.iso_edit.setText(str(self.image))
-        self.window.current_device = {"path": "/dev/sdx", "size": 8 * 1024 ** 3, "partitions": [], "mounts": []}
+        self.window.device_controller.current_device = {"path": "/dev/sdx", "size": 8 * 1024 ** 3, "partitions": [], "mounts": []}
         with patch.object(gui.MainWindow, "confirm", return_value=False) as confirm, patch.object(
             gui.QMessageBox, "warning"
         ) as warning, patch.object(gui.QMessageBox, "critical") as critical:
@@ -1381,9 +1381,9 @@ class WindowsInstallerStateTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.window = gui.MainWindow()
         self.window.refresh_timer.stop()
-        self.window.lsblk_timeout_timer.stop()
+        self.window.device_controller.lsblk_timeout_timer.stop()
         self.addCleanup(self.window.deleteLater)
-        self.window.current_device = {"path": "/dev/sdx", "size": 16 * 1024 ** 3, "model": "M", "serial": "S",
+        self.window.device_controller.current_device = {"path": "/dev/sdx", "size": 16 * 1024 ** 3, "model": "M", "serial": "S",
                                       "wwn": "", "tran": "usb", "rm": True, "maj_min": "8:16", "diskseq": "1",
                                       "by_id": "", "partitions": [], "mounts": []}
         self.image = Path(tempfile.mkdtemp(prefix="bmk-test-")) / "image.iso"

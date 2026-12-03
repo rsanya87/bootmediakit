@@ -64,7 +64,7 @@ class FailClosedTargetStateTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.window = gui.MainWindow()
         self.window.refresh_timer.stop()
-        self.window.lsblk_timeout_timer.stop()
+        self.window.device_controller.lsblk_timeout_timer.stop()
         self.window.refresh_devices = lambda *a, **k: None
         self.addCleanup(self.window.deleteLater)
 

@@ -57,7 +57,7 @@ class PrivilegeFailureMessageTests(unittest.TestCase):
                 window.process = None
                 window.close()
                 window.refresh_timer.stop()
-                window.lsblk_timeout_timer.stop()
+                window.device_controller.lsblk_timeout_timer.stop()
                 window.deleteLater()
                 QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
                 QApplication.processEvents()

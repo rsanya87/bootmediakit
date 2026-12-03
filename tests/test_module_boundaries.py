@@ -5,6 +5,12 @@ the JSON protocol is the only link between GUI and worker. app.py and the
 package import bmk_gui modules as modules and call them qualified
 (devices.human_size(...)), so a test patch at the definition reaches every
 caller; there is no dynamic import and no sys.path change in the package.
+
+The device controller (T3b) reaches the window only by direct calls to the
+DeviceHost protocol methods: with PySide6 an exception raised in a slot on
+the same thread never reaches the emitter (docs/LESSONS.md), so a signal of
+its own would change the error path. The five drive signals are connected
+once, in the controller.
 """
 
 from __future__ import annotations
@@ -22,6 +28,15 @@ from gui_sources import GUI_PACKAGE, gui_code_files, gui_package_files  # noqa: 
 FORBIDDEN_MODULES = {"app", "worker", "bmk_worker"}
 # Drive data without Qt (T2 plan: the Qt-free drive data module).
 QT_FREE = {"bmk_gui/devices.py"}
+DEVICE_CONTROLLER = "bmk_gui/device_controller.py"
+# (object attribute, signal): connected exactly once, in the device controller.
+DRIVE_SIGNALS = {
+    ("lsblk_process", "finished"),
+    ("lsblk_process", "errorOccurred"),
+    ("lsblk_timeout_timer", "timeout"),
+    ("device_combo", "currentIndexChanged"),
+    ("device_combo", "activated"),
+}
 
 
 def tree(name: str) -> ast.Module:
@@ -111,6 +126,66 @@ class GuiPackageBoundaryTests(unittest.TestCase):
                 roots = {module.split(".")[0] for module, _n, _l in imports(tree(name))}
                 self.assertNotIn("PySide6", roots)
                 self.assertNotIn("shiboken6", roots)
+
+
+def is_self_host(node: ast.AST) -> bool:
+    return (isinstance(node, ast.Attribute) and node.attr == "host"
+            and isinstance(node.value, ast.Name) and node.value.id == "self")
+
+
+class DeviceControllerBoundaryTests(unittest.TestCase):
+    def test_the_controller_does_not_import_app_or_the_worker(self):
+        self.assertIn(DEVICE_CONTROLLER, gui_package_files())
+        roots = {module.split(".")[0] for module, _n, _l in imports(tree(DEVICE_CONTROLLER))}
+        self.assertFalse(roots & FORBIDDEN_MODULES)
+
+    def test_the_controller_calls_the_host_only_through_the_protocol(self):
+        module = tree(DEVICE_CONTROLLER)
+        protocol = next(node for node in module.body if isinstance(node, ast.ClassDef) and node.name == "DeviceHost")
+        allowed = {node.name for node in protocol.body if isinstance(node, ast.FunctionDef)}
+        self.assertEqual(allowed, {"operation_running", "append_log", "update_start_enabled",
+                                   "show_device_status", "device_notice_layout_changed"})
+        called = set()
+        for node in ast.walk(module):
+            if isinstance(node, ast.Attribute) and is_self_host(node.value):
+                with self.subTest(line=node.lineno, name=node.attr):
+                    self.assertIn(node.attr, allowed)
+                called.add(node.attr)
+            if isinstance(node, ast.Call):
+                # self.host.<method>(...) is a call; a bare self.host may only be
+                # a message box parent.
+                for arg in node.args:
+                    if is_self_host(arg):
+                        with self.subTest(line=node.lineno):
+                            self.assertEqual(ast.unparse(node.func).split(".")[0], "QMessageBox")
+        self.assertEqual(called, allowed, msg="every protocol method is used")
+        for node in ast.walk(module):
+            if isinstance(node, ast.Attribute) and is_self_host(node.value):
+                parent_calls = [call for call in ast.walk(module) if isinstance(call, ast.Call) and call.func is node]
+                with self.subTest(line=node.lineno, name=node.attr):
+                    self.assertTrue(parent_calls, msg="host attributes are only called, never read or set")
+        # No other way to the window: no parent() and no signal of its own.
+        names = {node.attr for node in ast.walk(module) if isinstance(node, ast.Attribute)}
+        self.assertNotIn("parent", names)
+        self.assertNotIn("Signal", {name for _m, imported, _l in imports(module) for name in imported})
+
+    def test_drive_signals_are_connected_once_in_the_controller(self):
+        found: dict[tuple[str, str], list[str]] = {}
+        for name in gui_code_files():
+            for node in ast.walk(tree(name)):
+                if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                        and node.func.attr == "connect" and isinstance(node.func.value, ast.Attribute)):
+                    continue
+                signal = node.func.value
+                owner = signal.value
+                owner_name = owner.attr if isinstance(owner, ast.Attribute) else getattr(owner, "id", "")
+                if (owner_name, signal.attr) in DRIVE_SIGNALS:
+                    found.setdefault((owner_name, signal.attr), []).append(f"{name}:{node.lineno}")
+        for key in sorted(DRIVE_SIGNALS):
+            with self.subTest(signal=".".join(key)):
+                places = found.get(key, [])
+                self.assertEqual(len(places), 1, msg=places)
+                self.assertTrue(places[0].startswith(DEVICE_CONTROLLER + ":"), msg=places)
 
 
 if __name__ == "__main__":

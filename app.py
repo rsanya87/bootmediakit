@@ -7,7 +7,6 @@ launched via pkexec when the user confirms a destructive operation.
 
 from __future__ import annotations
 
-import html
 import json
 import os
 import shutil
@@ -50,7 +49,7 @@ from PySide6.QtWidgets import (
 )
 
 import diagnostics
-from bmk_gui import devices, dialogs, texts, widgets
+from bmk_gui import device_controller, devices, dialogs, texts, widgets
 from iso_utils import (
     NOT_WINDOWS_INSTALLER,
     INSTALLER_UNKNOWN,
@@ -158,7 +157,6 @@ class MainWindow(QMainWindow):
         self._operation_cancelled = False
         self._final_event_received = False
         self._close_after_operation = False
-        self.current_device: dict[str, Any] | None = None
         self._selected_mode = "raw"
         # Resolved path of the last image recognised as a Windows installer
         # ISO; the boot mode selector is only active for that image.
@@ -182,23 +180,6 @@ class MainWindow(QMainWindow):
         self.elapsed_timer.setInterval(1000)
         self.elapsed_timer.timeout.connect(self.update_elapsed_display)
 
-        # Device discovery runs asynchronously so a slow USB controller cannot
-        # block painting, input handling, or cancellation controls.
-        self.lsblk_process = QProcess(self)
-        self.lsblk_process.finished.connect(self._lsblk_finished)
-        self.lsblk_process.errorOccurred.connect(self._lsblk_process_error)
-        self._lsblk_request_active = False
-        self._lsblk_preserve_selection = False
-        self._lsblk_quiet = False
-        self._lsblk_current_selection: dict[str, Any] | None = None
-        # Last error logged by a silent (automatic) refresh; used to avoid
-        # repeating the same log line every refresh interval.
-        self._lsblk_last_quiet_error: str | None = None
-        self.lsblk_timeout_timer = QTimer(self)
-        self.lsblk_timeout_timer.setSingleShot(True)
-        self.lsblk_timeout_timer.setInterval(5000)
-        self.lsblk_timeout_timer.timeout.connect(self._lsblk_timed_out)
-
         root = QWidget()
         root_layout = QVBoxLayout(root)
         self._root_layout = root_layout
@@ -211,6 +192,17 @@ class MainWindow(QMainWindow):
         self._build_header(root_layout)
         image_layout = self._build_image_card()
         device_layout = self._build_device_card()
+        # Drive handling (T3b): built right after the drive card, before
+        # anything can use it; it owns the lsblk process and the selection.
+        self.device_controller = device_controller.DeviceController(
+            self,
+            device_combo=self.device_combo,
+            device_detail=self.device_detail,
+            device_notice=self.device_notice,
+            partition_info_label=self.partition_info_label,
+            partition_info_button=self.partition_info_button,
+            refresh_button=self.refresh_button,
+        )
         mode_layout = self._build_mode_card()
         progress_layout = self._build_progress_card()
         self._build_card_grid(root_layout, image_layout, device_layout, mode_layout, progress_layout)
@@ -242,24 +234,16 @@ class MainWindow(QMainWindow):
         self._interrupt_requested = False
         self._interrupt_handled = False
         self._last_target_state = ""
-        # Diagnostics (T3): the last lsblk answer, the last operation, and the
-        # identifying values seen at its start; the report never shows them,
-        # they only feed its filter (diagnostics.py).
-        self._lsblk_devices: list[dict[str, Any]] = []
+        # Diagnostics (T3): the last operation, and the identifying values
+        # seen at its start; the report never shows them, they only feed its
+        # filter (diagnostics.py). The last lsblk answer is the device
+        # controller's.
         self._diag_operation = diagnostics.OperationInfo()
         self._diag_events: deque[tuple[str, int | None]] = deque(maxlen=diagnostics.MAX_EVENTS)
         self._diag_snapshot: dict[str, list[str]] = {"image": [], "devices": [], "ids": [], "mounts": []}
         self._diagnostics_dialog: dialogs.DiagnosticsDialog | None = None
-        # Target selection (the item after T3): what was lost, which notice
-        # is shown, and how many writable drives the last list had (an
-        # automatic choice is made only when the first one appears).
-        self._lost_device: dict[str, Any] | None = None
-        self._device_notice = ""
-        self._safe_device_count = 0
-        self._device_status_shown = False
         self._operation_target_path = ""
         self._busy = False
-        self._notice_layout_shown = False
         # No drive is selected until the first device list arrives.
         self.update_start_enabled()
         self._diagnostics_collector: dialogs.DiagnosticsCollector | None = None
@@ -427,9 +411,6 @@ class MainWindow(QMainWindow):
         self.device_combo.setMinimumContentsLength(12)
         self.device_combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.device_combo.setPlaceholderText(texts.gui_text("gui.device.choose"))
-        self.device_combo.currentIndexChanged.connect(self.device_changed)
-        # activated: only a choice made by the user (not a programmatic one).
-        self.device_combo.activated.connect(self.device_chosen_by_user)
         self.device_combo.setAccessibleName(tr("Célmeghajtó"))
         device_layout.addWidget(self.device_combo)
         self.device_detail = widgets.ElidedLabel("Csatlakoztass egy USB-meghajtót, majd frissítsd a listát.")
@@ -1158,254 +1139,28 @@ class MainWindow(QMainWindow):
             self.refresh_devices(preserve_selection=True, quiet=True)
 
     def refresh_devices(self, preserve_selection: bool = False, quiet: bool = False) -> None:
-        if self.process is not None or self._lsblk_request_active:
-            return
-        if self.lsblk_process.state() != QProcess.ProcessState.NotRunning:
-            return
-
-        self._lsblk_request_active = True
-        self._lsblk_preserve_selection = preserve_selection
-        self._lsblk_quiet = quiet
-        self._lsblk_current_selection = (
-            self.device_combo.currentData() if preserve_selection else None
-        )
-        self.refresh_button.setEnabled(False)
-        self.lsblk_process.start(
-            "lsblk",
-            [
-                "--json", "--bytes", "--paths", "--tree",
-                "--output", devices.LSBLK_OUTPUT_COLUMNS,
-            ],
-        )
-        self.lsblk_timeout_timer.start()
-
-    def _finish_lsblk_error(self, message: str) -> None:
-        if not self._lsblk_request_active:
-            return
-        self._lsblk_request_active = False
-        self.lsblk_timeout_timer.stop()
-        if self.lsblk_process.state() != QProcess.ProcessState.NotRunning:
-            self.lsblk_process.kill()
-        if self.process is None:
-            self.refresh_button.setEnabled(True)
-        if self._lsblk_quiet:
-            # Log an unchanged error only once until a refresh succeeds.
-            if message != self._lsblk_last_quiet_error:
-                self._lsblk_last_quiet_error = message
-                self.append_log(message)
-        else:
-            QMessageBox.warning(self, "Meghajtók listázása", message)
-
-    def _lsblk_process_error(self, error: QProcess.ProcessError) -> None:
-        if error == QProcess.ProcessError.FailedToStart:
-            self._finish_lsblk_error("Az lsblk parancs nem indítható el.")
-        elif error == QProcess.ProcessError.Crashed:
-            self._finish_lsblk_error("Az lsblk parancs váratlanul leállt.")
-
-    def _lsblk_timed_out(self) -> None:
-        self._finish_lsblk_error(
-            "Az lsblk lekérdezés 5 másodperc után időtúllépéssel leállt. "
-            "Ellenőrizd a csatlakoztatott USB-eszközt vagy az USB-vezérlőt."
-        )
-
-    def _lsblk_finished(
-        self,
-        exit_code: int,
-        exit_status: QProcess.ExitStatus,
-    ) -> None:
-        if not self._lsblk_request_active:
-            return
-        self.lsblk_timeout_timer.stop()
-
-        stdout = bytes(self.lsblk_process.readAllStandardOutput()).decode(
-            "utf-8", errors="replace"
-        )
-        stderr = bytes(self.lsblk_process.readAllStandardError()).decode(
-            "utf-8", errors="replace"
-        ).strip()
-        if exit_status != QProcess.ExitStatus.NormalExit or exit_code != 0:
-            self._finish_lsblk_error(
-                stderr or f"Az lsblk sikertelenül állt le (kilépési kód: {exit_code})."
-            )
-            return
-        try:
-            disks = json.loads(stdout).get("blockdevices", [])
-            if not isinstance(disks, list):
-                raise ValueError("Az lsblk válasza nem tartalmazott eszközlistát.")
-        except (json.JSONDecodeError, AttributeError, ValueError) as exc:
-            self._finish_lsblk_error(f"Nem sikerült feldolgozni az lsblk válaszát: {exc}")
-            return
-
-        self._lsblk_request_active = False
-        self._lsblk_devices = disks
-        # State change: after a successful refresh the same error may be logged again.
-        self._lsblk_last_quiet_error = None
-        if self.process is None:
-            self.refresh_button.setEnabled(True)
-        self._populate_devices(
-            disks,
-            self._lsblk_current_selection,
-            self._lsblk_quiet,
-        )
-
-    def _populate_devices(
-        self,
-        disks: list[dict[str, Any]],
-        current: dict[str, Any] | None,
-        quiet: bool,
-    ) -> None:
-        self.device_combo.blockSignals(True)
-        self.device_combo.clear()
-        for disk in disks:
-            if disk.get("type") != "disk":
-                continue
-            transport = (disk.get("tran") or "").lower()
-            removable_value = disk.get("rm")
-            removable = removable_value is True or str(removable_value).lower() in {"1", "true", "yes"}
-            if transport != "usb" and not removable:
-                continue
-            ro_value = disk.get("ro")
-            readonly = ro_value is True or str(ro_value).lower() in {"1", "true", "yes"}
-            if readonly:
-                continue
-            path = disk.get("path")
-            if not path:
-                continue
-            raw_model = str(disk.get("model") or "")
-            model_display = raw_model.strip() or str(disk.get("name") or "USB-meghajtó").strip()
-            if not model_display:
-                model_display = "USB-meghajtó"
-            size = int(disk.get("size") or 0)
-            identity = devices.disk_identity(disk)
-            partitions = devices.flatten_partitions(disk)
-            mounts = devices.mounted_paths(disk)
-            unsafe_reason = devices.unsafe_layout_reason(disk)
-            tag = "USB" if transport == "usb" else "eltávolítható"
-            serial = identity.get("serial") or identity.get("wwn") or identity.get("diskseq") or "nincs sorozatszám"
-            label = f"{model_display}   •   {devices.human_size(size)}   •   {path}   [{tag}]"
-            if unsafe_reason:
-                label += "   [VÉDETT]"
-            data = {
-                **identity,
-                "path": path,
-                "size": size,
-                "model_display": model_display,
-                "mounts": mounts,
-                "partitions": partitions,
-                "unsafe_reason": unsafe_reason,
-                "serial_display": serial,
-            }
-            self.device_combo.addItem(label, data)
-            if unsafe_reason:
-                item = self.device_combo.model().item(self.device_combo.count() - 1)
-                if item is not None:
-                    item.setEnabled(False)
-                    item.setToolTip(unsafe_reason)
-        items = [self.device_combo.itemData(index) for index in range(self.device_combo.count())]
-        selectable = [index for index, item in enumerate(items) if item and not item.get("unsafe_reason")]
-        index, notice = self.choose_device_index(items, selectable, current)
-        self._safe_device_count = len(selectable)
-        # Qt selects the first item added to an empty combo; set it explicitly.
-        self.device_combo.setCurrentIndex(index)
-        self.device_combo.blockSignals(False)
-        self.device_changed(self.device_combo.currentIndex())
-        if notice is not None:
-            if notice and notice != self._device_notice:
-                # Once per change, so the log tells what happened and when.
-                if notice == "reselected":
-                    self.append_log(texts.gui_text("gui.device.reselected"))
-                elif self._lost_device is not None:
-                    self.append_log(texts.gui_text(devices.LOST_NOTICE_IDS[notice]).format(device=self._lost_device["label"] or "?"))
-            self._device_notice = notice
-        self.show_device_notice()
-        if not quiet and self.device_combo.count() == 0:
-            self.device_detail.setText("Nem található USB / eltávolítható lemez. Csatlakoztass egyet, majd frissítsd a listát.")
-
-    def choose_device_index(
-        self,
-        items: list[dict[str, Any] | None],
-        selectable: list[int],
-        current: dict[str, Any] | None,
-    ) -> tuple[int, str | None]:
-        """Which item to select after a refresh, and the notice to show.
-
-        Never another drive than the selected one: the same drive in the same
-        plug-in session stays selected; one that was plugged in again is
-        reselected only by its stable key and only if exactly one present
-        drive has it. An automatic first choice is made only when the list
-        had no writable drive and now has exactly one, and only while no
-        selected drive is missing. The notice None keeps the current one.
-        """
-        if current:
-            for index in selectable:
-                if devices.same_device_still_present(current, items[index]):
-                    return index, None
-            key = devices.stable_device_key(current)
-            matches = [index for index in selectable if key and devices.stable_device_key(items[index]) == key]
-            if len(matches) == 1:
-                return matches[0], "reselected"
-            self._lost_device = {
-                "key": key,
-                "label": f"{current.get('model_display') or current.get('model') or ''}, "
-                         f"{devices.human_size(int(current.get('size') or 0))}".strip(", "),
-            }
-            return -1, "lost" if key else "lost_no_id"
-        if self._lost_device is not None:
-            key = self._lost_device["key"]
-            matches = [index for index in selectable if key and devices.stable_device_key(items[index]) == key]
-            if len(matches) == 1:
-                self._lost_device = None
-                return matches[0], "reselected"
-            return -1, None
-        if self._safe_device_count == 0 and len(selectable) == 1:
-            return selectable[0], ""
-        return -1, None
-
-    def show_device_notice(self) -> None:
-        """The lost/reselected notice in the detail line and the status line."""
-        notice = self._device_notice
-        lost = notice in ("lost", "lost_no_id") and self._lost_device is not None
-        if lost:
-            self.device_notice.setText(
-                texts.gui_text(devices.LOST_NOTICE_IDS[notice]).format(device=self._lost_device["label"] or "?")
-            )
-        else:
-            self.device_notice.clear()
-        self.device_notice.setVisible(lost)
-        self.device_detail.setVisible(not lost)
-        # No drive is selected while the notice is shown: the partition row
-        # has nothing to show and gives its height to the notice.
-        self.partition_info_label.setVisible(not lost)
-        self.partition_info_button.setVisible(not lost)
-        if lost != self._notice_layout_shown:
-            # The notice changes the height the content needs: choose the
-            # layout again (one column may no longer fit), and in the wide
-            # layout switch between the 2x2 grid and the right column.
-            self._notice_layout_shown = lost
-            if self._layout_profile == "wide":
-                self.apply_layout_profile("wide", force=True)
-            self._last_viewport = None
-            self.update_layout_profile()
+        """Thin forwarder (T3b): no new drive list while an operation runs;
+        the query itself is the device controller's."""
         if self.process is not None:
             return
-        if lost:
-            self.status_label.setText(texts.gui_text("gui.device.lost_status"))
-            self.set_status_state("warning")
-            self._device_status_shown = True
-        elif notice == "reselected" and self.current_device:
-            self.status_label.setText(texts.gui_text("gui.device.reselected"))
-            self.set_status_state("idle")
-            self._device_status_shown = True
-        elif self._device_status_shown:
-            self.status_label.setText("Készen áll.")
-            self.set_status_state("idle")
-            self._device_status_shown = False
+        self.device_controller.refresh(preserve_selection, quiet)
 
-    def device_chosen_by_user(self, _index: int) -> None:
-        """A manual choice ends the lost/reselected notice."""
-        self._lost_device = None
-        self._device_notice = ""
-        self.show_device_notice()
+    # -- device controller host (T3b, bmk_gui/device_controller.DeviceHost) -------
+    def operation_running(self) -> bool:
+        return self.process is not None
+
+    def show_device_status(self, text: str, state: str) -> None:
+        self.status_label.setText(text)
+        self.set_status_state(state)
+
+    def device_notice_layout_changed(self) -> None:
+        """The notice changes the height the content needs: choose the
+        layout again (one column may no longer fit), and in the wide layout
+        switch between the 2x2 grid and the right column."""
+        if self._layout_profile == "wide":
+            self.apply_layout_profile("wide", force=True)
+        self._last_viewport = None
+        self.update_layout_profile()
 
     def update_start_enabled(self) -> None:
         """Writing needs a selected drive and, in Windows mode, an ISO that is
@@ -1413,56 +1168,8 @@ class MainWindow(QMainWindow):
         if not hasattr(self, "start_button") or not hasattr(self, "_busy"):
             return  # still being built; the constructor calls this at its end
         self.start_button.setEnabled(
-            not self._busy and self.current_device is not None and not self.windows_mode_blocked()
+            not self._busy and self.device_controller.current_device is not None and not self.windows_mode_blocked()
         )
-
-    def device_changed(self, index: int) -> None:
-        self.current_device = self.device_combo.itemData(index) if index >= 0 else None
-        self.update_start_enabled()
-        if not self.current_device:
-            self.device_detail.setText("Nincs kiválasztott USB-meghajtó.")
-            self.device_detail.setToolTip("")
-            self.partition_info_label.setText("Partíció információk:")
-            self.partition_info_button.setEnabled(False)
-            self.partition_info_button.setToolTip("Nincs elérhető partícióinformáció.")
-            return
-
-        model = self.current_device.get("model_display") or self.current_device.get("model") or "Ismeretlen eszköz"
-        serial = self.current_device.get("serial_display") or "ismeretlen"
-        capacity = devices.human_size(self.current_device["size"])
-        summary = f"Kapacitás: {capacity} • Azonosító: {serial} • Eszköz: {model}"
-        self.device_detail.setText(summary)
-        self.device_detail.setToolTip(
-            f"{summary}\nEszközútvonal: {self.current_device.get('path') or 'ismeretlen'}"
-        )
-
-        partitions = self.current_device.get("partitions") or []
-        if not partitions:
-            tooltip = "<b>Partíció információk</b><br>Nincs felismert partíció."
-        else:
-            rows: list[str] = []
-            for number, part in enumerate(partitions, start=1):
-                path = html.escape(str(part.get("path") or "ismeretlen"))
-                fs = html.escape(str(part.get("fstype") or part.get("type") or "ismeretlen").upper())
-                label = html.escape(str(part.get("label") or "nincs címke"))
-                size = html.escape(devices.human_size(int(part.get("size") or 0)))
-                mounts = part.get("mountpoints") or []
-                if isinstance(mounts, str):
-                    mounts = [mounts]
-                mount_text = ", ".join(str(item) for item in mounts if item) or "nincs csatolva"
-                mount_text = html.escape(mount_text)
-                rows.append(
-                    f"<b>{number}. {path}</b><br>"
-                    f"Fájlrendszer: {fs}<br>"
-                    f"Címke: {label}<br>"
-                    f"Méret: {size}<br>"
-                    f"Csatolás: {mount_text}"
-                )
-            tooltip = "<b>Partíció információk</b><br><br>" + "<br><br>".join(rows)
-
-        self.partition_info_button.setEnabled(True)
-        self.partition_info_button.setToolTip(tooltip)
-        self.partition_info_button.setToolTipDuration(15000)
 
     
     def select_mode(self, mode: str) -> None:
@@ -1696,13 +1403,13 @@ class MainWindow(QMainWindow):
         if image.suffix.lower() not in {".iso", ".img", ".bin", ".raw"}:
             QMessageBox.warning(self, "Nem támogatott formátum", "Ebben a változatban ISO, IMG, BIN és RAW fájl használható.")
             return
-        if not self.current_device:
+        if not self.device_controller.current_device:
             QMessageBox.warning(self, "Nincs USB-meghajtó", "Csatlakoztass és válassz ki egy USB-meghajtót.")
             return
 
         worker_mode = self.selected_worker_mode()
         mode = "raw" if worker_mode == "raw" else "windows"
-        device = self.current_device
+        device = self.device_controller.current_device
         if device.get("unsafe_reason"):
             QMessageBox.critical(self, "Védett meghajtó", str(device["unsafe_reason"]))
             return
@@ -1826,7 +1533,7 @@ class MainWindow(QMainWindow):
         # The device list keeps refreshing behind a modal dialog: write only if
         # the confirmed drive is still the selected one, in the same plug-in
         # session (the worker checks its identity again before wiping).
-        if not devices.same_device_still_present(device, self.current_device):
+        if not devices.same_device_still_present(device, self.device_controller.current_device):
             QMessageBox.warning(
                 self, texts.gui_text("gui.device.changed_title"), texts.gui_text("gui.device.changed_during_confirmation")
             )
@@ -1869,8 +1576,7 @@ class MainWindow(QMainWindow):
         ]
         self.record_operation_start(worker_mode, image, device)
         # A new operation ends the lost/reselected notice in the status line.
-        self._device_notice = ""
-        self._device_status_shown = False
+        self.device_controller.forget_notice()
 
         self.progress.setValue(0)
         self.log.clear()
@@ -2253,11 +1959,11 @@ class MainWindow(QMainWindow):
             for child in node.get("children") or []:
                 walk(child)
 
-        for node in self._lsblk_devices:
+        for node in self.device_controller.lsblk_devices:
             walk(node)
         target = None
-        if self.current_device:
-            device = self.current_device
+        if self.device_controller.current_device:
+            device = self.device_controller.current_device
             ids += [str(device.get(key) or "") for key in ("by_id", "model_display", "serial_display")]
             target = diagnostics.TargetInfo(
                 size_bytes=int(device.get("size") or 0),
@@ -2308,11 +2014,8 @@ class MainWindow(QMainWindow):
         self.diagnostics_button.setEnabled(self.process is None)
 
     def set_busy(self, busy: bool) -> None:
-        if busy and self._lsblk_request_active:
-            self.lsblk_timeout_timer.stop()
-            self._lsblk_request_active = False
-            if self.lsblk_process.state() != QProcess.ProcessState.NotRunning:
-                self.lsblk_process.kill()
+        if busy:
+            self.device_controller.abort_refresh()
         self._busy = busy
         self.update_start_enabled()
         self.cancel_button.setEnabled(busy)
@@ -2327,7 +2030,7 @@ class MainWindow(QMainWindow):
             self.update_boot_mode_controls()
         self.iso_edit.setEnabled(not busy)
         self.diagnostics_button.setEnabled(not busy)
-        self.refresh_button.setEnabled(not busy and not self._lsblk_request_active)
+        self.refresh_button.setEnabled(not busy and not self.device_controller.refresh_in_progress())
         if not busy:
             self.refresh_timer.start()
         else:
@@ -2338,15 +2041,9 @@ def shutdown_window(window: MainWindow) -> None:
     """Destroy the GUI object tree before PySide's interpreter-exit cleanup."""
     window.refresh_timer.stop()
     window.elapsed_timer.stop()
-    window.lsblk_timeout_timer.stop()
-
-    # Device discovery is non-destructive and may still be running if the
-    # window is closed immediately after startup. Reap it before deleting its
-    # owning MainWindow; the privileged writer is governed by closeEvent's
-    # cooperative-cancellation flow and is deliberately not force-killed here.
-    if window.lsblk_process.state() != QProcess.ProcessState.NotRunning:
-        window.lsblk_process.kill()
-        window.lsblk_process.waitForFinished(1000)
+    # The device controller stops its lsblk timeout and reaps a running
+    # query (in this order, as before T3b).
+    window.device_controller.shutdown()
 
     # The diagnostics collector only runs version commands with a timeout
     # each; let it end before its parent window goes.

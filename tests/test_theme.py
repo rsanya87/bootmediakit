@@ -372,7 +372,7 @@ class ThemeSwitchMatrixTests(QtAppMixin, unittest.TestCase):
         controller.apply()
         window = gui.MainWindow(controller)
         window.refresh_timer.stop()
-        window.lsblk_timeout_timer.stop()
+        window.device_controller.lsblk_timeout_timer.stop()
         window.resize(1000, 700)
         window.show()
         for _ in range(5):
@@ -581,7 +581,7 @@ class WindowThemeTests(QtAppMixin, unittest.TestCase):
             if isValid(window):
                 window.close()
                 window.refresh_timer.stop()
-                window.lsblk_timeout_timer.stop()
+                window.device_controller.lsblk_timeout_timer.stop()
                 window.deleteLater()
                 QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
                 QApplication.processEvents()

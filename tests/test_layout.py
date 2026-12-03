@@ -118,16 +118,16 @@ LONG_DEVICE_LABEL = "Very Long Vendor Model Name USB 3.2 Flash Drive, 14.5 GiB"
 def apply_device_notice(window, notice):
     """Show a target-selection notice without any device (the combo stays
     empty, so its placeholder is shown as well)."""
-    window._lost_device = None if notice == "reselected" else {"key": None, "label": LONG_DEVICE_LABEL}
-    window._device_notice = notice
-    window.device_changed(-1)
+    window.device_controller._lost_device = None if notice == "reselected" else {"key": None, "label": LONG_DEVICE_LABEL}
+    window.device_controller._device_notice = notice
+    window.device_controller.device_changed(-1)
     if notice == "reselected":
         # The reselected notice is shown with a selected drive; only its
         # status text matters for the layout.
-        window._device_status_shown = True
+        window.device_controller._device_status_shown = True
         window.status_label.setText(texts.gui_text("gui.device.reselected"))
     else:
-        window.show_device_notice()
+        window.device_controller.show_device_notice()
 
 
 # Buttons whose style sheet draws the text bold while the size hint is
@@ -252,14 +252,14 @@ class LayoutTestCase(unittest.TestCase):
         # QProcess.start is patched, so lsblk never answers: without this the
         # 5 s lsblk timeout opens a modal warning in long test runs.
         window.refresh_timer.stop()
-        window.lsblk_timeout_timer.stop()
+        window.device_controller.lsblk_timeout_timer.stop()
         window.show()
 
         def dispose():
             if isValid(window):
                 window.close()
                 window.refresh_timer.stop()
-                window.lsblk_timeout_timer.stop()
+                window.device_controller.lsblk_timeout_timer.stop()
                 window.deleteLater()
                 QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
                 QApplication.processEvents()

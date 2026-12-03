@@ -269,7 +269,7 @@ class GuiIgnoresIdentifierTests(unittest.TestCase):
             with patch.object(QProcess, "start"):
                 window = gui.MainWindow()
             window.refresh_timer.stop()
-            window.lsblk_timeout_timer.stop()
+            window.device_controller.lsblk_timeout_timer.stop()
             try:
                 for event in events:
                     if not with_ids:

@@ -145,7 +145,7 @@ class TerminalInterruptPathTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
         window = gui.MainWindow()
         window.refresh_timer.stop()
-        window.lsblk_timeout_timer.stop()
+        window.device_controller.lsblk_timeout_timer.stop()
         self.addCleanup(window.deleteLater)
         return gui, window
 
