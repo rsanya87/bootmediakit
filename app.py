@@ -208,6 +208,76 @@ class MainWindow(QMainWindow):
         )
         root_layout.setSpacing(7)
 
+        self._build_header(root_layout)
+        image_layout = self._build_image_card()
+        device_layout = self._build_device_card()
+        mode_layout = self._build_mode_card()
+        progress_layout = self._build_progress_card()
+        self._build_card_grid(root_layout, image_layout, device_layout, mode_layout, progress_layout)
+        self._build_footer(root_layout)
+
+        # Keep content inside the viewport; long ISO metadata wraps in its card.
+        root.setMinimumWidth(0)
+        root.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        scroll_area = QScrollArea()
+        scroll_area.setWidgetResizable(True)
+        scroll_area.setFrameShape(QFrame.Shape.NoFrame)
+        scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        scroll_area.setWidget(root)
+        self.setCentralWidget(scroll_area)
+        self.scroll_area = scroll_area
+        self.theme.changed.connect(self.apply_style)
+        self.apply_style()
+        self._layout_timer = QTimer(self)
+        self._layout_timer.setSingleShot(True)
+        self._layout_timer.setInterval(0)
+        self._layout_timer.timeout.connect(self.update_layout_profile)
+        self._measure_timer = QTimer(self)
+        self._measure_timer.setSingleShot(True)
+        self._measure_timer.setInterval(0)
+        self._measure_timer.timeout.connect(self.measure_layout_profiles)
+        self.measure_layout_profiles()
+        self._own_resize = False
+        self._interrupt_requested = False
+        self._interrupt_handled = False
+        self._last_target_state = ""
+        # Diagnostics (T3): the last lsblk answer, the last operation, and the
+        # identifying values seen at its start; the report never shows them,
+        # they only feed its filter (diagnostics.py).
+        self._lsblk_devices: list[dict[str, Any]] = []
+        self._diag_operation = diagnostics.OperationInfo()
+        self._diag_events: deque[tuple[str, int | None]] = deque(maxlen=diagnostics.MAX_EVENTS)
+        self._diag_snapshot: dict[str, list[str]] = {"image": [], "devices": [], "ids": [], "mounts": []}
+        self._diagnostics_dialog: dialogs.DiagnosticsDialog | None = None
+        # Target selection (the item after T3): what was lost, which notice
+        # is shown, and how many writable drives the last list had (an
+        # automatic choice is made only when the first one appears).
+        self._lost_device: dict[str, Any] | None = None
+        self._device_notice = ""
+        self._safe_device_count = 0
+        self._device_status_shown = False
+        self._operation_target_path = ""
+        self._busy = False
+        self._notice_layout_shown = False
+        # No drive is selected until the first device list arrives.
+        self.update_start_enabled()
+        self._diagnostics_collector: dialogs.DiagnosticsCollector | None = None
+        self._interrupted_operation = False
+        self._size_guard_corrections = 0
+        self._size_guard_timer = QTimer(self)
+        self._size_guard_timer.setSingleShot(True)
+        self._size_guard_timer.timeout.connect(self.stop_size_guard)
+        self.setup_initial_geometry()
+        self._watched_screen = None
+        self.refresh_timer = QTimer(self)
+        self.refresh_timer.setInterval(5000)
+        self.refresh_timer.timeout.connect(self.refresh_devices_silently)
+        self.refresh_timer.start()
+        self.refresh_devices()
+
+    def _build_header(self, root_layout: QVBoxLayout) -> None:
+        """Title, version, theme button and the warning panel."""
         header = QHBoxLayout()
         title_block = QVBoxLayout()
         title = QLabel("BootMediaKit")
@@ -273,6 +343,8 @@ class MainWindow(QMainWindow):
         self._warning_layout = warning_layout
         root_layout.addWidget(warning)
 
+    def _build_image_card(self) -> QVBoxLayout:
+        """Card 1: the source image."""
         # Image selection
         image_card = QFrame()
         image_card.setObjectName("panel")
@@ -322,7 +394,10 @@ class MainWindow(QMainWindow):
         # layout would ignore the word-wrapping hint's height for width.)
         image_layout.addStretch(1)
         self.image_card = image_card
+        return image_layout
 
+    def _build_device_card(self) -> QVBoxLayout:
+        """Card 2: the target drive."""
         # Device selection
         device_card = QFrame()
         device_card.setObjectName("panel")
@@ -392,7 +467,10 @@ class MainWindow(QMainWindow):
         partition_info_row.addStretch(1)
         device_layout.addLayout(partition_info_row)
         self.device_card = device_card
+        return device_layout
 
+    def _build_mode_card(self) -> QVBoxLayout:
+        """Card 3: the write mode, the boot mode and the verify option."""
         # Mode selection
         mode_card = QFrame()
         mode_card.setObjectName("panel")
@@ -496,7 +574,10 @@ class MainWindow(QMainWindow):
         mode_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.mode_card = mode_card
         self.update_boot_mode_controls()
+        return mode_layout
 
+    def _build_progress_card(self) -> QVBoxLayout:
+        """Card 4: status, progress bar and log."""
         # Progress / log
         progress_card = QFrame()
         progress_card.setObjectName("panel")
@@ -565,6 +646,17 @@ class MainWindow(QMainWindow):
         self.log.setPlaceholderText("A műveletek és az ellenőrzés részletei itt jelennek meg.")
         progress_layout.addWidget(self.log)
         self.progress_card = progress_card
+        return progress_layout
+
+    def _build_card_grid(
+        self,
+        root_layout: QVBoxLayout,
+        image_layout: QVBoxLayout,
+        device_layout: QVBoxLayout,
+        mode_layout: QVBoxLayout,
+        progress_layout: QVBoxLayout,
+    ) -> None:
+        """The grid that holds the four cards (one or two columns)."""
         self._card_layouts = (image_layout, device_layout, mode_layout, progress_layout)
         # The four cards sit in a grid: one column on tall screens, two
         # columns (settings left, progress and log right) on short ones.
@@ -581,6 +673,8 @@ class MainWindow(QMainWindow):
         self.right_column_layout.setContentsMargins(0, 0, 0, 0)
         root_layout.addWidget(self.cards_widget, 1)
 
+    def _build_footer(self, root_layout: QVBoxLayout) -> None:
+        """About line, Cancel and Start buttons."""
         footer = QHBoxLayout()
         self.about_label = widgets.ElidedLabel("Linux • helyi, nyílt forráskódú projekt")
         self.about_label.setObjectName("muted")
@@ -599,66 +693,6 @@ class MainWindow(QMainWindow):
         footer.addWidget(self.cancel_button)
         footer.addWidget(self.start_button)
         root_layout.addLayout(footer)
-
-        # Keep content inside the viewport; long ISO metadata wraps in its card.
-        root.setMinimumWidth(0)
-        root.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        scroll_area = QScrollArea()
-        scroll_area.setWidgetResizable(True)
-        scroll_area.setFrameShape(QFrame.Shape.NoFrame)
-        scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        scroll_area.setWidget(root)
-        self.setCentralWidget(scroll_area)
-        self.scroll_area = scroll_area
-        self.theme.changed.connect(self.apply_style)
-        self.apply_style()
-        self._layout_timer = QTimer(self)
-        self._layout_timer.setSingleShot(True)
-        self._layout_timer.setInterval(0)
-        self._layout_timer.timeout.connect(self.update_layout_profile)
-        self._measure_timer = QTimer(self)
-        self._measure_timer.setSingleShot(True)
-        self._measure_timer.setInterval(0)
-        self._measure_timer.timeout.connect(self.measure_layout_profiles)
-        self.measure_layout_profiles()
-        self._own_resize = False
-        self._interrupt_requested = False
-        self._interrupt_handled = False
-        self._last_target_state = ""
-        # Diagnostics (T3): the last lsblk answer, the last operation, and the
-        # identifying values seen at its start; the report never shows them,
-        # they only feed its filter (diagnostics.py).
-        self._lsblk_devices: list[dict[str, Any]] = []
-        self._diag_operation = diagnostics.OperationInfo()
-        self._diag_events: deque[tuple[str, int | None]] = deque(maxlen=diagnostics.MAX_EVENTS)
-        self._diag_snapshot: dict[str, list[str]] = {"image": [], "devices": [], "ids": [], "mounts": []}
-        self._diagnostics_dialog: dialogs.DiagnosticsDialog | None = None
-        # Target selection (the item after T3): what was lost, which notice
-        # is shown, and how many writable drives the last list had (an
-        # automatic choice is made only when the first one appears).
-        self._lost_device: dict[str, Any] | None = None
-        self._device_notice = ""
-        self._safe_device_count = 0
-        self._device_status_shown = False
-        self._operation_target_path = ""
-        self._busy = False
-        self._notice_layout_shown = False
-        # No drive is selected until the first device list arrives.
-        self.update_start_enabled()
-        self._diagnostics_collector: dialogs.DiagnosticsCollector | None = None
-        self._interrupted_operation = False
-        self._size_guard_corrections = 0
-        self._size_guard_timer = QTimer(self)
-        self._size_guard_timer.setSingleShot(True)
-        self._size_guard_timer.timeout.connect(self.stop_size_guard)
-        self.setup_initial_geometry()
-        self._watched_screen = None
-        self.refresh_timer = QTimer(self)
-        self.refresh_timer.setInterval(5000)
-        self.refresh_timer.timeout.connect(self.refresh_devices_silently)
-        self.refresh_timer.start()
-        self.refresh_devices()
 
     # -- responsive layout (T3, layout work) ---------------------------------
     def available_area(self) -> tuple[int, int, int, int]:
