@@ -168,6 +168,10 @@ class OperationController(QObject):
         """Start the privileged worker for a checked and confirmed request
         (the window's start_operation checks the image, the mode and the
         drive and asks for the confirmations first)."""
+        if self.process is not None:
+            # A running operation is never replaced (T4-fix, B1): a second
+            # privileged worker for the same target must not start.
+            return
         if not PRIVILEGED_WRAPPER.is_file():
             QMessageBox.critical(
                 self.host,
@@ -211,6 +215,10 @@ class OperationController(QObject):
         self.log.clear()
         self.status_label.setText("Rendszergazdai jogosultság kérése…")
         self.host.set_status_state("progress")
+        # The window is busy from here until the end (T4-fix, B1): a drive
+        # query still running is stopped and its late reply is ignored, and
+        # nothing can enable Start again while the worker runs.
+        self.host.set_busy(True)
         self.start_button.setEnabled(False)
         self.cancel_button.setEnabled(True)
         self.refresh_button.setEnabled(False)

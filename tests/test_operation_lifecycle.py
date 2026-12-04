@@ -1,8 +1,12 @@
-"""The life of a write operation, as the released program has it (T4 characterization).
+"""The life of a write operation (T4 characterization) and the B1 contract (T4-fix).
 
 Written before the operation code moved out of the main window, and kept
-byte for byte unchanged by the move: the same file is green on the released
-code (the base of the split, docs/progress.md), before and after T4. A
+byte for byte unchanged by the move: the same file was green on the released
+code (the base of the split, docs/progress.md), before and after T4. The
+T4-fix changed it on purpose, in two places only: the window is busy exactly
+while an operation's process exists (the released code never set the busy
+flag, B1), and OperationContractTests holds the fix: no Start button and no
+second worker during an operation. Both fail on the released code. A
 harmless fake worker (a Python child that echoes every stdin line to its
 stderr) stands in for pkexec and the worker; the production code only builds
 the QProcess (QProcess.start is patched), and the test starts it.
@@ -21,6 +25,7 @@ root, no pkexec, no device.
 """
 
 import importlib
+import json
 import os
 import shutil
 import signal
@@ -199,7 +204,7 @@ class OperationHarness(unittest.TestCase):
         impossible = {
             "handled without request": s["interrupt_handled"] and not s["interrupt_requested"],
             "clock without process": s["elapsed_timer"] and not s["process"],
-            "busy flag set": s["busy"],
+            "busy without an operation, or an operation without busy": s["busy"] != s["process"],
             "closing without cancel request": s["close_after"] and s["process"] and not cancel_requested,
             "cancelled without closing event": s["cancelled"] and not s["final_event"],
         }
@@ -453,6 +458,70 @@ class OperationCharacterizationTests(OperationHarness):
         self.assertEqual(self.window.cancel_button.text(), "Megszakítás folyamatban…")
         self.assertFalse(self.window.cancel_button.isEnabled())
         self.assertTrue(self.window.isVisible())
+
+
+LATE_DISK = {"path": "/nonexistent/bmk-test/sdz", "name": "sdz", "type": "disk", "size": 16 * 1024**3,
+             "model": "Test", "vendor": "", "serial": "S1", "wwn": None, "tran": "usb", "rm": True,
+             "ro": False, "maj:min": "0:0", "children": []}
+
+
+class OperationContractTests(OperationHarness):
+    """B1 (T4-fix): an operation can never be joined by a second worker."""
+
+    def answer_lsblk(self, delay=0.0):
+        """Let the drive query's process run: a child that prints one disk."""
+        lsblk = drives(self.window).lsblk_process
+        lsblk.setProgram(sys.executable)
+        lsblk.setArguments(["-I", "-c", "import sys, time; time.sleep(float(sys.argv[2])); print(sys.argv[1])",
+                            json.dumps({"blockdevices": [LATE_DISK]}), str(delay)])
+        self.children.append(lsblk)
+        REAL_START(lsblk)
+        return lsblk
+
+    def test_contract_no_start_button_during_an_operation(self):
+        """An lsblk reply that was in flight at the start arrives during the operation."""
+        drv = drives(self.window)
+        self.assertTrue(drv._lsblk_request_active)  # the constructor's query, never answered
+        first = self.start("running")
+        self.spin_until(lambda: operation(self.window)._worker_started, "worker_started")
+        self.assertFalse(self.window.start_button.isEnabled())
+        lsblk = self.answer_lsblk()
+        # Wait for the reply itself: the fix ends the request at the start.
+        self.spin_until(lambda: lsblk.state() == QProcess.ProcessState.NotRunning, "the lsblk reply")
+        self.spin_queue()
+        self.assertIs(operation(self.window).process, first)
+        self.assertFalse(self.window.start_button.isEnabled())
+
+    def test_contract_start_does_not_replace_a_running_operation(self):
+        """The controller's own guard: the button state is not the safety boundary."""
+        first = self.start("running")
+        self.spin_until(lambda: operation(self.window)._worker_started, "worker_started")
+        before = self.observe()
+        with patch.object(wrapper_owner(), "PRIVILEGED_WRAPPER", self.wrapper), patch.object(
+            shutil, "which", return_value="/usr/bin/pkexec"
+        ):
+            operation(self.window).start("raw", Path(self.window.iso_edit.text()),
+                                         dict(drives(self.window).current_device))
+        self.assertIs(operation(self.window).process, first)
+        self.assertEqual(self.started, [])
+        self.assertEqual(first.state(), QProcess.ProcessState.Running)
+        self.assertEqual(self.observe(), before)
+
+    def test_contract_a_running_drive_query_ends_at_the_start(self):
+        """A query running at the start is stopped; its end is no error and changes nothing."""
+        drv = drives(self.window)
+        lsblk = self.answer_lsblk(delay=30)
+        self.spin_until(lambda: lsblk.state() == QProcess.ProcessState.Running, "the lsblk child")
+        items = self.window.device_combo.count()
+        self.start("running")
+        self.assertFalse(drv.refresh_in_progress())
+        self.assertFalse(self.window.refresh_timer.isActive())
+        self.spin_until(lambda: lsblk.state() == QProcess.ProcessState.NotRunning, "the stopped lsblk")
+        self.spin_queue()
+        self.assertEqual(self.dialogs, [])
+        self.assertNotIn("lsblk", self.log())
+        self.assertEqual(self.window.device_combo.count(), items)
+        self.assertFalse(self.window.start_button.isEnabled())
 
 
 if __name__ == "__main__":

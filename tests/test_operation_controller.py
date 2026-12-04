@@ -210,10 +210,33 @@ class OperationControllerTests(unittest.TestCase):
         self.assertIs(process.parent(), self.op)
         self.assertEqual(process.program(), "/usr/bin/pkexec")
         self.assertEqual(process.arguments()[:5], [wrapper, "raw", str(Path(wrapper).resolve()), DEVICE["by_id"], "0"])
-        self.assertEqual(self.host.calls, [("set_status_state", "progress")])
+        self.assertEqual(self.host.calls, [("set_status_state", "progress"), ("set_busy", True)])
         self.assertEqual(self.drives.forgotten, 1)
         self.assertFalse(self.op.start_button.isEnabled())
         self.assertTrue(self.op.cancel_button.isEnabled())
+
+    def test_start_with_a_running_process_does_nothing(self):
+        """T4-fix (B1): a running operation's process is never replaced."""
+        running = QProcess(self.op)
+        self.op.process = running
+        self.op.status_label.setText("running")
+        self.op.log.appendPlainText("worker line")
+        diag = self.op.diag_operation
+        self.op.start_button.setEnabled(True)
+        handle, wrapper = tempfile.mkstemp(prefix="bootmediakit-worker-")
+        os.close(handle)
+        self.addCleanup(os.unlink, wrapper)
+        with patch.object(operation_controller, "PRIVILEGED_WRAPPER", Path(wrapper)), \
+                patch.object(shutil, "which", return_value="/usr/bin/pkexec"):
+            self.op.start("raw", Path(wrapper), dict(DEVICE))
+        self.assertIs(self.op.process, running)
+        self.start.assert_not_called()
+        self.assertEqual(self.host.calls, [])
+        self.assertEqual(self.drives.forgotten, 0)
+        self.assertEqual(self.op.status_label.text(), "running")
+        self.assertIn("worker line", self.op.log.toPlainText())
+        self.assertTrue(self.op.start_button.isEnabled())
+        self.assertIs(self.op.diag_operation, diag)
 
 
 class OperationControllerWiringTests(unittest.TestCase):
