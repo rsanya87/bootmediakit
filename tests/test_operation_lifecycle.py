@@ -22,6 +22,7 @@ root, no pkexec, no device.
 
 import importlib
 import os
+import shutil
 import signal
 import sys
 import tempfile
@@ -212,7 +213,7 @@ class OperationHarness(unittest.TestCase):
 
     def start(self, mode, program=None):
         with patch.object(wrapper_owner(), "PRIVILEGED_WRAPPER", self.wrapper), patch.object(
-            gui.shutil, "which", return_value="/usr/bin/pkexec"
+            shutil, "which", return_value="/usr/bin/pkexec"
         ):
             self.window.start_operation()
         proc = operation(self.window).process
