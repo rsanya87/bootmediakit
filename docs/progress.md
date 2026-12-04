@@ -25,8 +25,8 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 
 - [x] T2. Állapotfüggetlen részek kiemelése az `app.py`-ból *(2026-12-02: `a0f00fe`, `44dbad6`, `8411cc1`, `9eefcd4`, `a9930a2`; a kapuk lent, „T2 – kapuk commitonként”)*
 - [x] T3. A `MainWindow` felépítésének szétszedése és a meghajtókezelő vezérlő *(2026-12-03: `6ca258d`, `72fdeb8`, `147d659`; a kapuk és a mérés lent, „T3 – kapuk commitonként”; CI `47146259171` zöld; a gazda root-köre a `c02965c`-n 15/15 OK, 13.673 s)*
-- [x] T4. A műveletvezérlő (worker-folyamat, megszakítás, ablakbezárás) *(2026-12-04: `97d9b20`, `8f8d9bf`, `d6573b8`; a kapuk és a mérés lent, „T4 – kapuk commitonként”; a CI és a gazda root-köre a push után)*
-- [ ] T4-fix. A B1 javítása: művelet közben a Start gomb újra aktív lehet (egy úton lévő lsblk-válasz), és egy második privilegizált worker indulhat ugyanarra a célra *(új tétel, a gazda döntése 2026-12-03; magas prioritású adatbiztonsági hiba, a v0.6.0-ban is megvan; a T4 után, a T5 előtt; saját terv a gazda jóváhagyására, a szerződés-teszt a javítás előtt piros, utána zöld; a worker, a writerek és a golden fájlok nem érhetők; ez a 0.6.5 egyetlen szándékos viselkedésváltozása)*
+- [x] T4. A műveletvezérlő (worker-folyamat, megszakítás, ablakbezárás) *(2026-12-04: `97d9b20`, `8f8d9bf`, `d6573b8`; a kapuk és a mérés lent, „T4 – kapuk commitonként”; CI `47377178863` zöld; a gazda root-köre a `450a4a4`-en 15/15 OK, 15.257 s)*
+- [x] T4-fix. A B1 javítása: művelet közben a Start gomb újra aktív lehet (egy úton lévő lsblk-válasz), és egy második privilegizált worker indulhat ugyanarra a célra *(2026-12-04: `f7fe02a`; a kapuk és a mérés lent, „T4-fix – kapuk”; a CI és a gazda root-köre a push után. Új tétel, a gazda döntése 2026-12-03; magas prioritású adatbiztonsági hiba, a v0.6.0-ban is megvan; a T4 után, a T5 előtt; saját terv a gazda jóváhagyására, a szerződés-teszt a javítás előtt piros, utána zöld; a worker, a writerek és a golden fájlok nem érhetők; ez a 0.6.5 egyetlen szándékos viselkedésváltozása)*
 - [ ] T5. GUI-szakaszkapu: automatizált, pillanatkép, fizikai (R1–R4), DE-mátrix, kiadási pont döntése
 
 **C. szakasz – worker** *(csak ha a T6 kapu O2-t hagy jóvá)*
@@ -217,6 +217,29 @@ Minden G5-futásban: 98 cél, besorolatlan nincs, megkerült patch és eszközs�
 *G5 a T4-ben:* új patch-cél nincs; az áthelyezett `PRIVILEGED_WRAPPER` új kulcsa (`bmk_gui.operation_controller.PRIVILEGED_WRAPPER`) a régi besorolását kapta (1. osztály, K1a), a `not_audited` `_send_cancel_request`-bejegyzése a vezérlő példányára áll (a terv szerint).
 
 *Méret:* az `app.py` 2103 sorról 1723-ra; a `bmk_gui/operation_controller.py` 531 sor.
+
+**T4-fix – kapuk (2026-12-04, Claude Code, a fejlesztői gépen).** A gazda által jóváhagyott terv (2026-12-04, hét döntés) szerint, egy `fix:` commit (`f7fe02a`). A hiba a `450a4a4`-en mérve: az indítás kézzel tiltotta a vezérlőket, a `set_busy(True)` nem hívódott (a vége a `set_busy(False)`-t már hívta), ezért a `_busy` hamis maradt, és egy indításkor úton lévő lsblk-válasz a művelet alatt újra engedélyezte a Startot; újabb kattintás és két megerősítés után második `QProcess` indult, miközben az első futott.
+
+*A javítás, két szint az `OperationController.start()`-ban:* (1) a wrapper- és pkexec-ellenőrzés után, a `set_status_state("progress")` és a kézi tiltás között `self.host.set_busy(True)`, ugyanabban a szinkron hívásban, mint a folyamat létrehozása és indítása: a futó meghajtó-lekérdezés leáll, a késői válasza nem dolgozódik fel, a `refresh_timer` áll, a Start a végéig tiltva; (2) a `start()` elején, ha már létezik folyamat, a hívás változtatás nélkül visszatér (a gomb állapota nem biztonsági határ). A kézi tiltó sorok maradtak; új szöveg nincs; az `app.py`, a worker, a writerek, a golden fájlok és a `version.py` változatlan.
+
+| Kapu | Eredmény |
+|---|---|
+| Ellenőrzőkör | 592 OK |
+| G1 (forrás / gyűjtött, + integráció) | 588 / 592, + 15 (+4: három szerződés-teszt és egy egységteszt) |
+| G2–G4 | 6 sha256 egyezik; 46 / 42; 230 (76 `tr`), 142 nélküle, lista 142 / 145 |
+| G5 | 49/49, 101 cél, besorolatlan nincs; a 13 korábbi és a 3 új jóváhagyott partial-scope tétel (16/16), más eltérés nincs |
+| G6 | azonos (a „foglalt” kép eddig is `set_busy(True)`-val készült) |
+| Piros előtte | a commit két tesztfájlja a `450a4a4` kódján: pontosan 18 bukás (3 szerződés-teszt, az új egységteszt, a `test_start_builds_the_privileged_process` és a 13 indító karakterizációs teszt), minden más zöld |
+| Mutáció | a védőág nélkül 2 bukás (a közvetlen `start()` szerződés-tesztje és az egységteszt); a `set_busy(True)` nélkül 17 |
+| Diff-korlát | pontosan a hat tervezett fájl; az `operation_controller.py`-ban csak a két beszúrt blokk, a helyén; négy negatív kontroll piros |
+
+*A mérés (munkaterületi szkriptek, valódi worker, pkexec és lsblk nélkül):*
+- **Vezérlők a művelet alatt:** foglalt, a `refresh_timer` áll, nincs lekérdezés; aktív csak a Megszakítás és az ellenőrzés jelölőnégyzete (az utóbbi eddig is; az értékét csak az indítás olvassa). Az úton lévő lsblk-válasz után ugyanez; a Start-kattintás és a közvetlen `start()` ugyanazt a folyamatot hagyja, új indítás nincs. A vége után a Start újra aktív, a `refresh_timer` fut.
+- **A T4 B1-mérése** (`m_start_during_op`): a művelet alatt és a válasz után `busy True`, a Start tiltva, a második kattintás elmarad. Ez a szkript a kérés jelzőjére vár, amelyet a javítás rögtön töröl; a kötelező mérés ezért az lsblk-folyamat végére váró új szkript.
+- **Ablaktörlés futó workerrel (B4):** azonos a `450a4a4`-gyel (slot-sorrend, egy elnyelt `RuntimeError`).
+- **A B2 valós útjai** (reviewer b): 11 eset friss ablakban, ártalmatlan gyermekfolyamattal (siker, worker-hiba, pkexec 126, Crashed, FailedToStart, megszakítás, dupla megszakítás, ablakbezárás, kétszeri bezárás, terminál-SIGINT, a B1 útja). A `450a4a4`-en csak a B1 útján volt két lezárás (két folyamat, két `finished`); a javítás után minden mért valódi úton pontosan egy, a többi eset kimenete betűre azonos. Az `operation_finished` szintetikusan (közvetlen második hívás, ugyanannak a folyamatnak ismételt `finished`-je) továbbra sem idempotens; valódi pkexeccel és workerrel nem mérve.
+
+*Tesztek:* `OperationContractTests` a `tests/test_operation_lifecycle.py`-ban (az úton lévő lsblk-válasz nem teszi aktívvá a Startot; a vezérlő második indítása nem írja felül a futó workert; az indításkor futó lekérdezés hiba és új lista nélkül leáll), és `test_start_with_a_running_process_does_nothing` a `tests/test_operation_controller.py`-ban. Szándékosan változott: a karakterizáció lehetetlen kombinációja („foglalt jelző beállítva” → „foglalt művelet nélkül, vagy művelet foglaltság nélkül”; a 13 indító teszt saját elvárásai nem változtak), a `test_start_builds_the_privileged_process` elvárt gazdahívásai (+ `set_busy(True)`), a lifecycle-fájl fejkommentje és a `docs/TESTING.md`/`.hu.md` leírása. Változatlan: a B2, B3 és B5 karakterizációs elvárásai.
 
 **Tesztfelület-leltár – összesítés (H2, H3, H12, K1), a munkaleírás grep-alapú számaival összevetve.** Egy hívás egy `patch`/`patch.object` hívás a forrásban; a ciklusban több nevet patch-elő hívás egy hívás, de minden neve külön cél.
 
@@ -485,6 +508,12 @@ Minden G5-futásban: 98 cél, besorolatlan nincs, megkerült patch és eszközs�
   - A `patch_audit` (G5) 13 új partial-scope tételt ad a `shutil.which` célra, a `tests/test_operation_lifecycle.py` 13 tesztjében (mindegyik, amely műveletet indít). Ok: a `setUp`-ban a `MainWindow()` konstruktora a `bios_grub_available()`-en át `which("grub-install")`-t hív, a teszt `start()` körüli patch-én kívül; ez PATH-keresés, folyamat és eszköz nélkül. A patch kiterjesztése nem hatna, mert a `bios_grub_available` alapértelmezett argumentuma az importkor rögzül. A terv „0 partial-találat” állítása a rögzítő menetre vonatkozott. A kapu pontosan ezt a 13 teszt × cél párt fogadja el (munkaterületi lista); minden más új tétel megállás.
   - A karakterizáció a `shutil.which`-et eredetileg az `app` modulon át (`gui.shutil`) patch-elte; a refaktor után az `app.py` nem használja a `shutil`-t. Egy külön `test:` commit (`8f8d9bf`) a refaktor előtt a `shutil` modult patch-elteti közvetlenül (más nem változott); így az `app.py`-ból kikerülhetett az import, és a fájl a refaktor előtt és után bájtra azonos.
   - Ablaktörlés futó workerrel (B4): a refaktor után a stderr-ben eggyel kevesebb elnyelt `RuntimeError` van (a refaktor előtt kettő: `LogView already deleted` a `process_error`-ban és `QProcess already deleted` az `operation_finished` olvasásában; utána csak az utóbbi). Ok: a vezérlő az ablak gyermeklistájában a `QScrollArea` előtt van, ezért a `QProcess` a widgetek előtt szűnik meg, és a félig törölt ablakon lefutó `process_error` naplósora még élő `LogView`-ba kerül. A terv 4.C pontja ennek a fordítottját jósolta, ez a jóslat volt pontatlan. A slot-sorrend azonos, futó gyerek nem marad; viselkedést nem javítunk.
+- **T4-fix (a gazda döntései, 2026-12-04):**
+  - A 0.6.5 egyetlen szándékos viselkedésváltozása: írás közben a Start nem válhat újra aktívvá, és nem indulhat második worker; a Diagnosztika gomb írás közben tiltva (eddig aktív volt, de kattintásra nem történt semmi); az indításkor futó meghajtó-lekérdezés leáll, a lista a művelet végén frissül (ahogy eddig). A vezérlő védőága csendes, új szöveg nincs.
+  - A `patch_audit` (G5) 3 további partial-scope `shutil.which` tétele a három szerződés-tesztben, ugyanazzal az okkal, mint a T4 13 tétele; az elfogadott lista név szerint 16 pár, minden más új tétel megállás.
+  - Egy `fix:` commit a kóddal és a tesztekkel; az „előtte piros” állapotot a kapu igazolta a `450a4a4` kódján.
+  - B2: a) változat, nem változik (lásd „Későbbre halasztva”).
+  - CHANGELOG: a javítás viselkedésváltozás, ezért a D3 kivétele nem vonatkozik rá; az `Unreleased` rész egy angol „Fix:” sort kapott.
 - **CHANGELOG (a gazda döntése, 2026-12-01, D3):** feladatonkénti `Unreleased`-sor helyett egyetlen kiadási sor; a munkaterületi útmutató ide vonatkozó sora a gazda jóváhagyásával módosul.
 
 ### Fizikai és kézi tesztek (a gazda végzi, eldobható adathordozón; csak az ő visszajelzése alapján pipálva)
@@ -510,7 +539,7 @@ A kötelező REGRESSION_CHECKLIST-pontok szűkítése a kiadás előtt a megszok
 - [ ] Worker-bontás esetén: R5–R9 a gazdától, az önellenőrzés negatív tesztjei zöldek, az INVARIANTS B2 a gazda jóváhagyott szövegével.
 - [ ] A CI zöld, a root-integrációs készlet kihagyás nélkül zöld, a telepített példány a repóval egyezik.
 - [ ] Minden dokumentum EN/HU párja egyezik; a LESSONS-javaslatok a gazda döntése szerint.
-- [ ] **A B1 javítva** (T4-fix; a gazda döntése, 2026-12-03): művelet közben a Start nem válhat aktívvá, és nem indulhat második worker; a szerződés-teszt zöld.
+- [x] **A B1 javítva** (T4-fix; a gazda döntése, 2026-12-03): művelet közben a Start nem válhat aktívvá, és nem indulhat második worker; a szerződés-teszt zöld. *(`f7fe02a`, automatizált tesztekkel; a fizikai ellenőrzés az R3 része, a gazdától)*
 
 ### Későbbre halasztva
 
@@ -519,10 +548,10 @@ A kötelező REGRESSION_CHECKLIST-pontok szűkítése a kiadás előtt a megszok
 - A 0.6.5 nem-céljai (fent) külön feladatok, saját döntéssel.
 - **Meglévő hibák, a T3 tervezésekor találva (a v0.6.0-ban is így; külön javítandók, nem a refaktor részei):** (1) ha a felhasználó egy nem csendes (az első vagy a kézi) meghajtófrissítés alatt zárja be az ablakot, a leállítás közben megölt lsblk hibakezelője „Az lsblk parancs váratlanul leállt.” figyelmeztetést adhat; (2) ha az ablak a `shutdown_window` nélkül törlődik, a megölt lsblk kezelői a már törölt `QProcess`-en `RuntimeError`-t írnak a stderr-re (a PySide elnyeli). A T3b mindkettőt változatlanul hagyta (mérve, fent).
 - **Meglévő hibák, a T4 tervezésekor mérve (a v0.6.0-ban is így; a T4 változatlanul vitte át, a karakterizáció rögzíti; külön javítandók, nem a refaktor részei; a gazda döntése, 2026-12-03):**
-  - B2: a befejezett `QProcess` kötve marad, az `operation_finished` nem idempotens: egy ismételt `finished` (vagy közvetlen második hívás) második lezárást okoz (második hibaablak, ismételt napló- és frissítéssor). Valós Qt-folyamat kétszer nem bocsát ki `finished`-et; a munkaleírás szerződése („az `operation_finished` többszöri hívása nem eredményez második lezárást”) a T4-fix-ben kerül elő.
+  - B2: a befejezett `QProcess` kötve marad, az `operation_finished` nem idempotens: egy ismételt `finished` (vagy közvetlen második hívás) második lezárást okoz (második hibaablak, ismételt napló- és frissítéssor). Valós Qt-folyamat kétszer nem bocsát ki `finished`-et. A T4-fix után mérve (a gazda döntése, 2026-12-04, a) változat): a szerződés („az `operation_finished` többszöri hívása nem eredményez második lezárást”) minden mért valódi úton teljesül, egy lezárással; szintetikusan az `operation_finished` továbbra sem idempotens; valódi pkexeccel és workerrel nem mérve. A tétel halasztva marad.
   - B3: egy késői `errorOccurred(FailedToStart)` felülírja az állapotsort („…nem indult el; a céllemezt nem módosítottam”), egy módosított lemez után is. Csak szintetikus jelzéssel mérve.
   - B4: ablaktörlés futó workerrel: a `QProcess` destruktora megöli a gyereket (9, CrashExit), és közben a félig törölt ablak `process_error` és `operation_finished` slotja lefut; a `RuntimeError`-t a PySide elnyeli. Rendes úton nem érhető el (a `closeEvent` futó művelet alatt nem enged bezárni).
   - B5: megszakítás, majd FailedToStart után a Megszakítás gomb tiltva marad „Megszakítás folyamatban…” felirattal a következő indításig. Kozmetikai.
   - A művelet-`QProcess` objektumok nem törlődnek: műveletenként egy marad a vezérlő gyermekeként (kis szivárgás, hibát nem okoz).
-  - A B1 nem halasztott tétel: a T4-fix javítja, a 0.6.5 kiadása előtt.
+  - A B1 nem halasztott tétel: a T4-fix javította (`f7fe02a`).
 - A `run_lsblk()` sorsa (a gazda döntése, 2026-12-02): a T2-ben változatlanul a `bmk_gui/devices.py`-ba került; az `app.py` nem hívja (a GUI a `QProcess`-szel futtatja az lsblk-t), csak a `test_desktop_polkit` rögzíti. Eltávolítása vagy felhasználása külön döntés.
