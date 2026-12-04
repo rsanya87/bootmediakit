@@ -711,8 +711,8 @@ class WindowThemeTests(QtAppMixin, unittest.TestCase):
     def test_finished_operation_marks_success_with_the_success_state(self):
         window = self.make_window(self.controller("light"))
         with patch("app.QMessageBox.information"):
-            window._worker_started = True
-            window.operation_finished(0, QProcess.ExitStatus.NormalExit)
+            window.operation_controller._worker_started = True
+            window.operation_controller.operation_finished(0, QProcess.ExitStatus.NormalExit)
         self.assertEqual(window.status_label.property("state"), "success")
         self.assertEqual(window.status_icon.accessibleName(), "Állapot: sikeres")
 
@@ -779,18 +779,18 @@ class WindowThemeTests(QtAppMixin, unittest.TestCase):
 
     def test_operation_end_error_and_cancel_paths_stop_the_spinner(self):
         cases = (
-            ("success", lambda w: w.operation_finished(0, QProcess.ExitStatus.NormalExit)),
-            ("error", lambda w: w.operation_finished(1, QProcess.ExitStatus.NormalExit)),
-            ("error", lambda w: w.operation_finished(0, QProcess.ExitStatus.CrashExit)),
-            ("warning", lambda w: w.handle_worker_line('{"cancelled": true, "error": "x", "message": "x"}')),
-            ("error", lambda w: w.handle_worker_line('{"error": "x", "message": "x"}')),
-            ("error", lambda w: w.process_error(QProcess.ProcessError.FailedToStart)),
+            ("success", lambda w: w.operation_controller.operation_finished(0, QProcess.ExitStatus.NormalExit)),
+            ("error", lambda w: w.operation_controller.operation_finished(1, QProcess.ExitStatus.NormalExit)),
+            ("error", lambda w: w.operation_controller.operation_finished(0, QProcess.ExitStatus.CrashExit)),
+            ("warning", lambda w: w.operation_controller.handle_worker_line('{"cancelled": true, "error": "x", "message": "x"}')),
+            ("error", lambda w: w.operation_controller.handle_worker_line('{"error": "x", "message": "x"}')),
+            ("error", lambda w: w.operation_controller.process_error(QProcess.ProcessError.FailedToStart)),
         )
         for expected, finish in cases:
             with self.subTest(expected=expected):
                 window = self.make_window(self.controller("light"))
                 window.set_status_state("progress")
-                window._worker_started = True
+                window.operation_controller._worker_started = True
                 with patch("app.QMessageBox.information"), patch("app.QMessageBox.critical"), \
                         patch("app.QMessageBox.warning"):
                     finish(window)
@@ -821,7 +821,7 @@ class WindowThemeTests(QtAppMixin, unittest.TestCase):
     def test_closing_the_idle_window_leaves_no_running_spinner(self):
         window = self.make_window(self.controller("light"))
         window.set_status_state("progress")
-        self.assertIsNone(window.process)
+        self.assertIsNone(window.operation_controller.process)
         window.close()
         self.assertFalse(window.status_spin_timer.isActive())
 

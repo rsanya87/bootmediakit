@@ -7,21 +7,15 @@ launched via pkexec when the user confirms a destructive operation.
 
 from __future__ import annotations
 
-import json
-import os
-import shutil
 import signal
 import sys
-from collections import deque
 from pathlib import Path
 from typing import Any
 
 import PySide6
 from PySide6.QtCore import (
     QCoreApplication,
-    QElapsedTimer,
     QEvent,
-    QProcess,
     Qt,
     QTimer,
     qVersion,
@@ -49,7 +43,7 @@ from PySide6.QtWidgets import (
 )
 
 import diagnostics
-from bmk_gui import device_controller, devices, dialogs, texts, widgets
+from bmk_gui import device_controller, devices, dialogs, operation_controller, texts, widgets
 from iso_utils import (
     NOT_WINDOWS_INSTALLER,
     INSTALLER_UNKNOWN,
@@ -73,7 +67,6 @@ from ui_helpers import (
     clamp_minimum_size,
     fit_rect_into_area,
     density_for,
-    format_elapsed_time,
     initial_window_size,
     usable_work_area,
 )
@@ -81,7 +74,6 @@ from version import __version__
 
 APP_VERSION = __version__
 APP_NAME = "BootMediaKit"
-PRIVILEGED_WRAPPER = Path("/usr/libexec/bootmediakit/bootmediakit-worker")
 APP_ICON = Path(__file__).with_name("bootmediakit.svg")
 
 
@@ -150,13 +142,6 @@ class MainWindow(QMainWindow):
         self._last_viewport: tuple[int, int] | None = None
         if APP_ICON.is_file():
             self.setWindowIcon(QIcon(str(APP_ICON)))
-        self.process: QProcess | None = None
-        self.output_buffer = ""
-        self._worker_started = False
-        self._target_modified = False
-        self._operation_cancelled = False
-        self._final_event_received = False
-        self._close_after_operation = False
         self._selected_mode = "raw"
         # Resolved path of the last image recognised as a Windows installer
         # ISO; the boot mode selector is only active for that image.
@@ -171,14 +156,6 @@ class MainWindow(QMainWindow):
         self._installer_state_path: str | None = None
         self._legacy_forced = False
         self._bios_grub_available = bios_grub_available()
-
-        # Start timing on the first worker progress event, not while pkexec
-        # is waiting for the user's authentication.
-        self._operation_elapsed = QElapsedTimer()
-        self._operation_timer_started = False
-        self.elapsed_timer = QTimer(self)
-        self.elapsed_timer.setInterval(1000)
-        self.elapsed_timer.timeout.connect(self.update_elapsed_display)
 
         root = QWidget()
         root_layout = QVBoxLayout(root)
@@ -207,6 +184,26 @@ class MainWindow(QMainWindow):
         progress_layout = self._build_progress_card()
         self._build_card_grid(root_layout, image_layout, device_layout, mode_layout, progress_layout)
         self._build_footer(root_layout)
+        # The worker process (T4): built when every widget it uses exists;
+        # it owns the QProcess, the operation state and its timers.
+        self.operation_controller = operation_controller.OperationController(
+            self,
+            status_label=self.status_label,
+            progress=self.progress,
+            log=self.log,
+            cancel_button=self.cancel_button,
+            start_button=self.start_button,
+            refresh_button=self.refresh_button,
+            browse_button=self.browse_button,
+            device_combo=self.device_combo,
+            raw_button=self.raw_button,
+            windows_button=self.windows_button,
+            boot_mode_combo=self.boot_mode_combo,
+            iso_edit=self.iso_edit,
+            elapsed_label=self.elapsed_label,
+            verify_checkbox=self.verify_checkbox,
+            device_controller=self.device_controller,
+        )
 
         # Keep content inside the viewport; long ISO metadata wraps in its card.
         root.setMinimumWidth(0)
@@ -231,23 +228,11 @@ class MainWindow(QMainWindow):
         self._measure_timer.timeout.connect(self.measure_layout_profiles)
         self.measure_layout_profiles()
         self._own_resize = False
-        self._interrupt_requested = False
-        self._interrupt_handled = False
-        self._last_target_state = ""
-        # Diagnostics (T3): the last operation, and the identifying values
-        # seen at its start; the report never shows them, they only feed its
-        # filter (diagnostics.py). The last lsblk answer is the device
-        # controller's.
-        self._diag_operation = diagnostics.OperationInfo()
-        self._diag_events: deque[tuple[str, int | None]] = deque(maxlen=diagnostics.MAX_EVENTS)
-        self._diag_snapshot: dict[str, list[str]] = {"image": [], "devices": [], "ids": [], "mounts": []}
         self._diagnostics_dialog: dialogs.DiagnosticsDialog | None = None
-        self._operation_target_path = ""
         self._busy = False
         # No drive is selected until the first device list arrives.
         self.update_start_enabled()
         self._diagnostics_collector: dialogs.DiagnosticsCollector | None = None
-        self._interrupted_operation = False
         self._size_guard_corrections = 0
         self._size_guard_timer = QTimer(self)
         self._size_guard_timer.setSingleShot(True)
@@ -1135,19 +1120,19 @@ class MainWindow(QMainWindow):
 
     def refresh_devices_silently(self) -> None:
         # Don't replace the list while a privileged operation is running.
-        if self.process is None:
+        if self.operation_controller.process is None:
             self.refresh_devices(preserve_selection=True, quiet=True)
 
     def refresh_devices(self, preserve_selection: bool = False, quiet: bool = False) -> None:
         """Thin forwarder (T3b): no new drive list while an operation runs;
         the query itself is the device controller's."""
-        if self.process is not None:
+        if self.operation_controller.process is not None:
             return
         self.device_controller.refresh(preserve_selection, quiet)
 
     # -- device controller host (T3b, bmk_gui/device_controller.DeviceHost) -------
     def operation_running(self) -> bool:
-        return self.process is not None
+        return self.operation_controller.process is not None
 
     def show_device_status(self, text: str, state: str) -> None:
         self.status_label.setText(text)
@@ -1374,23 +1359,6 @@ class MainWindow(QMainWindow):
             return "raw"
         return "windows-bios" if self.selected_boot_mode() == "bios" else "windows"
 
-    def start_operation_clock(self) -> None:
-        if self._operation_timer_started:
-            return
-        self._operation_elapsed.start()
-        self._operation_timer_started = True
-        self.elapsed_timer.start()
-        self.update_elapsed_display()
-
-    def update_elapsed_display(self) -> None:
-        if self._operation_timer_started and self._operation_elapsed.isValid():
-            elapsed = self._operation_elapsed.elapsed()
-            self.elapsed_label.setText(f"Eltelt idő: {format_elapsed_time(elapsed)}")
-
-    def stop_operation_clock(self) -> None:
-        self.elapsed_timer.stop()
-        self.update_elapsed_display()
-
     def append_log(self, text: str) -> None:
         if text:
             self.log.appendPlainText(text)
@@ -1539,111 +1507,11 @@ class MainWindow(QMainWindow):
             )
             return
 
-        if not PRIVILEGED_WRAPPER.is_file():
-            QMessageBox.critical(
-                self,
-                "Hiányzó biztonságos worker",
-                f"Nem található a telepített root wrapper:\n{PRIVILEGED_WRAPPER}\n\n"
-                "Telepítsd újra a BootMediaKit biztonsági kiadását.",
-            )
-            return
-        if not shutil.which("pkexec"):
-            QMessageBox.critical(self, "Hiányzó pkexec", "A pkexec / polkit nem található. Telepítsd a polkit csomagot.")
-            return
-
-        identity_json = json.dumps(
-            {
-                key: device.get(key, "")
-                for key in (
-                    "path", "size", "model", "serial", "wwn", "tran",
-                    "rm", "maj_min", "diskseq", "by_id",
-                )
-            },
-            separators=(",", ":"),
-            ensure_ascii=False,
-        )
-        # Prefer a persistent /dev/disk/by-id symlink so a hot-unplug/
-        # replug cannot redirect the privileged worker to a newly assigned sdX.
-        target_path = str(device.get("by_id") or device["path"])
-        self._operation_target_path = target_path
-        args = [
-            str(PRIVILEGED_WRAPPER),
-            worker_mode,
-            str(image.resolve()),
-            target_path,
-            "1" if self.verify_checkbox.isChecked() else "0",
-            identity_json,
-        ]
-        self.record_operation_start(worker_mode, image, device)
-        # A new operation ends the lost/reselected notice in the status line.
-        self.device_controller.forget_notice()
-
-        self.progress.setValue(0)
-        self.log.clear()
-        self.status_label.setText("Rendszergazdai jogosultság kérése…")
-        self.set_status_state("progress")
-        self.start_button.setEnabled(False)
-        self.cancel_button.setEnabled(True)
-        self.refresh_button.setEnabled(False)
-        self.browse_button.setEnabled(False)
-        self.device_combo.setEnabled(False)
-        self.raw_button.setEnabled(False)
-        self.windows_button.setEnabled(False)
-        self.boot_mode_combo.setEnabled(False)
-        self.iso_edit.setEnabled(False)
-
-        self.output_buffer = ""
-        self._worker_started = False
-        self._target_modified = False
-        self._operation_cancelled = False
-        self._final_event_received = False
-        self._close_after_operation = False
-        self.cancel_button.setText("Megszakítás")
-        self.elapsed_timer.stop()
-        self._operation_elapsed = QElapsedTimer()
-        self._operation_timer_started = False
-        self.elapsed_label.setText("Eltelt idő: 00:00")
-        self.process = QProcess(self)
-        self.process.setProgram("/usr/bin/pkexec")
-        self.process.setArguments(args)
-        self.process.readyReadStandardOutput.connect(self.read_stdout)
-        self.process.readyReadStandardError.connect(self.read_stderr)
-        self.process.finished.connect(self.operation_finished)
-        self.process.errorOccurred.connect(self.process_error)
-        self.process.start()
-
-    def _send_cancel_request(self) -> None:
-        if not self.process:
-            return
-        self.cancel_button.setEnabled(False)
-        self.cancel_button.setText("Megszakítás folyamatban…")
-        if self._worker_started:
-            self.status_label.setText("Biztonságos megszakítás kérése…")
-        else:
-            # pkexec is still authenticating: the cancel line waits in the
-            # pipe and the worker reads it before it changes anything.
-            self.status_label.setText(texts.gui_text("gui.cancel.pending_authentication"))
-            self.append_log(texts.gui_text("gui.cancel.before_authentication"))
-        self.process.write(b"cancel\n")
-        self.process.closeWriteChannel()
+        self.operation_controller.start(worker_mode, image, device)
 
     def cancel_operation(self) -> None:
-        if not self.process:
-            return
-        if self._worker_started:
-            text = (
-                "A műveletet biztonságos írási határon állítjuk le. A pendrive részleges állapotban maradhat, "
-                "ha a törlés vagy írás már elkezdődött.\n\nBiztosan megszakítod?"
-            )
-        else:
-            text = texts.gui_text("gui.cancel.confirm_before_start")
-        if self.confirm(
-            "Művelet megszakítása",
-            text,
-            texts.gui_text("gui.button.stop"),
-            texts.gui_text("gui.button.continue"),
-        ):
-            self._send_cancel_request()
+        """Thin forwarder (T4): the Cancel button and the tests call the window."""
+        self.operation_controller.cancel_operation()
 
     def draw_status_icon(self) -> None:
         """Status icon from the current theme tokens and device pixel ratio."""
@@ -1660,24 +1528,13 @@ class MainWindow(QMainWindow):
         self.draw_status_icon()
 
     def closeEvent(self, event) -> None:
-        if self.process is None:
+        """Thin (T4): the controller asks and cancels; the window only accepts
+        or ignores the event."""
+        if self.operation_controller.process is None:
             self.status_spin_timer.stop()
             event.accept()
             return
-        if self._worker_started:
-            text = (
-                "Bezárás előtt biztonságosan megszakítjuk a pendrive készítését. "
-                "A célmeghajtó részleges állapotban maradhat.\n\nMegszakítod és bezárod?"
-            )
-        else:
-            text = texts.gui_text("gui.close.before_start")
-        if self.confirm(
-            "A BootMediaKit művelete még fut",
-            text,
-            texts.gui_text("gui.button.stop_and_close"),
-            texts.gui_text("gui.button.continue"),
-        ):
-            self.close_after_cancel()
+        self.operation_controller.close_requested()
         event.ignore()
 
     def confirmation_box(self, title: str, text: str, accept_text: str, reject_text: str) -> QMessageBox:
@@ -1702,250 +1559,12 @@ class MainWindow(QMainWindow):
         box.deleteLater()
         return accepted
 
-    def terminal_interrupt_summary(self) -> str | None:
-        """One line for the terminal after Ctrl+C, only if an operation ran.
-
-        It says no more than the GUI knows (target_state): anything not
-        reported by the worker is "may be partial".
-        """
-        if not self._interrupted_operation:
-            return None
-        msg_id = {
-            "untouched": "gui.interrupt.untouched",
-            "not_modified": "gui.interrupt.not_modified",
-            "complete": "gui.interrupt.complete",
-        }.get(self._last_target_state, "gui.interrupt.partial")
-        return texts.gui_text(msg_id)
-
-    def close_after_cancel(self) -> None:
-        """Cancel cooperatively and close when the worker has finished.
-
-        The path of a confirmed window close; Ctrl+C in the terminal uses it too.
-        """
-        if self._close_after_operation:
-            return
-        self._close_after_operation = True
-        self._send_cancel_request()
-
-    def poll_terminal_interrupt(self) -> None:
-        if self._interrupt_requested and not self._interrupt_handled:
-            self._interrupt_handled = True
-            self._interrupted_operation = self.process is not None
-            if self.process is None:
-                self.close()
-            else:
-                self.close_after_cancel()
-
-    def read_stdout(self) -> None:
-        if not self.process:
-            return
-        data = bytes(self.process.readAllStandardOutput()).decode("utf-8", errors="replace")
-        self.output_buffer += data
-        while "\n" in self.output_buffer:
-            line, self.output_buffer = self.output_buffer.split("\n", 1)
-            self.handle_worker_line(line)
-
-    def read_stderr(self) -> None:
-        if not self.process:
-            return
-        data = bytes(self.process.readAllStandardError()).decode("utf-8", errors="replace").strip()
-        if data:
-            self.append_log(data)
-
-    def handle_worker_line(self, line: str) -> None:
-        if not line.strip():
-            return
-        # The first worker progress event marks the actual operation start.
-        # Time spent waiting for the polkit password is intentionally excluded.
-        self.start_operation_clock()
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            self.append_log(line)
-            return
-        if event.get("worker_started"):
-            self._worker_started = True
-        if "target_modified" in event:
-            self._target_modified = bool(event.get("target_modified"))
-        if event.get("cancelled"):
-            self._operation_cancelled = True
-        self.record_operation_event(event)
-        # The worker's closing events (cancelled, failed and the early errors)
-        # carry "error"; only they report the target state at the end.
-        if event.get("error") or event.get("cancelled"):
-            self._final_event_received = True
-        message = str(event.get("message", ""))
-        if message:
-            self.status_label.setText(message)
-        if event.get("error"):
-            self.set_status_state("warning" if event.get("cancelled") else "error")
-        if "percent" in event:
-            self.progress.setValue(max(0, min(100, int(event["percent"]))))
-        if event.get("log"):
-            self.append_log(str(event["log"]))
-        if event.get("error"):
-            self.append_log("HIBA: " + str(event["error"]))
-
-    def process_error(self, error: QProcess.ProcessError) -> None:
-        self.append_log(f"A háttérfolyamat indítási hibája: {error}")
-        if error == QProcess.ProcessError.FailedToStart:
-            self.stop_operation_clock()
-            self.set_busy(False)
-            self.status_label.setText("A privilegizált háttérfolyamat nem indult el; a céllemezt nem módosítottam.")
-            self.set_status_state("error")
-            self.process = None
-            if self._close_after_operation:
-                self.close()
-
-    def operation_finished(self, exit_code: int, exit_status: QProcess.ExitStatus) -> None:
-        self.read_stdout()
-        if self.output_buffer.strip():
-            self.handle_worker_line(self.output_buffer.strip())
-            self.output_buffer = ""
-        self.stop_operation_clock()
-        self.set_busy(False)
-        # Ctrl+C may have stopped pkexec before the poll timer ran: no dialog then.
-        was_closing = self._close_after_operation or self._interrupt_requested
-        if self._interrupt_requested:
-            self._interrupt_handled = True
-            self._interrupted_operation = True
-
-        state = self.target_state(exit_code, exit_status)
-        self.record_operation_end(state, exit_code)
-        if state == "complete":
-            self.progress.setValue(100)
-            self.status_label.setText("Sikeres befejezés.")
-            self.set_status_state("success")
-            self.append_log("Kész. Biztonságosan eltávolíthatod az USB-meghajtót.")
-            if not was_closing:
-                QMessageBox.information(self, "Elkészült", "Az USB-meghajtó elkészült. Biztonságosan eltávolíthatod.")
-        elif self._operation_cancelled or exit_code == 130:
-            self.status_label.setText("A művelet biztonságosan megszakítva.")
-            self.set_status_state("warning")
-            if state == "unknown":
-                self.append_log(texts.gui_text("gui.result.target_unknown"))
-            else:
-                self.append_log(
-                    "A célmeghajtó részleges állapotban maradhat."
-                    if self._target_modified
-                    else "A megszakítás a célmeghajtó módosítása előtt történt; a lemez tartalmához nem nyúltunk."
-                )
-        elif not self._worker_started:
-            # pkexec 126/127 and failures before the worker's first structured
-            # event cannot have touched the target disk.
-            status, title, text = texts.describe_privilege_failure(exit_code)
-            self.status_label.setText(status)
-            self.set_status_state("warning" if exit_code == texts.PKEXEC_DISMISSED else "error")
-            self.append_log(f"A pkexec kilépési kódja: {exit_code}. A célmeghajtót nem módosítottuk.")
-            if not was_closing:
-                if exit_code == texts.PKEXEC_NOT_AUTHORIZED:
-                    QMessageBox.critical(self, title, text)
-                else:
-                    QMessageBox.information(self, title, text)
-        else:
-            self.status_label.setText("A művelet nem fejeződött be.")
-            self.set_status_state("error")
-            self.append_log(f"A háttérfolyamat kilépési kódja: {exit_code}")
-            target_gone = self.target_gone(state)
-            if state == "unknown":
-                self.append_log(texts.gui_text("gui.result.target_unknown"))
-            elif target_gone:
-                self.append_log(texts.gui_text("gui.result.target_gone"))
-            if not was_closing:
-                if state == "unknown":
-                    target_text = texts.gui_text("gui.result.target_unknown")
-                elif target_gone:
-                    target_text = texts.gui_text("gui.result.target_gone")
-                elif self._target_modified:
-                    target_text = "A célmeghajtó állapota részleges lehet; újrahasználat előtt készítsd el újra."
-                else:
-                    target_text = "A célmeghajtó tartalmát a worker nem módosította."
-                QMessageBox.critical(
-                    self,
-                    "Sikertelen művelet",
-                    "A művelet nem fejeződött be. A naplóban látható a hiba oka. " + target_text,
-                )
-        self._last_target_state = state
-        self.process = None
-        self.cancel_button.setEnabled(False)
-        self.cancel_button.setText("Megszakítás")
-        self.refresh_devices(preserve_selection=True, quiet=True)
-        if was_closing:
-            self.close()
-
-    def target_gone(self, state: str) -> bool:
-        """The drive vanished before the worker touched it.
-
-        Only after the worker's regular closing event with target_modified
-        false and a normal exit ("not_modified", see target_state()), and only
-        if the target path given to the worker no longer exists; every other
-        end keeps the fail-closed texts (docs/LESSONS.md, INVARIANTS B3).
-        """
-        return (
-            state == "not_modified"
-            and not self._operation_cancelled
-            and bool(self._operation_target_path)
-            and not os.path.exists(self._operation_target_path)
-        )
-
-    def target_state(self, exit_code: int, exit_status: QProcess.ExitStatus) -> str:
-        """What the GUI may say about the target after the worker ended.
-
-        "complete": success. "untouched": the worker never started (it changes
-        nothing before its first event). "not_modified" or "modified": the
-        worker reported its end with a closing event and exited normally, so
-        its target_modified field is final. "unknown": any other end (killed,
-        crashed, no closing event); fail-closed (docs/INVARIANTS.md B3), the
-        last target_modified is not proof that nothing was changed.
-        """
-        normal = exit_status == QProcess.ExitStatus.NormalExit
-        if normal and exit_code == 0:
-            return "complete"
-        if not self._worker_started:
-            return "untouched"
-        if normal and self._final_event_received:
-            return "modified" if self._target_modified else "not_modified"
-        return "unknown"
-
     # -- diagnostics (T3) -----------------------------------------------------
 
-    def record_operation_start(self, worker_mode: str, image: Path, device: dict[str, Any]) -> None:
-        mode = {"raw": "raw", "windows": "windows-uefi", "windows-bios": "windows-legacy"}.get(worker_mode, worker_mode)
-        self._diag_operation = diagnostics.OperationInfo(
-            mode=mode, verify=self.verify_checkbox.isChecked(), result="running"
-        )
-        self._diag_events.clear()
-        # The drive may be gone later (unplugged); keep what identifies it.
-        partitions = device.get("partitions") or []
-        self._diag_snapshot = {
-            "image": [str(image), str(image.resolve())],
-            "devices": [str(device.get("path") or ""), *(str(part.get("path") or "") for part in partitions)],
-            "ids": [
-                str(device.get(key) or "") for key in ("model", "serial", "wwn", "by_id", "model_display")
-            ] + [str(part.get(key) or "") for part in partitions for key in ("label", "partlabel")],
-            "mounts": [str(item) for part in partitions for item in (part.get("mountpoints") or []) if item],
-        }
-
-    def record_operation_event(self, event: dict[str, Any]) -> None:
-        msg_id = event.get("msg_id")
-        if isinstance(msg_id, str) and msg_id:
-            percent = event.get("percent")
-            self._diag_events.append((msg_id, int(percent) if isinstance(percent, (int, float)) else None))
-        if event.get("error"):
-            self._diag_operation.error_msg_id = str(msg_id or "")
-            self._diag_operation.error_text = str(event.get("error"))
-
-    def record_operation_end(self, state: str, exit_code: int) -> None:
-        self._diag_operation.result = diagnostics.operation_result(
-            state, cancelled=self._operation_cancelled, exit_code=exit_code, worker_started=self._worker_started
-        )
-        self._diag_operation.exit_code = exit_code
-        self._diag_operation.target_state = state
-
     def diagnostics_input(self) -> diagnostics.ReportInput:
-        ids: list[str] = list(self._diag_snapshot["ids"])
-        mounts: list[str] = list(self._diag_snapshot["mounts"])
-        disks: list[str] = list(self._diag_snapshot["devices"])
+        ids: list[str] = list(self.operation_controller.diag_snapshot["ids"])
+        mounts: list[str] = list(self.operation_controller.diag_snapshot["mounts"])
+        disks: list[str] = list(self.operation_controller.diag_snapshot["devices"])
 
         def walk(node: dict[str, Any]) -> None:
             for key in ("model", "serial", "wwn", "label", "partlabel"):
@@ -1972,13 +1591,13 @@ class MainWindow(QMainWindow):
                 partitions=len(device.get("partitions") or []),
                 logical_sector=diagnostics.logical_sector_size(str(device.get("path") or "")),
             )
-        operation = self._diag_operation
-        operation.events = tuple(self._diag_events)
+        operation = self.operation_controller.diag_operation
+        operation.events = tuple(self.operation_controller.diag_events)
         image_text = self.iso_edit.text().strip()
-        image_path = self._diag_snapshot["image"][0] if self._diag_snapshot["image"] else image_text
+        image_path = self.operation_controller.diag_snapshot["image"][0] if self.operation_controller.diag_snapshot["image"] else image_text
         if image_text and image_text != image_path:
             ids.append(image_text)
-        ids += self._diag_snapshot["image"][1:]
+        ids += self.operation_controller.diag_snapshot["image"][1:]
         return diagnostics.ReportInput(
             app_version=APP_VERSION,
             app_dir=Path(__file__).resolve().parent,
@@ -1994,7 +1613,7 @@ class MainWindow(QMainWindow):
         )
 
     def open_diagnostics(self) -> None:
-        if self.process is not None or self._diagnostics_collector is not None:
+        if self.operation_controller.process is not None or self._diagnostics_collector is not None:
             return
         dialog = dialogs.DiagnosticsDialog(self)
         collector = dialogs.DiagnosticsCollector(self.diagnostics_input(), self)
@@ -2011,7 +1630,7 @@ class MainWindow(QMainWindow):
         self._diagnostics_collector = None
         if collector is not None:
             collector.deleteLater()
-        self.diagnostics_button.setEnabled(self.process is None)
+        self.diagnostics_button.setEnabled(self.operation_controller.process is None)
 
     def set_busy(self, busy: bool) -> None:
         if busy:
@@ -2040,7 +1659,7 @@ class MainWindow(QMainWindow):
 def shutdown_window(window: MainWindow) -> None:
     """Destroy the GUI object tree before PySide's interpreter-exit cleanup."""
     window.refresh_timer.stop()
-    window.elapsed_timer.stop()
+    window.operation_controller.elapsed_timer.stop()
     # The device controller stops its lsblk timeout and reaps a running
     # query (in this order, as before T3b).
     window.device_controller.shutdown()
@@ -2060,12 +1679,12 @@ def install_terminal_interrupt_handler(window: MainWindow) -> QTimer:
     """SIGINT only sets a flag; the window acts on it from a Qt timer."""
 
     def on_sigint(_signum, _frame) -> None:
-        window._interrupt_requested = True
+        window.operation_controller._interrupt_requested = True
 
     signal.signal(signal.SIGINT, on_sigint)
-    timer = QTimer(window)
+    timer = QTimer(window.operation_controller)
     timer.setInterval(TERMINAL_INTERRUPT_POLL_MS)
-    timer.timeout.connect(window.poll_terminal_interrupt)
+    timer.timeout.connect(window.operation_controller.poll_terminal_interrupt)
     timer.start()
     return timer
 
@@ -2085,9 +1704,9 @@ def main() -> int:
     window.show()
     QTimer.singleShot(0, window.fit_window_to_screen)
     exit_code = app.exec()
-    if window._interrupt_requested:
+    if window.operation_controller._interrupt_requested:
         exit_code = EXIT_INTERRUPTED
-        summary = window.terminal_interrupt_summary()
+        summary = window.operation_controller.terminal_interrupt_summary()
         if summary:
             print(summary, file=sys.stderr, flush=True)
 

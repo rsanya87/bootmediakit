@@ -54,7 +54,7 @@ class PrivilegeFailureMessageTests(unittest.TestCase):
 
         def dispose():
             if isValid(window):
-                window.process = None
+                window.operation_controller.process = None
                 window.close()
                 window.refresh_timer.stop()
                 window.device_controller.lsblk_timeout_timer.stop()
@@ -67,13 +67,13 @@ class PrivilegeFailureMessageTests(unittest.TestCase):
 
     def finish_before_worker_start(self, exit_code):
         window = self.make_window()
-        window._worker_started = False
-        window._operation_cancelled = False
+        window.operation_controller._worker_started = False
+        window.operation_controller._operation_cancelled = False
         starts_before = self.start_mock.call_count
         with patch.object(gui.QMessageBox, "critical") as critical, patch.object(
             gui.QMessageBox, "information"
         ) as information:
-            window.operation_finished(exit_code, QProcess.ExitStatus.NormalExit)
+            window.operation_controller.operation_finished(exit_code, QProcess.ExitStatus.NormalExit)
         # Only the quiet device refresh may start a process; never sudo or an agent.
         for call in self.start_mock.call_args_list[starts_before:]:
             self.assertEqual(call.args[0], "lsblk")
@@ -124,10 +124,12 @@ class PrivilegeFailureMessageTests(unittest.TestCase):
 class NoPrivilegeFallbackTests(unittest.TestCase):
     def test_gui_runs_only_pkexec_with_the_fixed_wrapper_and_lsblk(self):
         # All GUI code (app.py and the bmk_gui package, T2); the pkexec
-        # start stays in app.py, run_lsblk() lives in bmk_gui/devices.py.
+        # start is in bmk_gui/operation_controller.py (T4), run_lsblk() lives
+        # in bmk_gui/devices.py.
         source = gui_code_text()
         self.assertEqual(re.findall(r"setProgram\(([^)]*)\)", source), ['"/usr/bin/pkexec"'])
-        self.assertEqual(re.findall(r"setProgram\(([^)]*)\)", read("app.py")), ['"/usr/bin/pkexec"'])
+        self.assertEqual(re.findall(r"setProgram\(([^)]*)\)", read("bmk_gui/operation_controller.py")),
+                         ['"/usr/bin/pkexec"'])
         self.assertEqual(re.findall(r"[\"'](?:sudo|su|doas|run0)[\"']", source), [])
         # The only synchronous subprocess is run_lsblk() (read-only lsblk).
         self.assertEqual(re.findall(r"subprocess\.(?:Popen|call|check_call|check_output)\(", source), [])

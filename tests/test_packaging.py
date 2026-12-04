@@ -71,10 +71,13 @@ class PrivilegedPackagingTests(unittest.TestCase):
         self.assertIn('chmod -R go-w "$APP_DIR"', installer)
 
     def test_gui_invokes_the_dedicated_polkit_wrapper_not_python_worker(self):
-        app = (ROOT / "app.py").read_text(encoding="utf-8")
-        self.assertIn('PRIVILEGED_WRAPPER = Path("/usr/libexec/bootmediakit/bootmediakit-worker")', app)
-        self.assertIn('self.process.setProgram("/usr/bin/pkexec")', app)
-        self.assertNotIn('args = ["/usr/bin/python3", str(WORKER)', app)
+        # The privileged start moved to the operation controller (T4).
+        start = (ROOT / "bmk_gui/operation_controller.py").read_text(encoding="utf-8")
+        self.assertIn('PRIVILEGED_WRAPPER = Path("/usr/libexec/bootmediakit/bootmediakit-worker")', start)
+        self.assertIn('self.process.setProgram("/usr/bin/pkexec")', start)
+        for name in gui_code_files():
+            with self.subTest(file=name):
+                self.assertNotIn('args = ["/usr/bin/python3", str(WORKER)', (ROOT / name).read_text(encoding="utf-8"))
 
     def test_gui_only_looks_up_grub_and_leaves_grub_install_to_the_worker(self):
         # Rule 8: grub-install runs only in the worker, on the validated target.
@@ -240,7 +243,7 @@ class SingleVersionSourceTests(unittest.TestCase):
 
 
 class TestCommandDocumentationTests(unittest.TestCase):
-    COMPILE = "-m py_compile app.py worker.py iso_utils.py ui_helpers.py theme.py diagnostics.py fetch_uefi_ntfs.py version.py bmk_gui/__init__.py bmk_gui/devices.py bmk_gui/dialogs.py bmk_gui/widgets.py bmk_gui/texts.py bmk_gui/device_controller.py"
+    COMPILE = "-m py_compile app.py worker.py iso_utils.py ui_helpers.py theme.py diagnostics.py fetch_uefi_ntfs.py version.py bmk_gui/__init__.py bmk_gui/devices.py bmk_gui/dialogs.py bmk_gui/widgets.py bmk_gui/texts.py bmk_gui/device_controller.py bmk_gui/operation_controller.py"
     SHELL_SYNTAX = "bash -n install.sh uninstall.sh bootmediakit-worker"
     UNIT = "QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests -v"
     SHELLCHECK = "shellcheck -S warning install.sh uninstall.sh bootmediakit-worker"
@@ -605,7 +608,7 @@ class DependencyDocumentationTests(unittest.TestCase):
                                 if isinstance(n, ast.Constant) and isinstance(n.value, str))
             if isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "WINDOWS_BIOS_PROGRAMS" for t in node.targets):
                 programs.update(n.value for n in ast.walk(node.value) if isinstance(n, ast.Constant))
-        self.assertIn('"/usr/bin/pkexec"', (ROOT / "app.py").read_text(encoding="utf-8"))
+        self.assertIn('"/usr/bin/pkexec"', (ROOT / "bmk_gui/operation_controller.py").read_text(encoding="utf-8"))
         self.assertIn('"grub-install"', (ROOT / "ui_helpers.py").read_text(encoding="utf-8"))
         return programs | {"grub-install", "pkexec", "python3", "mount -t ntfs-3g"}
 

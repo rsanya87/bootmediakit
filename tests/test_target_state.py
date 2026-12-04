@@ -71,19 +71,19 @@ class FailClosedTargetStateTests(unittest.TestCase):
     def finish(self, events, exit_code, exit_status):
         """Feed the events as the worker would, then end the process."""
         window = self.window
-        window.output_buffer = ""
-        window._worker_started = False
-        window._target_modified = False
-        window._operation_cancelled = False
-        window._final_event_received = False
-        window._close_after_operation = False
-        window.process = None
+        window.operation_controller.output_buffer = ""
+        window.operation_controller._worker_started = False
+        window.operation_controller._target_modified = False
+        window.operation_controller._operation_cancelled = False
+        window.operation_controller._final_event_received = False
+        window.operation_controller._close_after_operation = False
+        window.operation_controller.process = None
         window.log.clear()
         self.dialogs.clear()
         for event in events:
-            window.handle_worker_line(json.dumps(event))
+            window.operation_controller.handle_worker_line(json.dumps(event))
         before = window.log.toPlainText()
-        window.operation_finished(exit_code, exit_status)
+        window.operation_controller.operation_finished(exit_code, exit_status)
         added = window.log.toPlainText()[len(before):]
         return "\n".join([added, window.status_label.text(), *self.dialogs])
 
@@ -103,7 +103,7 @@ class FailClosedTargetStateTests(unittest.TestCase):
                     with self.subTest(writer=name, after_event=cut, exit=(exit_code, exit_status.name)):
                         shown = self.finish(events[:cut], exit_code, exit_status)
                         self.assert_fail_closed(shown, f"{name} {cut} {exit_code} {exit_status.name}: {shown}")
-                        self.assertEqual(self.window._last_target_state, "unknown")
+                        self.assertEqual(self.window.operation_controller._last_target_state, "unknown")
 
     def test_death_during_raw_wipefs_is_not_reported_as_untouched(self):
         # The RAW writer's wiping event goes out before TARGET_MODIFIED is set.
@@ -119,17 +119,17 @@ class FailClosedTargetStateTests(unittest.TestCase):
                            "log": "…", "target_modified": False}
         shown = self.finish(started + [cancelled_early], 130, NORMAL)
         self.assertIn("módosítása előtt", shown)
-        self.assertEqual(self.window._last_target_state, "not_modified")
+        self.assertEqual(self.window.operation_controller._last_target_state, "not_modified")
 
         cancelled_late = dict(cancelled_early, target_modified=True)
         shown = self.finish(started + [cancelled_late], 130, NORMAL)
         self.assertIn("részleges állapotban maradhat", shown)
-        self.assertEqual(self.window._last_target_state, "modified")
+        self.assertEqual(self.window.operation_controller._last_target_state, "modified")
 
         failed_early = {"message": "A művelet megszakadt.", "error": "x", "log": "…", "target_modified": False}
         shown = self.finish(started + [failed_early], 1, NORMAL)
         self.assertIn("A célmeghajtó tartalmát a worker nem módosította.", shown)
-        self.assertEqual(self.window._last_target_state, "not_modified")
+        self.assertEqual(self.window.operation_controller._last_target_state, "not_modified")
 
         failed_late = dict(failed_early, target_modified=True)
         shown = self.finish(started + [failed_late], 1, NORMAL)
@@ -144,13 +144,13 @@ class FailClosedTargetStateTests(unittest.TestCase):
             with self.subTest(exit=exit_code):
                 shown = self.finish([], exit_code, exit_status)
                 self.assertNotIn(texts.gui_text("gui.result.target_unknown"), shown)
-                self.assertEqual(self.window._last_target_state, "untouched")
+                self.assertEqual(self.window.operation_controller._last_target_state, "untouched")
 
     def test_success(self):
         events = golden_events("raw_verify")
         shown = self.finish(events, 0, NORMAL)
         self.assertIn("Sikeres befejezés.", shown)
-        self.assertEqual(self.window._last_target_state, "complete")
+        self.assertEqual(self.window.operation_controller._last_target_state, "complete")
 
 
 class TargetGoneTests(FailClosedTargetStateTests):
@@ -170,20 +170,20 @@ class TargetGoneTests(FailClosedTargetStateTests):
         return texts.gui_text("gui.result.target_gone")
 
     def test_regular_failure_with_a_missing_target_says_it_was_not_touched(self):
-        self.window._operation_target_path = "/nonexistent/bmk-test/by-id/usb-X-0:0"
+        self.window.operation_controller._operation_target_path = "/nonexistent/bmk-test/by-id/usb-X-0:0"
         shown = self.finish([self.START, self.FAILED], 1, NORMAL)
         self.assertIn(self.gone_text(), shown)
-        self.assertEqual(self.window._last_target_state, "not_modified")
+        self.assertEqual(self.window.operation_controller._last_target_state, "not_modified")
 
     def test_existing_target_keeps_the_previous_text(self):
         with tempfile.NamedTemporaryFile() as present:
-            self.window._operation_target_path = present.name
+            self.window.operation_controller._operation_target_path = present.name
             shown = self.finish([self.START, self.FAILED], 1, NORMAL)
         self.assertNotIn(self.gone_text(), shown)
         self.assertIn("A célmeghajtó tartalmát a worker nem módosította.", shown)
 
     def test_every_other_end_stays_fail_closed(self):
-        self.window._operation_target_path = "/nonexistent/bmk-test/by-id/usb-X-0:0"
+        self.window.operation_controller._operation_target_path = "/nonexistent/bmk-test/by-id/usb-X-0:0"
         cases = {
             "crash after the closing event": ([self.START, self.FAILED], 9, CRASH),
             "no closing event": ([self.START], 1, NORMAL),

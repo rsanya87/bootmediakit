@@ -10,7 +10,9 @@ The device controller (T3b) reaches the window only by direct calls to the
 DeviceHost protocol methods: with PySide6 an exception raised in a slot on
 the same thread never reaches the emitter (docs/LESSONS.md), so a signal of
 its own would change the error path. The five drive signals are connected
-once, in the controller.
+once, in the controller. The operation controller (T4) follows the same
+rules with its OperationHost protocol; its five signals are connected once,
+in the controller, and the terminal poll timer once, in app.py.
 """
 
 from __future__ import annotations
@@ -29,6 +31,16 @@ FORBIDDEN_MODULES = {"app", "worker", "bmk_worker"}
 # Drive data without Qt (T2 plan: the Qt-free drive data module).
 QT_FREE = {"bmk_gui/devices.py"}
 DEVICE_CONTROLLER = "bmk_gui/device_controller.py"
+OPERATION_CONTROLLER = "bmk_gui/operation_controller.py"
+# (object attribute, signal) -> the controller method it runs (T4): connected
+# exactly once, in the operation controller.
+OPERATION_SIGNALS = {
+    ("process", "readyReadStandardOutput"): "read_stdout",
+    ("process", "readyReadStandardError"): "read_stderr",
+    ("process", "finished"): "operation_finished",
+    ("process", "errorOccurred"): "process_error",
+    ("elapsed_timer", "timeout"): "update_elapsed_display",
+}
 # (object attribute, signal): connected exactly once, in the device controller.
 DRIVE_SIGNALS = {
     ("lsblk_process", "finished"),
@@ -186,6 +198,68 @@ class DeviceControllerBoundaryTests(unittest.TestCase):
                 places = found.get(key, [])
                 self.assertEqual(len(places), 1, msg=places)
                 self.assertTrue(places[0].startswith(DEVICE_CONTROLLER + ":"), msg=places)
+
+
+
+def connections(names) -> list[tuple[str, str, str, str]]:
+    """(file:line, owner attribute or name, signal, connected callable) of every
+    <owner>.<signal>.connect(<callable>) in the given files."""
+    found = []
+    for name in names:
+        for node in ast.walk(tree(name)):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "connect" and isinstance(node.func.value, ast.Attribute)):
+                continue
+            signal = node.func.value
+            owner = signal.value
+            owner_name = owner.attr if isinstance(owner, ast.Attribute) else getattr(owner, "id", "")
+            target = ast.unparse(node.args[0]) if node.args else ""
+            found.append((f"{name}:{node.lineno}", owner_name, signal.attr, target))
+    return found
+
+
+class OperationControllerBoundaryTests(unittest.TestCase):
+    def test_the_controller_does_not_import_app_or_the_worker(self):
+        self.assertIn(OPERATION_CONTROLLER, gui_package_files())
+        roots = {module.split(".")[0] for module, _n, _l in imports(tree(OPERATION_CONTROLLER))}
+        self.assertFalse(roots & FORBIDDEN_MODULES)
+
+    def test_the_controller_calls_the_host_only_through_the_protocol(self):
+        module = tree(OPERATION_CONTROLLER)
+        protocol = next(node for node in module.body if isinstance(node, ast.ClassDef) and node.name == "OperationHost")
+        allowed = {node.name for node in protocol.body if isinstance(node, ast.FunctionDef)}
+        self.assertEqual(allowed, {"append_log", "set_status_state", "set_busy", "confirm", "refresh_devices", "close"})
+        called = set()
+        for node in ast.walk(module):
+            if isinstance(node, ast.Attribute) and is_self_host(node.value):
+                with self.subTest(line=node.lineno, name=node.attr):
+                    self.assertIn(node.attr, allowed)
+                    parent_calls = [call for call in ast.walk(module) if isinstance(call, ast.Call) and call.func is node]
+                    self.assertTrue(parent_calls, msg="host attributes are only called, never read or set")
+                called.add(node.attr)
+            if isinstance(node, ast.Call):
+                # A bare self.host may only be a message box parent.
+                for arg in [*node.args, *(keyword.value for keyword in node.keywords)]:
+                    if is_self_host(arg):
+                        with self.subTest(line=node.lineno):
+                            self.assertEqual(ast.unparse(node.func).split(".")[0], "QMessageBox")
+        self.assertEqual(called, allowed, msg="every protocol method is used")
+        # No other way to the window: no parent() and no signal of its own.
+        names = {node.attr for node in ast.walk(module) if isinstance(node, ast.Attribute)}
+        self.assertNotIn("parent", names)
+        self.assertNotIn("Signal", {name for _m, imported, _l in imports(module) for name in imported})
+
+    def test_operation_signals_are_connected_once_in_the_controller(self):
+        found = connections(gui_code_files())
+        for (owner, signal), method in sorted(OPERATION_SIGNALS.items()):
+            with self.subTest(signal=f"{owner}.{signal}"):
+                places = [(place, target) for place, o, s, target in found if (o, s) == (owner, signal)]
+                self.assertEqual(places, [(places[0][0], f"self.{method}")] if places else ["missing"])
+                self.assertTrue(places[0][0].startswith(OPERATION_CONTROLLER + ":"), msg=places)
+        polls = [(place, target) for place, _o, _s, target in found if target.endswith("poll_terminal_interrupt")]
+        self.assertEqual(len(polls), 1, msg=polls)
+        self.assertTrue(polls[0][0].startswith("app.py:"), msg=polls)
+        self.assertEqual(polls[0][1], "window.operation_controller.poll_terminal_interrupt")
 
 
 if __name__ == "__main__":

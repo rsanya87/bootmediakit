@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -17,7 +18,7 @@ from PySide6.QtWidgets import QApplication
 from shiboken6 import isValid
 
 import app as gui
-from bmk_gui import devices, dialogs, texts
+from bmk_gui import devices, dialogs, operation_controller, texts
 import theme as gui_theme
 import ui_helpers
 import worker
@@ -229,7 +230,7 @@ class BootModeSelectorTests(unittest.TestCase):
 
         def dispose_window():
             if isValid(window):
-                window.process = None
+                window.operation_controller.process = None
                 window.close()
                 window.refresh_timer.stop()
                 window.device_controller.lsblk_timeout_timer.stop()
@@ -354,7 +355,7 @@ class BootModeSelectorTests(unittest.TestCase):
                 self.assertEqual(window.grub_hint.text(), "")
                 self.assertIn(hint, uefi.toolTip())
                 self.assertIn(hint, window.boot_mode_combo.toolTip())
-                self.assertIsNone(window.process)
+                self.assertIsNone(window.operation_controller.process)
 
     def test_uefi_stays_available_for_a_windows_8_1_x64_iso(self):
         window = self.make_window(grub_available=True)
@@ -431,7 +432,7 @@ class BootModeSelectorTests(unittest.TestCase):
         self.assertFalse(window.boot_mode_label.isEnabled())
         self.assertEqual(window.selected_worker_mode(), "windows-bios")
         warning = self.start_and_capture(window, image, grub_available=False).warning
-        self.assertIsNone(window.process)
+        self.assertIsNone(window.operation_controller.process)
         self.assertEqual(warning.call_args.args[1], "Hiányzó GRUB")
         # UEFI is not offered for this ISO, so the dialog must not suggest it.
         self.assertEqual(warning.call_args.args[2], texts.gui_text("gui.grub.missing_legacy_only"))
@@ -509,8 +510,8 @@ class BootModeSelectorTests(unittest.TestCase):
         }
         # The confirmations go through MainWindow.confirm (Hungarian buttons);
         # plain warnings (e.g. missing GRUB) still through QMessageBox.warning.
-        with patch.object(gui, "PRIVILEGED_WRAPPER", wrapper), patch.object(
-            gui.shutil, "which", return_value="/usr/bin/pkexec"
+        with patch.object(operation_controller, "PRIVILEGED_WRAPPER", wrapper), patch.object(
+            shutil, "which", return_value="/usr/bin/pkexec"
         ), patch.object(gui, "bios_grub_available", return_value=grub_available), patch.object(
             gui, "is_windows_install_iso", return_value=True
         ), patch.object(gui.MainWindow, "confirm", return_value=True) as confirm, patch.object(
@@ -530,7 +531,7 @@ class BootModeSelectorTests(unittest.TestCase):
     def test_uefi_boot_mode_passes_the_windows_worker_mode(self):
         window, image = self.windows_iso_window()
         warning = self.start_and_capture(window, image)
-        args = window.process.arguments()
+        args = window.operation_controller.process.arguments()
         self.assertEqual(args[1:4], ["windows", str(image.resolve()), "/dev/disk/by-id/usb-Test_S1-0:0"])
         self.assertEqual(args[4], "0")
         details = warning.call_args_list[0].args[1]
@@ -556,7 +557,7 @@ class BootModeSelectorTests(unittest.TestCase):
         self.assertTrue(box.isChecked())
         self.assertIs(QApplication.focusWidget(), box)
         self.start_and_capture(window, image)
-        self.assertEqual(window.process.arguments()[4], "1")
+        self.assertEqual(window.operation_controller.process.arguments()[4], "1")
 
     def test_verify_box_keeps_focus_space_and_accessible_name(self):
         from PySide6.QtCore import Qt
@@ -662,7 +663,7 @@ class BootModeSelectorTests(unittest.TestCase):
         window.boot_mode_combo.setCurrentIndex(1)
         window.verify_checkbox.setChecked(True)
         warning = self.start_and_capture(window, image)
-        args = window.process.arguments()
+        args = window.operation_controller.process.arguments()
         self.assertEqual(args[1:5], ["windows-bios", str(image.resolve()), "/dev/disk/by-id/usb-Test_S1-0:0", "1"])
         details = warning.call_args_list[0].args[1]
         self.assertIn("indítási mód: Legacy BIOS (MBR)", details)
@@ -677,7 +678,7 @@ class BootModeSelectorTests(unittest.TestCase):
         image = self.make_image("win7.iso")
         self.select_image(window, image, True, uefi_block="windows7")
         warning = self.start_and_capture(window, image)
-        args = window.process.arguments()
+        args = window.operation_controller.process.arguments()
         self.assertEqual(args[1], "windows-bios")
         details = warning.call_args_list[0].args[1]
         self.assertIn("indítási mód: Legacy BIOS (MBR)", details)
@@ -693,7 +694,7 @@ class BootModeSelectorTests(unittest.TestCase):
         window.boot_mode_combo.setCurrentIndex(0)
         self.assertEqual(window.selected_worker_mode(), "windows")
         confirm = self.start_and_capture(window, image)
-        self.assertIsNone(window.process)
+        self.assertIsNone(window.operation_controller.process)
         confirm.assert_not_called()
         self.assertEqual(confirm.warning.call_args.args[1], texts.gui_text("gui.boot_mode.uefi_unavailable_title"))
         self.assertIn(self.BLOCK_HINTS["windows7"], confirm.warning.call_args.args[2])
@@ -713,7 +714,7 @@ class BootModeSelectorTests(unittest.TestCase):
         window, image = self.windows_iso_window()
         window.boot_mode_combo.setCurrentIndex(1)
         warning = self.start_and_capture(window, image, grub_available=False).warning
-        self.assertIsNone(window.process)
+        self.assertIsNone(window.operation_controller.process)
         self.assertEqual(warning.call_args.args[1], "Hiányzó GRUB")
         self.assertIn("sudo pacman -S grub", warning.call_args.args[2])
         # For an ISO that allows UEFI the earlier advice stays.
@@ -724,7 +725,7 @@ class BootModeSelectorTests(unittest.TestCase):
         image = self.make_image("linux.img")
         self.select_image(window, image, False)
         self.start_and_capture(window, image)
-        self.assertEqual(window.process.arguments()[1], "raw")
+        self.assertEqual(window.operation_controller.process.arguments()[1], "raw")
 
     def test_finished_operation_restores_the_selector_state(self):
         window, image = self.windows_iso_window()
@@ -755,25 +756,25 @@ class CancelBeforeAuthenticationTests(unittest.TestCase):
         window.refresh_timer.stop()
         window.device_controller.lsblk_timeout_timer.stop()
         self.addCleanup(window.deleteLater)
-        window.process = MagicMock()
-        window._worker_started = worker_started
-        self.addCleanup(setattr, window, "process", None)
+        window.operation_controller.process = MagicMock()
+        window.operation_controller._worker_started = worker_started
+        self.addCleanup(setattr, window.operation_controller, "process", None)
         return window
 
     def test_before_the_worker_started(self):
         window = self.make_window(False)
-        window._send_cancel_request()
+        window.operation_controller._send_cancel_request()
         self.assertEqual(window.status_label.text(), texts.gui_text("gui.cancel.pending_authentication"))
         self.assertIn(texts.gui_text("gui.cancel.before_authentication"), window.log.toPlainText())
-        window.process.write.assert_called_once_with(b"cancel\n")
-        window.process.closeWriteChannel.assert_called_once_with()
+        window.operation_controller.process.write.assert_called_once_with(b"cancel\n")
+        window.operation_controller.process.closeWriteChannel.assert_called_once_with()
 
     def test_after_the_worker_started_unchanged(self):
         window = self.make_window(True)
-        window._send_cancel_request()
+        window.operation_controller._send_cancel_request()
         self.assertEqual(window.status_label.text(), "Biztonságos megszakítás kérése…")
         self.assertNotIn(texts.gui_text("gui.cancel.before_authentication"), window.log.toPlainText())
-        window.process.write.assert_called_once_with(b"cancel\n")
+        window.operation_controller.process.write.assert_called_once_with(b"cancel\n")
 
 
 
@@ -824,14 +825,14 @@ class HungarianConfirmationButtonsTests(unittest.TestCase):
         window = self.make_window()
         from unittest.mock import MagicMock
 
-        window.process = MagicMock()
-        self.addCleanup(setattr, window, "process", None)
+        window.operation_controller.process = MagicMock()
+        self.addCleanup(setattr, window.operation_controller, "process", None)
         with patch.object(gui.MainWindow, "confirm", return_value=False) as confirm:
             window.cancel_operation()
             window.close()
         buttons = [call.args[2:] for call in confirm.call_args_list]
         self.assertEqual(buttons, [("Megszakítás", "Folytatás"), ("Megszakítás és bezárás", "Folytatás")])
-        window.process.write.assert_not_called()  # rejected: nothing sent
+        window.operation_controller.process.write.assert_not_called()  # rejected: nothing sent
         source = Path(gui.__file__).read_text(encoding="utf-8")
         self.assertNotIn("StandardButton.Yes", source)
 
@@ -856,13 +857,13 @@ class ConfirmationTextByStateTests(unittest.TestCase):
         window.refresh_timer.stop()
         window.device_controller.lsblk_timeout_timer.stop()
         self.addCleanup(window.deleteLater)
-        window.process = MagicMock()
-        window._worker_started = worker_started
-        self.addCleanup(setattr, window, "process", None)
+        window.operation_controller.process = MagicMock()
+        window.operation_controller._worker_started = worker_started
+        self.addCleanup(setattr, window.operation_controller, "process", None)
         with patch.object(gui.MainWindow, "confirm", return_value=False) as confirm:
             window.cancel_operation()
             window.close()
-        window.process.write.assert_not_called()
+        window.operation_controller.process.write.assert_not_called()
         return [call.args[1] for call in confirm.call_args_list]
 
     def test_before_the_worker_started(self):
@@ -968,26 +969,26 @@ class DiagnosticsWindowTests(unittest.TestCase):
 
     def test_no_diagnostics_while_an_operation_runs(self):
         window = self.make_window()
-        window.process = QProcess(window)
+        window.operation_controller.process = QProcess(window)
         try:
             with patch.object(dialogs, "DiagnosticsCollector") as collector:
                 window.open_diagnostics()
             collector.assert_not_called()
         finally:
-            window.process = None
+            window.operation_controller.process = None
 
     def test_last_operation_is_recorded_from_the_worker_events(self):
         window = self.make_window()
         device = {"path": "/dev/sdx", "model": "M", "partitions": []}
-        window.record_operation_start("windows", Path("/tmp/x.iso"), device)
+        window.operation_controller.record_operation_start("windows", Path("/tmp/x.iso"), device)
         for event in (
             {"message": "a", "percent": 0, "msg_id": "worker.started", "worker_started": True},
             {"message": "b", "percent": 9, "msg_id": "worker.ntfs.mounting_ntfs3"},
             {"message": "c", "error": "lsblk: hiba", "msg_id": "worker.failed"},
         ):
-            window.record_operation_event(event)
-        window._worker_started = True
-        window.record_operation_end("not_modified", 1)
+            window.operation_controller.record_operation_event(event)
+        window.operation_controller._worker_started = True
+        window.operation_controller.record_operation_end("not_modified", 1)
         info = window.diagnostics_input().operation
         self.assertEqual(info.mode, "windows-uefi")
         self.assertEqual(info.result, "failed")
@@ -1018,8 +1019,8 @@ class DiagnosticsWindowTests(unittest.TestCase):
                   "tran": "usb", "rm": True, "partitions": disk["children"]}
         window.device_controller.current_device = device
         window.iso_edit.setText(image)
-        window.record_operation_start("windows", Path(image), device)
-        window.record_operation_event({"message": "x", "error": f"lsblk: {by_id}: Nincs ilyen fájl vagy könyvtár",
+        window.operation_controller.record_operation_start("windows", Path(image), device)
+        window.operation_controller.record_operation_event({"message": "x", "error": f"lsblk: {by_id}: Nincs ilyen fájl vagy könyvtár",
                                        "msg_id": "worker.failed"})
         data = window.diagnostics_input()
 
@@ -1290,7 +1291,7 @@ class DeviceSelectionTests(unittest.TestCase):
         with patch.object(gui.MainWindow, "confirm", side_effect=confirm), patch.object(
             gui.QMessageBox, "warning"
         ) as warning, patch.object(gui.QMessageBox, "critical") as critical, patch.object(
-            gui, "PRIVILEGED_WRAPPER", Path("/nonexistent/bmk-test-wrapper")
+            operation_controller, "PRIVILEGED_WRAPPER", Path("/nonexistent/bmk-test-wrapper")
         ):
             self.window.start_operation()
         return warning, critical
@@ -1300,13 +1301,13 @@ class DeviceSelectionTests(unittest.TestCase):
         warning.assert_called_once()
         self.assertEqual(warning.call_args.args[1], texts.gui_text("gui.device.changed_title"))
         self.assertEqual(warning.call_args.args[2], texts.gui_text("gui.device.changed_during_confirmation"))
-        self.assertIsNone(self.window.process)
+        self.assertIsNone(self.window.operation_controller.process)
 
     def test_unchanged_drive_passes_the_check_after_confirmation(self):
         warning, critical = self.start_with_drive_vanishing_in_confirmation(False)
         warning.assert_not_called()
         critical.assert_called_once()  # the next check: the test wrapper path does not exist
-        self.assertIsNone(self.window.process)
+        self.assertIsNone(self.window.operation_controller.process)
 
 
 class RawIa32WarningTests(unittest.TestCase):
@@ -1423,7 +1424,7 @@ class WindowsInstallerStateTests(unittest.TestCase):
         confirm.assert_not_called()
         warning.assert_called_once()
         self.assertEqual(warning.call_args.args[1], texts.gui_text("gui.mode.windows_not_installer_title"))
-        self.assertIsNone(window.process)
+        self.assertIsNone(window.operation_controller.process)
 
     def test_unknown_iso_is_left_to_the_worker_with_a_note(self):
         window = self.window
