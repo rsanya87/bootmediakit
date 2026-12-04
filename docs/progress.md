@@ -26,8 +26,8 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 - [x] T2. Állapotfüggetlen részek kiemelése az `app.py`-ból *(2026-12-02: `a0f00fe`, `44dbad6`, `8411cc1`, `9eefcd4`, `a9930a2`; a kapuk lent, „T2 – kapuk commitonként”)*
 - [x] T3. A `MainWindow` felépítésének szétszedése és a meghajtókezelő vezérlő *(2026-12-03: `6ca258d`, `72fdeb8`, `147d659`; a kapuk és a mérés lent, „T3 – kapuk commitonként”; CI `47146259171` zöld; a gazda root-köre a `c02965c`-n 15/15 OK, 13.673 s)*
 - [x] T4. A műveletvezérlő (worker-folyamat, megszakítás, ablakbezárás) *(2026-12-04: `97d9b20`, `8f8d9bf`, `d6573b8`; a kapuk és a mérés lent, „T4 – kapuk commitonként”; CI `47377178863` zöld; a gazda root-köre a `450a4a4`-en 15/15 OK, 15.257 s)*
-- [x] T4-fix. A B1 javítása: művelet közben a Start gomb újra aktív lehet (egy úton lévő lsblk-válasz), és egy második privilegizált worker indulhat ugyanarra a célra *(2026-12-04: `f7fe02a`; a kapuk és a mérés lent, „T4-fix – kapuk”; a CI és a gazda root-köre a push után. Új tétel, a gazda döntése 2026-12-03; magas prioritású adatbiztonsági hiba, a v0.6.0-ban is megvan; a T4 után, a T5 előtt; saját terv a gazda jóváhagyására, a szerződés-teszt a javítás előtt piros, utána zöld; a worker, a writerek és a golden fájlok nem érhetők; ez a 0.6.5 egyetlen szándékos viselkedésváltozása)*
-- [ ] T5. GUI-szakaszkapu: automatizált, pillanatkép, fizikai (R1–R4), DE-mátrix, kiadási pont döntése
+- [x] T4-fix. A B1 javítása: művelet közben a Start gomb újra aktív lehet (egy úton lévő lsblk-válasz), és egy második privilegizált worker indulhat ugyanarra a célra *(2026-12-04: `f7fe02a`; a kapuk és a mérés lent, „T4-fix – kapuk”; CI `47389889501` zöld; a gazda root-köre az `5479309`-en 15/15 OK, 14.659 s. Új tétel, a gazda döntése 2026-12-03; magas prioritású adatbiztonsági hiba, a v0.6.0-ban is megvan; a T4 után, a T5 előtt; saját terv a gazda jóváhagyására, a szerződés-teszt a javítás előtt piros, utána zöld; a worker, a writerek és a golden fájlok nem érhetők; ez a 0.6.5 egyetlen szándékos viselkedésváltozása)*
+- [ ] T5. GUI-szakaszkapu: automatizált, pillanatkép, fizikai (R1–R4), DE-mátrix, kiadási pont döntése *(az automatikus rész kész és zöld, 2026-12-04, lent: „T5 – a B-szakasz automatikus kapuja”; a fizikai tesztek (R1–R4) a gazdától, a D5 szerinti kiadási pont döntése utánuk)*
 
 **C. szakasz – worker** *(csak ha a T6 kapu O2-t hagy jóvá)*
 
@@ -240,6 +240,24 @@ Minden G5-futásban: 98 cél, besorolatlan nincs, megkerült patch és eszközs�
 - **A B2 valós útjai** (reviewer b): 11 eset friss ablakban, ártalmatlan gyermekfolyamattal (siker, worker-hiba, pkexec 126, Crashed, FailedToStart, megszakítás, dupla megszakítás, ablakbezárás, kétszeri bezárás, terminál-SIGINT, a B1 útja). A `450a4a4`-en csak a B1 útján volt két lezárás (két folyamat, két `finished`); a javítás után minden mért valódi úton pontosan egy, a többi eset kimenete betűre azonos. Az `operation_finished` szintetikusan (közvetlen második hívás, ugyanannak a folyamatnak ismételt `finished`-je) továbbra sem idempotens; valódi pkexeccel és workerrel nem mérve.
 
 *Tesztek:* `OperationContractTests` a `tests/test_operation_lifecycle.py`-ban (az úton lévő lsblk-válasz nem teszi aktívvá a Startot; a vezérlő második indítása nem írja felül a futó workert; az indításkor futó lekérdezés hiba és új lista nélkül leáll), és `test_start_with_a_running_process_does_nothing` a `tests/test_operation_controller.py`-ban. Szándékosan változott: a karakterizáció lehetetlen kombinációja („foglalt jelző beállítva” → „foglalt művelet nélkül, vagy művelet foglaltság nélkül”; a 13 indító teszt saját elvárásai nem változtak), a `test_start_builds_the_privileged_process` elvárt gazdahívásai (+ `set_busy(True)`), a lifecycle-fájl fejkommentje és a `docs/TESTING.md`/`.hu.md` leírása. Változatlan: a B2, B3 és B5 karakterizációs elvárásai.
+
+**T5 – a B-szakasz automatikus kapuja (2026-12-04, Claude Code, a fejlesztői gépen; a munkaleírás 7. szakasza szerint).** A B-szakasz (T2–T4, T4-fix) összesített kapuja a `5479309`-en (a programfájlok a `f7fe02a` óta nem változtak), a v0.6.0-hoz mérve. Bizonyító erő: egység/mock és offscreen GUI (G1–G6), loop-integráció rootként (G7); a fizikai rész (R1–R4) a gazdáé.
+
+| # | Ellenőrzés | Eredmény |
+|---|---|---|
+| G1 | Teljes egységteszt | 592 OK, kihagyás és `setUpClass`-hiba nélkül. Forrásbeli `def test_` 588 (v0.6.0: 530), gyűjtött 592 (v0.6.0: 534), integráció 15 (v0.6.0: 15). A T1 tesztleltárához képest nincs eltűnt vagy átnevezett azonosító; 58 új egységteszt-azonosító (a T2–T4 és a T4-fix szakaszában leírt tesztek), új integrációs azonosító nincs |
+| G2 | Golden fájlok | `git diff v0.6.0 -- tests/fixtures/writer_fingerprints` üres; a hat sha256 egyezik |
+| G3 | Worker-üzenetek | 46 `emit` hívás, 42 különböző literál `msg_id`, a halmaz azonos a v0.6.0-val |
+| G4 | Szkennerek | 230 szöveg (76 `tr()`-ben), 142 különböző `tr()` nélkül; a régi lista 142, `LEGACY_LIMIT` 145 (nem nőtt); a `bmk_gui/` modulok a szkennelt fájlok között |
+| G5 | `patch_audit` (az _r2-höz, a T2 és T4 kulcspárosításával) | az 1. osztály 49/49 negatív menete az elvárt módon bukik; 101 cél, besorolatlan nincs; az ismert pozitív piros csak a két `UEFI_NTFS`-konstans. A 2. osztály jelentése: a negatív menetben is zöld célok a T1 (c) listája (`QStyleHints.setColorScheme`/`unsetColorScheme`, `QStyleFactory.create`, `sys.stderr`, a `DiagnosticsCollector` az új helyén); külső folyamat a `test_worker` két `sfdisk`-tesztje (T1 (d)); az alapvonalhoz képest új tétel csak a jóváhagyott 16 partial-scope `shutil.which` (T4: 13, T4-fix: 3) |
+| G6 | `gui_snapshot` | képpontra azonos a v0.6.0 T1-ben rögzített képeivel (ugyanaz a gép és betűtípus; a mostani futás Qt 6.12.1, PySide6 6.12.1) |
+| G7 | CI és root-futás | `Python and shell checks` zöld (`47389889501`, `5479309`); a gazda root-köre az `5479309`-en 15/15 OK, 14.659 s, kihagyás nélkül |
+| G8 | Telepítés | `test_install` (13 teszt) zöld; a `test_install_root` a root-körben zöld. A telepített fájlok összevetése a repóval a gazda lépése a fizikai tesztek előtt (a munkaterületi tesztterv frissített „Telepített build ellenőrzése” parancsa a `bmk_gui/`-t is rekurzívan összeveti): nem tesztelt |
+| G9 | Őrök | a verziószám-őr (`NoVersionNumberInPythonFilesTests`) és a kétnyelvű párok őre (`BilingualDocumentTests`) zöld; worker-csomag még nincs (C-szakasz), az importszabálya nem alkalmazható |
+| G10 | Dokumentálás | ez a bejegyzés; új LESSONS-javaslat nincs |
+| G11 | Writer-bizonyíték | nem alkalmazható (csak T9) |
+
+*A T5 hátralévő része:* az R1–R4 fizikai tesztek a gazdától (R3 a T4-fix pontjaival: írás közben a Start és a Diagnosztika végig tiltva, a lista a művelet végén frissül, megszakítás és befejezés után a Start újra aktív; R4 a DE-mátrix PySide6 6.12.1-gyel, a v0.6.0 mátrixa 6.12.0-n készült). Utána a D5 szerinti kiadási pont döntése (a gazda).
 
 **Tesztfelület-leltár – összesítés (H2, H3, H12, K1), a munkaleírás grep-alapú számaival összevetve.** Egy hívás egy `patch`/`patch.object` hívás a forrásban; a ciklusban több nevet patch-elő hívás egy hívás, de minden neve külön cél.
 
