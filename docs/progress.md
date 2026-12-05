@@ -20,8 +20,8 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 
 **A szakasz – alapozás és újramérés (a GUI és a repó kódja nem változik)**
 
-- [ ] T0. Ág és dokumentációs alapozás
-- [ ] T1. Újramérés a v0.6.5-re, az eszközök felkészítése
+- [ ] T0. Ág és dokumentációs alapozás *(2026-12-05: `07f4ebd` (a 0.6.5 szakasz áthelyezése), `6180c8b` (a progress-váz), `0586c2f` (ROADMAP EN/HU); a pipa a CI zöldje után)*
+- [ ] T1. Újramérés a v0.6.5-re, az eszközök felkészítése *(mérés 2026-12-05, lent, „Mérőszámok”; a pipa a gazda jóváhagyása és a CI zöldje után)*
 - [ ] T2. A telepített fájlok térképe
 - [ ] T3. GUI-mérések kód nélkül és a B szakasz terve (K-A3)
 
@@ -106,7 +106,21 @@ Minden kapuban a bizonyító erő címkézett (INVARIANTS D6): egység/mock, off
 
 ### Mérőszámok
 
-*(A T1-ben töltődik ki.)*
+**A T1 alapértékei (2026-12-05, a `v0.6.5` tagen, `1a4700a`).** A munkaterületi mérőeszközök csak olvasnak, ideiglenes klónon; a 0.7.0-ban minden kapu ezekhez az alapvonalakhoz mér.
+
+| # | Mérés | Érték a v0.6.5-ön |
+|---|---|---|
+| G1 | Hivatalos (CI `47532829699`, `main`, `1a4700a`, ubuntu-26.04) | egységteszt 592 lefuttatott, OK, kihagyás nélkül; root-integráció 15, OK, kihagyás nélkül; `setUpClass` hiba nincs |
+| G1 | Helyi gyűjtés és futás | forrásbeli `def test_` 588 + 15 (a különbség az öröklött tesztmetódusokból jön), gyűjtött 592 + 15; a CI-ben futott 592 + 15 azonosító betűre azonos a helyben gyűjtöttekkel; a helyi futás (a `dev/0.7.0`-n, a T0 után) 592 OK |
+| G2 | Golden fájlok | a hat sha256 a v0.6.0-val azonos (`raw_no_verify` `afd94c0c…`, `raw_verify` `0999c011…`, `windows_bios_no_verify` `ddf808e8…`, `windows_bios_verify` `899e4daf…`, `windows_uefi_no_verify` `ab299ed7…`, `windows_uefi_verify` `96767c4c…`); `git diff v0.6.0 v0.6.5` a `worker.py`-n, a wrapperen, a policyn és a golden fájlokon üres |
+| G3 | Worker-üzenetek | 46 `emit()`, 42 különböző literál `msg_id` |
+| G4 | Szkennerek | 230 szöveg a GUI-forrásokban (76 `tr()`-ben), 142 különböző `tr()` nélkül; a régi lista 142 elem, `LEGACY_LIMIT` 145 |
+| G5 | `patch_audit` | új alapvonal a v0.6.5-ön: 592 teszt, 101 cél, besorolatlan nincs; az 1. osztály 49/49 negatív menete az elvárt módon bukik; ismert pozitív piros csak a két `UEFI_NTFS`-konstans; részleges hatókör 6 cél; a negatív menetben is zöld a 0.6.5 (c) listája (5 cél); külső folyamat a két `sfdisk`-es `test_worker`-teszt. Az _r2-höz (a 0.6.5 T4 kulcspárosításával) az eltérés pontosan a 0.6.5-ben elfogadott 16 `shutil.which` részleges hatókörű pár, más eltérés nincs |
+| G6 | Pillanatképek | új alapvonal a v0.6.5-ön, 30 kép. A v0.6.0 alapvonalától képenként 52 képpontban tér el; az ok a kiírt verziószám: a v0.6.5 fáján a verziót 0.6.0-ra állítva a 30 kép képpontra azonos a v0.6.0-éval, és a v0.6.0 fája ma is azonos a régi alapvonallal |
+| G11 | AST-egyenértékűség | a v0.6.5-höz: 74 függvény azonos, a három writer OK |
+| G12 | Worker-szövegek (új mérés) | `message` 42, `log` 11, `error` 2, `raise` 137, stderr 5 különböző szöveg vagy sablon; ellenőrző halmaz (minden szövegliterál és f-string-sablon, docstringek nélkül) 544. A két `log`-változó (`detail`, `state_log`) a függvényen belüli értékadásokból feloldva; az f-string sablonként (például `HIBA: {exc}. {state_log}`). A v0.6.0-n ugyanezek az értékek (a `worker.py` változatlan) |
+
+**K-H23 előkészítése (az Adwaita Sans a CI-ben).** Az Ubuntu 26.04 (resolute, a CI-runner) csomagjai között a `fonts-adwaita-sans` (universe, a `fonts-adwaita` forráscsomagból) adja az `AdwaitaSans-Regular.ttf`-et, 49.0-s verzióban (a packages.ubuntu.com csomag- és fájllistája szerint; a CI-ben nem telepítettük ki). A fő gépen az `adwaita-fonts` 51.0 van telepítve. A két verzió betűmetrikája eltérhet: ha a CI kötelezően Adwaita Sansszal mér, a helyi és a CI-mérés eltérése ebből is jöhet. Döntés: a T3-ban, a T4 előtt.
 
 ### Jóváhagyott és dokumentált eltérések a munkaleírástól
 
