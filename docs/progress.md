@@ -27,7 +27,7 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 - [x] T3. A `MainWindow` felépítésének szétszedése és a meghajtókezelő vezérlő *(2026-12-03: `6ca258d`, `72fdeb8`, `147d659`; a kapuk és a mérés lent, „T3 – kapuk commitonként”; CI `47146259171` zöld; a gazda root-köre a `c02965c`-n 15/15 OK, 13.673 s)*
 - [x] T4. A műveletvezérlő (worker-folyamat, megszakítás, ablakbezárás) *(2026-12-04: `97d9b20`, `8f8d9bf`, `d6573b8`; a kapuk és a mérés lent, „T4 – kapuk commitonként”; CI `47377178863` zöld; a gazda root-köre a `450a4a4`-en 15/15 OK, 15.257 s)*
 - [x] T4-fix. A B1 javítása: művelet közben a Start gomb újra aktív lehet (egy úton lévő lsblk-válasz), és egy második privilegizált worker indulhat ugyanarra a célra *(2026-12-04: `f7fe02a`; a kapuk és a mérés lent, „T4-fix – kapuk”; CI `47389889501` zöld; a gazda root-köre az `5479309`-en 15/15 OK, 14.659 s. Új tétel, a gazda döntése 2026-12-03; magas prioritású adatbiztonsági hiba, a v0.6.0-ban is megvan; a T4 után, a T5 előtt; saját terv a gazda jóváhagyására, a szerződés-teszt a javítás előtt piros, utána zöld; a worker, a writerek és a golden fájlok nem érhetők; ez a 0.6.5 egyetlen szándékos viselkedésváltozása)*
-- [ ] T5. GUI-szakaszkapu: automatizált, pillanatkép, fizikai (R1–R4), DE-mátrix, kiadási pont döntése *(az automatikus rész kész és zöld, 2026-12-04, lent: „T5 – a B-szakasz automatikus kapuja”; a fizikai tesztek (R1–R4) a gazdától, a D5 szerinti kiadási pont döntése utánuk)*
+- [x] T5. GUI-szakaszkapu: automatizált, pillanatkép, fizikai (R1–R4), DE-mátrix, kiadási pont döntése *(az automatikus rész 2026-12-04, lent: „T5 – a B-szakasz automatikus kapuja”; a fizikai rész 2026-12-05, a gazdától: R1–R4 teljesül, lent: „T5 – a fizikai rész (R1–R4)”; három meglévő hiba, egyik sem regresszió, „Későbbre halasztva”)*
 
 **C. szakasz – worker** *(csak ha a T6 kapu O2-t hagy jóvá)*
 
@@ -257,7 +257,22 @@ Minden G5-futásban: 98 cél, besorolatlan nincs, megkerült patch és eszközs�
 | G10 | Dokumentálás | ez a bejegyzés; új LESSONS-javaslat nincs |
 | G11 | Writer-bizonyíték | nem alkalmazható (csak T9) |
 
-*A T5 hátralévő része:* az R1–R4 fizikai tesztek a gazdától (R3 a T4-fix pontjaival: írás közben a Start és a Diagnosztika végig tiltva, a lista a művelet végén frissül, megszakítás és befejezés után a Start újra aktív; R4 a DE-mátrix PySide6 6.12.1-gyel, a v0.6.0 mátrixa 6.12.0-n készült). Utána a D5 szerinti kiadási pont döntése (a gazda).
+**T5 – a fizikai rész (R1–R4), 2026-12-05 (a gazda jelentései; a telepített `b05a66f`, a telepítés-ellenőrzés a fő gépen OK, 15 fájl).** A részletes jegyzőkönyv a munkaterületi tesztervben; itt az összesítés. Bizonyító erő: fizikai, a gazda gépén és VM-ben, eldobható pendrive-val.
+
+| Teszt | Környezet | Eredmény |
+|---|---|---|
+| R1 | KDE Plasma, Wayland, a fő gép | **teljesül.** Indítás (egy oszlop, saját ikon az ablakon és a tálcán), minimum (két oszlop, görgetősáv nélkül), világos és sötét téma rendben. Jelszókérés, Mégse: a pkexec 127-et adott, „A hitelesítés nem sikerült” ablak, a célmeghajtóhoz nem nyúlt, a Start újra aktív. A tesztterv 126-os („megszakítva”) elvárása pontatlan volt: a kódot a polkit-ügynök dönti el; a gazda a program nélkül is mérte (`pkexec /usr/bin/true`, Mégse: 127). A két fa ezen az úton azonos (a `describe_privilege_failure` szövegei gépi összevetéssel egyeznek). Az elvárás pontosítva (a gazda jóváhagyásával), LESSONS-tétel. A 127 utáni görgetősáv meglévő hiba (lent, 1.) |
+| R2 | KDE Plasma, Wayland | **teljesül**, eltérés nélkül: a kiválasztott meghajtó kihúzásakor üres kiválasztás, tiltott Start, figyelmeztetés, nincs automatikus váltás; visszadugva visszaválasztás jelzéssel; „Frissítés” után a kiválasztás marad; a megerősítés közbeni kihúzásnál az írás nem indul (jelszókérés nélkül); a jelszókérés közbeni kihúzásnál a worker az előellenőrzésben leáll (kilépési kód 1), a célmeghajtóhoz nem nyúlt |
+| R3 | KDE Plasma, Wayland, RAW mód visszaolvasással | **teljesül; a T4-fix (B1) valódi pkexeccel és workerrel igazolva**: írás közben a Megszakításon kívül minden vezérlő tiltva, a Start és a Diagnosztika is, végig; egy írás közben bedugott második pendrive csak a művelet végén jelent meg a listában, és a kiválasztás nem váltott rá. Megszakítás írás közben, megszakítás a jelszókérés alatt Mégsével (127) és jelszóval (a worker a lemez módosítása előtt leállt; egyetlen mérés, nem szigorú garancia), ablakbezárás írás közben (kilépési kód 0, hibaablak nélkül), Ctrl+C a terminálból (kilépési kód 130): mind az elvárt szerint; a vége után a Start és a Diagnosztika minden esetben aktív |
+| R4 | KDE Plasma (az R1–R3 alapján); GNOME 51.2 (Wayland), XFCE 4.20, LXQt 2.5.0, MATE 1.28, Cinnamon 6.8.4 (X11) ugyanabban a VirtualBox VM-ben, ugyanazzal a telepítéssel (`b05a66f`, PySide6/Qt 6.12.1) | **teljesül, mind a hat DE.** A pontok DE-nként (a gazda pontosítása: a mátrix a megjelenést és a DE-integrációt ellenőrzi, a működést a KDE-s R1–R3): indítás és ikon, téma (világos, sötét, automatikus, kézi váltás) és a jelölőnégyzet, fájlválasztó, jelszókérés Mégsével és a pkexec kódjával, egy kis és egy nagy méret átméretezéssel, a munkamenet típusa és a DE verziója. A Mégse kódja: 127 KDE és LXQt alatt, 126 GNOME, XFCE, MATE és Cinnamon alatt; a program mindkettőt az elvárt módon kezeli. Meglévő hibák: a jelölőnégyzet kontrasztja (a Fusion stílusú DE-ken), a 880×550-es minimum 15 px-es rendszerbetűvel (LXQt, Cinnamon), az állapotsor (lent). Megfigyelés, működési hatás nélkül: a `qt.qpa.services: Failed to register with host portal …` figyelmeztetés (a rendszer Qt-jéből; GNOME, XFCE, MATE, Cinnamon alatt igen, KDE és LXQt alatt nem) |
+
+**Meglévő hibák a fizikai részből (egyik sem regresszió; a v0.6.0-ban is így):**
+
+1. **Az állapotsor nem tördel.** A hosszú hibaüzenet (pkexec 127, de nagyobb betűvel a 126-os is) kiszélesíti a jobb oszlopot, a „Lemezkép közvetlen kiírása” gomb két sorba törik, szűk ablakon görgetősáv jelenik meg, nagyobb betűvel az elrendezés egy oszlopra vált sok görgetéssel (KDE: görgetősáv; GNOME, XFCE: szélesebb oszlop; LXQt: egy oszlop). Offscreen mérve, a valódi úton: a v0.6.0 és a `b05a66f` képei képpontra azonosak (Noto Sans 10 pt, DejaVu Sans 10–12 pt); LXQt alatt a gazda a v0.6.0-t a forrásból futtatva ugyanezt látta.
+2. **A 880×550-es minimum 15 px-es rendszerbetűvel nem fér el** (LXQt, Cinnamon: görgetősáv, levágott lábléc; MATE 13 px-szel elfér). LXQt alatt a v0.6.0-val igazolva; offscreen DejaVu Sans 10–12 pt-tal nem jött elő, a reprodukció 15 px-szel hátravan.
+3. **A jelölőnégyzet kontrasztja.** A Fusion stílusú DE-ken (GNOME, XFCE, LXQt, MATE, Cinnamon) a be nem jelölt négyzet kerete alig látszik (offscreen 1,13:1 sötét, 1,65:1 világos a háttérhez); KDE alatt (Breeze) rendben. A jelzőt a Qt-stílus rajzolja, a program `{border}` tokenje (≥ 3:1) nem vonatkozik rá; a `theme.py` a v0.6.0 óta nem változott.
+
+**A `gui_snapshot` bővítése (a gazda döntése, 2026-12-05):** két új állapot, `pkexec126` és `pkexec127`, a valódi úton (Start, elfogadott megerősítések, a pkexec stderr-je, `operation_finished`); a v0.6.0 alapvonala 18-ról 30 képre bővült, a meglévő képek bájtra változatlanok; a `b05a66f` 30 képe azonos. A munkaterületi eszköz része, a repóban kód nem változott.
 
 **Tesztfelület-leltár – összesítés (H2, H3, H12, K1), a munkaleírás grep-alapú számaival összevetve.** Egy hívás egy `patch`/`patch.object` hívás a forrásban; a ciklusban több nevet patch-elő hívás egy hívás, de minden neve külön cél.
 
@@ -536,10 +551,10 @@ Minden G5-futásban: 98 cél, besorolatlan nincs, megkerült patch és eszközs�
 
 ### Fizikai és kézi tesztek (a gazda végzi, eldobható adathordozón; csak az ő visszajelzése alapján pipálva)
 
-- [ ] **R1** (T5). A telepített build indul, polkit-jelszókérés, 880×550 minimum, világos/sötét, ikon az ablakban és a tálcán (KDE Plasma/Wayland).
-- [ ] **R2** (T5). Meghajtó eltűnése és visszakerülése, nincs automatikus váltás (az F13 1–4. és 6–7. lépése).
-- [ ] **R3** (T5). Írás és megszakítás közben; ablakbezárás művelet közben; Ctrl+C a terminálból; a worker befejezése utáni állapot.
-- [ ] **R4** (T5, D7). DE-mátrix a 0.4.0 pontjaival a hat asztali környezetben.
+- [x] **R1** (T5). A telepített build indul, polkit-jelszókérés, 880×550 minimum, világos/sötét, ikon az ablakban és a tálcán (KDE Plasma/Wayland). *(A gazda, 2026-12-05: teljesül; a Mégse a KDE-ügynökkel 127; fent, „T5 – a fizikai rész”.)*
+- [x] **R2** (T5). Meghajtó eltűnése és visszakerülése, nincs automatikus váltás (az F13 1–4. és 6–7. lépése). *(A gazda, 2026-12-05: teljesül, eltérés nélkül.)*
+- [x] **R3** (T5). Írás és megszakítás közben; ablakbezárás művelet közben; Ctrl+C a terminálból; a worker befejezése utáni állapot. *(A gazda, 2026-12-05: teljesül; a T4-fix valódi pkexeccel és workerrel igazolva.)*
+- [x] **R4** (T5, D7). DE-mátrix a 0.4.0 pontjaival a hat asztali környezetben. *(A gazda, 2026-12-05: teljesül, mind a hat DE; a pontok a gazda pontosítása szerint szűkítve; meglévő hibák fent.)*
 - [ ] **R5** (T9). Linux RAW írás visszaolvasással, indítás UEFI-ből.
 - [ ] **R6** (T9). Windows UEFI írás, a GPT-elrendezés ellenőrzése (`sfdisk -d`, `GUID:63`), indítás Secure Boot-os gépen a Setup lemezválasztójáig.
 - [ ] **R7** (T9). Windows Legacy írás ugyanarra a pendrive-ra (`wipefs`: csak `dos`, `gpt` nincs; `sfdisk -d`: `label: dos`, `type=7`, `bootable`), Legacy indítás a lemezválasztóig.
@@ -572,4 +587,8 @@ A kötelező REGRESSION_CHECKLIST-pontok szűkítése a kiadás előtt a megszok
   - B5: megszakítás, majd FailedToStart után a Megszakítás gomb tiltva marad „Megszakítás folyamatban…” felirattal a következő indításig. Kozmetikai.
   - A művelet-`QProcess` objektumok nem törlődnek: műveletenként egy marad a vezérlő gyermekeként (kis szivárgás, hibát nem okoz).
   - A B1 nem halasztott tétel: a T4-fix javította (`f7fe02a`).
+- **Meglévő hibák, a T5 fizikai részéből (a v0.6.0-ban is így; egyik sem regresszió; a gazda döntése, 2026-12-05; a tervezett helyük a 0.6.6 vázlata, várhatóan a 0.7.0, a végleges döntés a 0.7.0 munkaleírásakor):**
+  - Az állapotsor nem tördel: a hosszú hibaüzenet kiszélesíti a jobb oszlopot, szűk ablakon görgetősáv, nagyobb betűvel egyoszlopos elrendezés sok görgetéssel (fent, „T5 – a fizikai rész”, 1.).
+  - A 880×550-es minimum ablakméret 15 px-es rendszerbetűvel nem fér el (LXQt, Cinnamon): görgetősáv, levágott lábléc. A javítás előtt offscreen reprodukció 15 px-szel.
+  - A jelölőnégyzet kontrasztja: a be nem jelölt keret és a bejelölt pipa legyen legalább 3:1 a háttérhez mindkét témában, minden DE-n; a keret kontrasztját teszt mérje.
 - A `run_lsblk()` sorsa (a gazda döntése, 2026-12-02): a T2-ben változatlanul a `bmk_gui/devices.py`-ba került; az `app.py` nem hívja (a GUI a `QProcess`-szel futtatja az lsblk-t), csak a `test_desktop_polkit` rögzíti. Eltávolítása vagy felhasználása külön döntés.
