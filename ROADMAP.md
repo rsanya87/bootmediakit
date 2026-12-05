@@ -20,7 +20,7 @@ The detailed development records of the closed versions: [docs/history/](docs/hi
 
 ## Where we are
 
-**0.6.5 – in development** (working number). Goal: an internal architecture tidy-up: `app.py` and `worker.py` split by responsibility, with no change in behaviour. The graphical interface is split first; the privileged worker is split only if a prototype shows that it can load its modules safely, otherwise 0.6.5 ends with the interface split. The previous release, 0.6.0, was completed on 2026-11-30.
+**0.6.5 – in development** (working number). Content: the graphical interface's code (`app.py`) is split by responsibility into the `bmk_gui` package, with no change in behaviour, and one deliberate safety fix: while a drive is being written, the start button can no longer become active again, so a second write cannot start. The interface was checked physically under KDE Plasma, GNOME, XFCE, Cinnamon, MATE and LXQt. The split of the privileged worker (`worker.py`) is not part of 0.6.5; it moves to 0.7.0, where it is planned together with the installation manifest and the privilege contract. The previous release, 0.6.0, was completed on 2026-11-30.
 
 The detailed development status: [docs/progress.md](docs/progress.md).
 
@@ -31,8 +31,8 @@ The detailed development status: [docs/progress.md](docs/progress.md).
 | 0.4.0 | Responsive interface independent of the desktop environment, with a light/dark theme; the disk writers' behaviour pinned by tests; identifiers on the worker messages | done |
 | 0.5.0 | Checking Windows 7 (Legacy only) and Windows 8/8.1 (Legacy and UEFI) | done |
 | 0.6.0 | Reliability regression closure before packaging: open physical tests, installation, upgrade, removal | done |
-| 0.6.5 | Internal architecture tidy-up: `app.py` and `worker.py` split by responsibility, with no change in behaviour (working number, not final) | in development |
-| 0.7.0 | Common installation contract: file list, dependency inventory, only the files needed at run time in the package | planned |
+| 0.6.5 | Internal architecture tidy-up: the graphical interface (`app.py`) split by responsibility, with no change in behaviour, and one safety fix (no second write can start while one runs) (working number, not final) | in development |
+| 0.7.0 | Common installation contract: file list, dependency inventory, only the files needed at run time in the package; the split of the privileged worker (moved from 0.6.5) | planned |
 | 0.8.0 | Hungarian language catalogue and translation infrastructure | planned |
 | 0.8.1 | English language and a language selector ("HU / EN") | planned |
 | 0.8.2 | Room for more languages without code changes | planned |
@@ -50,6 +50,7 @@ An intermediate fix version (for example 0.5.1) is made only for a real bug that
 - **Windows 8.1:** x64 in Legacy and UEFI mode, x86 in Legacy mode only. Windows 8 (without .1) has not been tried; support covers only the versions actually tried.
 - **Secure Boot (maintainer decision, 2026-11-28):** the BootMediaKit UEFI media can start with Secure Boot on through the UEFI:NTFS loader if that loader is signed (the signature of the pinned helper image is checked in 0.6.0); whether the installed system works with Secure Boot depends on that system, not on BootMediaKit. Secure Boot with systems older than Windows 10 (Windows 7, 8, 8.1) is not a goal; with Legacy BIOS, Secure Boot does not apply and is not supported. No document claims universal Secure Boot compatibility; the records name only the measured machine and the date. The Windows measurements were made with Hungarian-language images.
 - **0.6.5 after 0.6.0 (maintainer decision, 2026-11-29):** after 0.6.0 is released, and before 0.7.0, an internal maintainability round splits `app.py` and `worker.py` by responsibility. It adds no feature and does not change behaviour; it starts from the released and tested 0.6.0. 0.6.5 is a working number. 0.6.1–0.6.4 are skipped on purpose; a real bug fix after 0.6.0 can still be 0.6.1. The detailed plan was approved on 2026-12-01.
+- **0.6.5 ends with the interface split (maintainer decision, 2026-12-05):** after the physical tests of the interface split, 0.6.5 contains the split of the graphical interface and the safety fix of the start button. The split of the privileged worker moves to 0.7.0, because it touches the same installed files and permissions as the installation manifest and the privilege contract planned there.
 - **RAW mode, stop at about 95 % during verification (maintainer decision, 2026-11-28):** closed. Written again with verification, the operation ran to the end without error; the stop could not be reproduced. No code change.
 - **Distributions in 1.0.0:** Arch/CachyOS and Debian/Ubuntu, with native packages. The project adds one distribution family at a time and extends only after the previous one is stable.
 - **Fedora (RPM):** not part of 1.0.0; it will be considered again after a bug-free 1.0.0.

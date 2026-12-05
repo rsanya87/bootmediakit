@@ -20,7 +20,7 @@ A lezárt verziók részletes fejlesztési naplója: [docs/history/](docs/histor
 
 ## Hol tartunk
 
-**0.6.5 – fejlesztés alatt** (munkacím). Cél: belső architektúra-rendezés: az `app.py` és a `worker.py` felelősségi körök szerinti szétbontása, viselkedésváltozás nélkül. Előbb a grafikus felület bomlik szét; a privilegizált worker csak akkor, ha egy prototípus igazolja, hogy a moduljait biztonságosan be tudja tölteni, különben a 0.6.5 a felület szétbontásával zárul. Az előző kiadás, a 0.6.0, 2026-11-30-án készült el.
+**0.6.5 – fejlesztés alatt** (munkacím). Tartalom: a grafikus felület kódja (`app.py`) felelősségi körök szerint a `bmk_gui` csomagba bomlik, viselkedésváltozás nélkül, és egy szándékos biztonsági javítás: írás közben az indítógomb nem válhat újra aktívvá, így nem indulhat második írás. A felületet fizikailag KDE Plasma, GNOME, XFCE, Cinnamon, MATE és LXQt alatt ellenőriztük. A privilegizált worker (`worker.py`) szétbontása nem a 0.6.5 része: a 0.7.0-ba kerül, ahol a telepítési manifesttel és a jogosultsági szerződéssel együtt tervezzük. Az előző kiadás, a 0.6.0, 2026-11-30-án készült el.
 
 A fejlesztés részletes állapota: [docs/progress.md](docs/progress.md).
 
@@ -31,8 +31,8 @@ A fejlesztés részletes állapota: [docs/progress.md](docs/progress.md).
 | 0.4.0 | Asztali környezettől független, reszponzív felület világos/sötét témával; a lemezírók viselkedésének tesztes rögzítése; azonosítók a worker üzenetein | kész |
 | 0.5.0 | Windows 7 (csak Legacy) és Windows 8/8.1 (Legacy és UEFI) ellenőrzése | kész |
 | 0.6.0 | Megbízhatósági regressziózárás a csomagolás előtt: nyitott fizikai tesztek, telepítés, frissítés, eltávolítás | kész |
-| 0.6.5 | Belső architektúra-rendezés: az `app.py` és a `worker.py` felelősségi körök szerinti szétbontása, viselkedésváltozás nélkül (munkacím, a verziószám nem végleges) | fejlesztés alatt |
-| 0.7.0 | Közös telepítési szerződés: fájllista, függőségleltár, a csomagban csak a futáshoz szükséges fájlok | tervezett |
+| 0.6.5 | Belső architektúra-rendezés: a grafikus felület (`app.py`) felelősségi körök szerinti szétbontása, viselkedésváltozás nélkül, és egy biztonsági javítás (futó írás közben nem indulhat második) (munkacím, a verziószám nem végleges) | fejlesztés alatt |
+| 0.7.0 | Közös telepítési szerződés: fájllista, függőségleltár, a csomagban csak a futáshoz szükséges fájlok; a privilegizált worker szétbontása (a 0.6.5-ből áthelyezve) | tervezett |
 | 0.8.0 | Magyar nyelvi katalógus és fordítási infrastruktúra | tervezett |
 | 0.8.1 | Angol nyelv és nyelvválasztó („HU / EN”) | tervezett |
 | 0.8.2 | További nyelvek befogadása kódmódosítás nélkül | tervezett |
@@ -50,6 +50,7 @@ Köztes javítóverzió (például 0.5.1) csak valós, külön javítandó hiba 
 - **Windows 8.1:** az x64 Legacy és UEFI módban, az x86 csak Legacy módban. A Windows 8-at (.1 nélkül) nem próbáltuk ki; a támogatás csak a ténylegesen kipróbált változatokra vonatkozik.
 - **Secure Boot (a karbantartó döntése, 2026-11-28):** a BootMediaKit UEFI-médiája a UEFI:NTFS betöltőn át Secure Boot mellett is indulhat, ha a betöltő aláírt (a rögzített segédkép aláírását a 0.6.0-ban ellenőrizzük); a telepített rendszer Secure Boot-kompatibilitása a telepített rendszeren múlik, nem a BootMediaKiten. A Windows 10 alatti rendszerek (Windows 7, 8, 8.1) Secure Boot-viselkedése nem cél; Legacy BIOS módban a Secure Boot nem értelmezett, nem támogatjuk. Univerzális Secure Boot-kompatibilitást egyetlen dokumentum sem állít; a jegyzőkönyvek csak a mért gépet és a dátumot nevezik meg. A Windows-mérések magyar nyelvű képekkel készültek.
 - **A 0.6.0 után a 0.6.5 (a karbantartó döntése, 2026-11-29):** a 0.6.0 kiadása után, a 0.7.0 előtt egy belső karbantarthatósági kör az `app.py`-t és a `worker.py`-t felelősségi körök szerint szétbontja. Új funkció nincs, a viselkedés nem változik; a kiindulás a kiadott és tesztelt 0.6.0. A 0.6.5 munkacím. A 0.6.1–0.6.4 szándékosan kimarad; a 0.6.0 utáni valódi hibajavítás ettől még lehet 0.6.1. A részletes tervet a karbantartó 2026-12-01-jén jóváhagyta.
+- **A 0.6.5 a felület szétbontásával zárul (a karbantartó döntése, 2026-12-05):** a felület szétbontásának fizikai tesztjei után a 0.6.5 a grafikus felület szétbontását és az indítógomb biztonsági javítását tartalmazza. A privilegizált worker szétbontása a 0.7.0-ba kerül, mert ugyanazokat a telepített fájlokat és jogosultságokat érinti, mint az ott tervezett telepítési manifest és jogosultsági szerződés.
 - **RAW mód, megállás kb. 95%-on a visszaellenőrzés alatt (a karbantartó döntése, 2026-11-28):** lezárva. Ellenőrzéssel újra kiírva a művelet hiba nélkül végigfutott; a megállás nem reprodukálható. Kódváltozás nincs.
 - **Disztribúciók az 1.0.0-ban:** Arch/CachyOS és Debian/Ubuntu, natív csomaggal. A projekt egyszerre egy disztribúciócsaládot vesz fel, és csak az előző stabilizálása után bővít.
 - **Fedora (RPM):** nem része az 1.0.0-nak; egy hibamentes 1.0.0 után újra mérlegeljük.
