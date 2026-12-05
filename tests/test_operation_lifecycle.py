@@ -2,7 +2,7 @@
 
 Written before the operation code moved out of the main window, and kept
 byte for byte unchanged by the move: the same file was green on the released
-code (the base of the split, docs/progress.md), before and after T4. The
+code (the base of the split, docs/history/), before and after T4. The
 T4-fix changed it on purpose, in two places only: the window is busy exactly
 while an operation's process exists (the released code never set the busy
 flag, B1), and OperationContractTests holds the fix: no Start button and no
