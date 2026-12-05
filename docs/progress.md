@@ -134,7 +134,7 @@ Minden kapuban a bizonyító erő címkézett (INVARIANTS D6): egység/mock, off
 - A GRUB-tipp a Legacy-megjegyzést helyettesíti.
 - Az állapotsor egyszerre egy szöveget mutat. Az eltűnt meghajtó jelzése és egy művelet állapotszövege nem látszhat egyszerre: művelet alatt nincs meghajtófrissítés, a jelzés idején a Start tiltott, és a jelzés saját állapotszöveget ír.
 - A T11 új szövege a T11 után kerül a listába.
-- Mérve 99 megjeleníthető kombináció.
+- Mérve 110 megjeleníthető kombináció (11 mód és kép × GRUB van/nincs × 5: meghajtó rendben három állapotszöveggel, valamint a két eltűnt változat a saját állapotszövegével).
 
 **A korai mérés (15 px).**
 
