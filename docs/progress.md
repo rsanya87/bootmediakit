@@ -22,7 +22,7 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 
 - [x] T0. Ág és dokumentációs alapozás *(2026-12-05: `07f4ebd` (a 0.6.5 szakasz áthelyezése), `6180c8b` (a progress-váz), `0586c2f` (ROADMAP EN/HU); CI `47551236023` zöld: 592 egység- és 15 integrációs teszt, kihagyás nélkül)*
 - [x] T1. Újramérés a v0.6.5-re, az eszközök felkészítése *(2026-12-05: `b5c1968`, lent, „Mérőszámok”; a gazda jóváhagyta, a G6 új alapvonala elfogadva; CI `47551236023` zöld)*
-- [ ] T2. A telepített fájlok térképe *(2026-12-05, lent, „T2 – a telepített fájlok térképe”; a pipa a gazda jóváhagyása és a CI zöldje után)*
+- [x] T2. A telepített fájlok térképe *(2026-12-05: `9e556db`, lent, „T2 – a telepített fájlok térképe”; a gazda jóváhagyta; CI `47553199068` zöld)*
 - [ ] T3. GUI-mérések kód nélkül és a B szakasz terve (K-A3)
 
 **B szakasz – GUI-blokk, a végén GUI-fagyasztás és az egyetlen DE-mátrix**
@@ -41,9 +41,9 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 
 **C szakasz – privilegizált, nem GUI-s tételek (G12 minden commitnál)**
 
-- [ ] T15. Worker-kapu: bootstrap-prototípus, O1/O2/O3, `-S` (K-T15)
-- [ ] T16. Telepítési manifest és függőségleltár (K-T16)
-- [ ] T17. Jogosultsági szerződés és automatikus ellenőrzés
+- [ ] T15. Worker-kapu: bootstrap-prototípus, O1/O2/O3, `-S` (K-T15) *(a gazda, 2026-12-05, a T2 alapján: az önellenőrzés hatóköre O1 esetén szándékosan a worker saját fájljaira szorítkozik (`worker.py`, wrapper, policy és a szülőkönyvtáraik); O2 esetén a csomagfára bővül (D4/O2 (11)). Ez nem hiba)*
+- [ ] T16. Telepítési manifest és függőségleltár (K-T16) *(a gazda, 2026-12-05, a T2 alapján: az `uefi-ntfs.img` „külső letöltés” típusú manifest-tétel, a teszt hamis letöltéssel és rögzített hash-sel; a `diagnostics.GUI_FILES` eltérései (a `worker.py` és az `.svg` hiánya) a manifesttel együtt rendeződnek, D-14)*
+- [ ] T17. Jogosultsági szerződés és automatikus ellenőrzés *(a gazda, 2026-12-05, a T2 alapján: (1) az `install.sh` 87. sora a meglévő rendszerkönyvtárak módját és tulajdonosát állítja: D-16 szerinti hibajavítás, `fix:` commit, előtte piros teszttel; (2) a `/usr/bin/bootmediakit` indító ugyanabban a könyvtárban ideiglenes fájlba íródik, és onnan cserélődik a helyére, a `cat >` átirányítás helyett; (3) minden telepített tétel tulajdonosa és módja kifejezetten beállítva; a szimbolikus linkes negatív teszt ezeket fedi)*
 - [ ] T17a. *(K-T17a (a) esetén)* Folyamatközi írási zár a workerben
 - [ ] T18. *(O2)* Protokoll, állapot, konstansok, biztonsági réteg, önellenőrzés, bootstrap
 - [ ] T19. *(O2)* Elrendezésszámítás, ISO-vizsgálat, másolás, GRUB-segédek
@@ -51,8 +51,8 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 - [ ] T21. *(O2)* Integráció
 - [ ] T22. Fejlesztői telepítő és felhasználói csomag szétválasztása
 - [ ] T23. Csomagtartalom-ellenőrzés (fájlszintű allowlist)
-- [ ] T24. Kiadási metaadatok, licenc-leltár, licencfájlok
-- [ ] T25. Frissítés és eltávolítás, a megszakadt telepítés helyreállítása
+- [ ] T24. Kiadási metaadatok, licenc-leltár, licencfájlok *(a T2 szerint ma licencfájl nem települ: a `LICENSE` és a `THIRD_PARTY_NOTICES.md` telepítése ennek a tételnek a része)*
+- [ ] T25. Frissítés és eltávolítás, a megszakadt telepítés helyreállítása *(a gazda, 2026-12-05, a T2 alapján: az eltávolítás sorrendje megfordul: előbb a polkit-akció és a wrapper, utána a worker; előtte piros teszttel. A telepítés sorrendje már ma a H27 szerinti)*
 - [ ] T26. C-szakaszkapu: a végleges telepített build, R4–R8
 
 **D szakasz – lezárás**
