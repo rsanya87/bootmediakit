@@ -22,7 +22,7 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 
 - [x] T0. Ág és dokumentációs alapozás *(2026-12-05: `07f4ebd` (a 0.6.5 szakasz áthelyezése), `6180c8b` (a progress-váz), `0586c2f` (ROADMAP EN/HU); CI `47551236023` zöld: 592 egység- és 15 integrációs teszt, kihagyás nélkül)*
 - [x] T1. Újramérés a v0.6.5-re, az eszközök felkészítése *(2026-12-05: `b5c1968`, lent, „Mérőszámok”; a gazda jóváhagyta, a G6 új alapvonala elfogadva; CI `47551236023` zöld)*
-- [ ] T2. A telepített fájlok térképe
+- [ ] T2. A telepített fájlok térképe *(2026-12-05, lent, „T2 – a telepített fájlok térképe”; a pipa a gazda jóváhagyása és a CI zöldje után)*
 - [ ] T3. GUI-mérések kód nélkül és a B szakasz terve (K-A3)
 
 **B szakasz – GUI-blokk, a végén GUI-fagyasztás és az egyetlen DE-mátrix**
@@ -121,6 +121,38 @@ Minden kapuban a bizonyító erő címkézett (INVARIANTS D6): egység/mock, off
 | G12 | Worker-szövegek (új mérés) | `message` 42, `log` 11, `error` 2, `raise` 137, stderr 5 különböző szöveg vagy sablon; ellenőrző halmaz (minden szövegliterál és f-string-sablon, docstringek nélkül) 544. A két `log`-változó (`detail`, `state_log`) a függvényen belüli értékadásokból feloldva; az f-string sablonként (például `HIBA: {exc}. {state_log}`). A v0.6.0-n ugyanezek az értékek (a `worker.py` változatlan) |
 
 **K-H23 előkészítése (az Adwaita Sans a CI-ben).** Az Ubuntu 26.04 (resolute, a CI-runner) csomagjai között a `fonts-adwaita-sans` (universe, a `fonts-adwaita` forráscsomagból) adja az `AdwaitaSans-Regular.ttf`-et, 49.0-s verzióban (a packages.ubuntu.com csomag- és fájllistája szerint; a CI-ben nem telepítettük ki). A fő gépen az `adwaita-fonts` 51.0 van telepítve. A két verzió betűmetrikája eltérhet: ha a CI kötelezően Adwaita Sansszal mér, a helyi és a CI-mérés eltérése ebből is jöhet. Döntés: a T3-ban, a T4 előtt.
+
+### T2 – a telepített fájlok térképe (2026-12-05, a `dev/0.7.0` állapotán; csak olvasva)
+
+Forrás: `install.sh`, `uninstall.sh`, `bootmediakit-worker`, `org.bootmediakit.policy`, `fetch_uefi_ntfs.py`, a `worker.py` önellenőrzése (`validate_privileged_install`), a `diagnostics.py`, a `tests/test_install.py` (`INSTALLED`, `SOURCES`, `SHARED_DIRS`) és a `tests/integration/test_install_root.py`. A tulajdonos a valódi telepítésben mindenütt root (a telepítő rootként fut); ahol a telepítő nem állítja kifejezetten, ott ez csak abból következik, hogy root hozza létre. A sorszámok az `install.sh`/`uninstall.sh` sorai. Ez a T16 manifest kiinduló adata.
+
+| Cél | Forrás / eredet | Mód | Tulajdonos beállítva | Létrehozza | Törli | Más ellenőrzi |
+|---|---|---|---|---|---|---|
+| `/usr/lib/bootmediakit/` | könyvtár; `.new` előkészítő könyvtárból átnevezve | 0755 | igen (86, 104: `chown -R`), `chmod -R go-w` (105) | 85–114 (átnevezéses csere) | `uninstall.sh` 21 (és a `.new`/`.old`: 22) | worker-önellenőrzés (könyvtár), `test_install` |
+| `…/app.py`, `…/worker.py` | forrásfájl, másolás | 0755 | `chown -R` (104) | 88, 89 | a könyvtárral | worker: a `worker.py` útvonala és tulajdona; diagnosztika: `installed_worker_sha256`, a GUI-fájlok egyezése (`app.py`) |
+| `…/iso_utils.py`, `ui_helpers.py`, `theme.py`, `diagnostics.py`, `version.py` | forrásfájl, másolás | 0644 | `chown -R` | 90–94 | a könyvtárral | diagnosztika `GUI_FILES` |
+| `…/bmk_gui/` és hét modulja | könyvtár + forrásfájlok | 0755 / 0644 | igen (95), `chown -R` | 95–102 | a könyvtárral | diagnosztika `GUI_FILES` |
+| `…/bootmediakit.svg` | forrásfájl (az ablakikon, `app.APP_ICON`) | 0644 | `chown -R` | 103 | a könyvtárral | `test_install` |
+| `/usr/libexec/bootmediakit/` | könyvtár | 0755 | igen (86) | 86 | `uninstall.sh` 26 (`rmdir`, csak ha üres) | worker-önellenőrzés |
+| `…/bootmediakit-worker` (wrapper) | forrásfájl, másolás | 0755 | igen (117, 119–120) | 117 | `uninstall.sh` 25 | worker: root, nem írható, végrehajtható; GUI: `PRIVILEGED_WRAPPER`; policy `exec.path` |
+| `/usr/share/polkit-1/actions/org.bootmediakit.policy` | forrásfájl, másolás | 0644 | igen (118, 119, 121) | 118 | `uninstall.sh` 27 | worker-önellenőrzés (a fájl és a két szülőkönyvtár) |
+| `/usr/share/applications/bootmediakit.desktop` | forrásfájl, másolás | 0644 | nem (implicit) | 116 | `uninstall.sh` 28 | `test_install` |
+| `/usr/share/icons/hicolor/scalable/apps/bootmediakit.svg` | forrásfájl, másolás | 0644 | nem (implicit) | 115 | `uninstall.sh` 29 | `test_install` |
+| `/usr/share/bootmediakit/`, `…/uefi/` | könyvtár | 0755 (a hiányzó szülőkönyvtárat az `install -d` a `-m`-től és az umasktól függetlenül 755-tel hozza létre: `info coreutils`, és mérve) | nem (implicit) | 77 | `uninstall.sh` 23 (`rm -rf`) | `test_install` |
+| `/usr/share/bootmediakit/uefi/uefi-ntfs.img` | külső letöltés (`fetch_uefi_ntfs.py`: méret, Git blob SHA-1, SHA-256; ideiglenes fájl, `chmod 0644`, `os.replace`) | 0644 | nem (implicit) | 81 (csak valódi telepítésnél) | a könyvtárral (23) | a worker használatkor ellenőrzi (méret, hash); tesztmódban nem készül, a `test_install` nem listázza |
+| `/usr/bin/bootmediakit` | generált fájl (a telepítő írja, heredoc: `exec /usr/bin/python3 /usr/lib/bootmediakit/app.py`) | 0755 (130) | nem (implicit) | 126–130 (`cat >`) | `uninstall.sh` 24 | `test_install` (`LAUNCHER`); a `.desktop` `Exec=bootmediakit` |
+| Meglévő rendszerkönyvtárak: az ikon-, a `.desktop`- és a policy-könyvtár | nem a programé | **0755-re állítva** | **igen, root:root** | 87 (`install -d -o root -g root -m 0755`) | soha | – |
+
+Rögzített útvonalak a kódban (a T16 egyezési tesztjének helyei): `worker.py` (`UEFI_NTFS_IMAGE`, a `validate_privileged_install` hét könyvtára és három fájlja), `bmk_gui/operation_controller.py` (`PRIVILEGED_WRAPPER`), `diagnostics.py` (`INSTALLED_APP_DIR`, `INSTALLED_WRAPPER`, `GUI_FILES`), `org.bootmediakit.policy` (`exec.path`), `bootmediakit-worker` (`/usr/lib/bootmediakit/worker.py`), a generált indító, `install.sh`, `uninstall.sh`, `tests/test_install.py`.
+
+**Megfigyelések a későbbi tételekhez (most nem változik semmi):**
+
+1. *(T17, D-16)* A 87. sor a meglévő rendszerkönyvtárak módját és tulajdonosát is beállítja (mérve: egy 0700-as könyvtár az `install -d -m 0755` után 755). Hibajavítás `fix:` commitban, előtte piros teszttel.
+2. *(T17)* A `/usr/bin/bootmediakit` `cat >` átirányítással készül: egy ott álló szimbolikus link célját írná felül, és a tulajdonost nem állítja kifejezetten. Az ikon, a `.desktop`, a `/usr/share/bootmediakit` és a letöltött kép tulajdonosa is csak implicit (root fut).
+3. *(T25, H27)* A telepítés sorrendje már most a H27 szerinti: előbb az alkalmazáskönyvtár (benne a worker) cserélődik (113), utána a wrapper és a policy (117–118); a két átnevezés között a könyvtár rövid ideig hiányzik, a wrapper ekkor elbukik (fail-closed, a kód kommentje szerint). Az eltávolítás sorrendje fordított a kívánthoz képest: előbb a worker (21), utána a wrapper (25) és a policy (27).
+4. *(T16)* A letöltött `uefi-ntfs.img` tesztmódban nem készül, a `test_install` listája nem tartalmazza; a manifestben „külső letöltés” eredetű tétel.
+5. *(T16)* A worker-önellenőrzés a `worker.py`-t, a wrappert és a policyt nézi; az alkalmazáskönyvtár többi fájlját nem (a worker `-I`-vel fut, és csak a szabványos könyvtárat tölti be). A diagnosztika `GUI_FILES` listája a `worker.py`-t és az `.svg`-t nem tartalmazza (a worker hash-e külön sor).
+6. *(T22, T24)* Licencfájl ma nem települ; az `uninstall.sh` a telepítéskor kifejezetten telepítettnek jelölt csomagokat és a felhasználói beállításokat (`~/.config/BootMediaKit`) meghagyja.
 
 ### Jóváhagyott és dokumentált eltérések a munkaleírástól
 
