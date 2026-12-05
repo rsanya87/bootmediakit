@@ -23,7 +23,7 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 - [x] T0. Ág és dokumentációs alapozás *(2026-12-05: `07f4ebd` (a 0.6.5 szakasz áthelyezése), `6180c8b` (a progress-váz), `0586c2f` (ROADMAP EN/HU); CI `47551236023` zöld: 592 egység- és 15 integrációs teszt, kihagyás nélkül)*
 - [x] T1. Újramérés a v0.6.5-re, az eszközök felkészítése *(2026-12-05: `b5c1968`, lent, „Mérőszámok”; a gazda jóváhagyta, a G6 új alapvonala elfogadva; CI `47551236023` zöld)*
 - [x] T2. A telepített fájlok térképe *(2026-12-05: `9e556db`, lent, „T2 – a telepített fájlok térképe”; a gazda jóváhagyta; CI `47553199068` zöld)*
-- [ ] T3. GUI-mérések kód nélkül és a B szakasz terve (K-A3)
+- [x] T3. GUI-mérések kód nélkül és a B szakasz terve (K-A3) *(2026-12-05: a terv a munkaterületen; lent, „T3 – a B szakasz terve és a K-A3 döntései”; a gazda jóváhagyta, feltételekkel)*
 
 **B szakasz – GUI-blokk, a végén GUI-fagyasztás és az egyetlen DE-mátrix**
 
@@ -122,6 +122,67 @@ Minden kapuban a bizonyító erő címkézett (INVARIANTS D6): egység/mock, off
 
 **K-H23 előkészítése (az Adwaita Sans a CI-ben).** Az Ubuntu 26.04 (resolute, a CI-runner) csomagjai között a `fonts-adwaita-sans` (universe, a `fonts-adwaita` forráscsomagból) adja az `AdwaitaSans-Regular.ttf`-et, 49.0-s verzióban (a packages.ubuntu.com csomag- és fájllistája szerint; a CI-ben nem telepítettük ki). A fő gépen az `adwaita-fonts` 51.0 van telepítve. A két verzió betűmetrikája eltérhet: ha a CI kötelezően Adwaita Sansszal mér, a helyi és a CI-mérés eltérése ebből is jöhet. Döntés: a T3-ban, a T4 előtt.
 
+### T3 – a B szakasz terve és a K-A3 döntései (2026-12-05)
+
+**Módszer.** Eldobható, offscreen mérőszkript a munkaterületen (a T4 `worst_case_layout` előfutára), a v0.6.5 GUI-kódján. A szkript a termelési `MainWindow.content_requirement()`-et hívja 700–1100 px között, 10 px-es lépéssel, a kétoszlopos profilban. Minden ponton a valódi úton ellenőriz: az ablak (szélesség, igény) méretre állítva, a függő `LayoutRequest`-ek után maga választja a profilt; mindenhol két oszlop, görgetősáv nélkül (H24, H25). A T6 (tördelő állapotsor) és a T7(a) (4 soros napló) még nem létezik, ezért közelítéssel mérve. A telepített Qt-hoz (6.12.1) nincs dokumentációs csomag, ezért a Qt-pontok méréssel ellenőrizve. A bizonyító erő: offscreen elrendezés (D6).
+
+**A legrosszabbeset-lista (a kódból).**
+- A figyelmeztető panel mindig látszik.
+- Az ia32-figyelmeztetés csak RAW-módban.
+- Az eltűnt meghajtó jelzése (sorozatszámmal / azonosító nélkül).
+- A módleírás egyszerre egy: RAW induláskor és ISO-val; Windows ISO nélkül, UEFI, UEFI ellenőrizetlen telepítővel, Legacy; a Win7-, x86- és x64-betöltő-blokk; nem Windows-telepítő.
+- A GRUB-tipp a Legacy-megjegyzést helyettesíti.
+- Az állapotsor egyszerre egy szöveget mutat. Az eltűnt meghajtó jelzése és egy művelet állapotszövege nem látszhat egyszerre: művelet alatt nincs meghajtófrissítés, a jelzés idején a Start tiltott, és a jelzés saját állapotszöveget ír.
+- A T11 új szövege a T11 után kerül a listába.
+- Mérve 99 megjeleníthető kombináció.
+
+**A korai mérés (15 px).**
+
+| Betű | A mai kód (tördelés nélkül) | A T6 és a T7(a) közelítésével: igény 850 px-en | Induló méret |
+|---|---|---|---|
+| Noto Sans | a hosszú állapotsor miatt két oszlop csak 961 px-től, ott 861 px: nem fér | 640 px | kb. 850×640 (841–850 px között) |
+| Adwaita Sans 49.0 és 51.0 | 970 px-től, 815 px: nem fér | 612 px | 700 px-en már elfér |
+| DejaVu Sans | 1100 px-ig nincs két oszlop | 592 px | 700 px-en már elfér |
+| Noto Sans 13 px | 1100 px-ig nincs két oszlop | 575 px | – |
+
+- Kemény feltétel: 640 + 16 = 656 ≤ 668, a tartalék 12 px.
+- A legrosszabb állapot: Windows-mód, x86-os ISO, GRUB nélkül, eltűnt meghajtóval. Az „Írási mód” kártya vezet.
+- 850 px fölött az igény nem csökken: a `content_requirement` alsó korlátja a gyökér szélességfüggetlen `minimumSizeHint()`-je.
+- A gazda M2-mérésével (kb. 990×650, 127-es sor, ISO, tördelés nélkül) összevetve: ugyanez az állapot 942 px-től kétoszlopos, 990 px-en 626 px.
+- Az állapotsor leghosszabb szövege a worker egyik `message`-e: 907 px Noto 15 px-en, 786 px 13 px-en.
+
+**Az Adwaita Sans 49.0 és 51.0.**
+- A két `AdwaitaSans-Regular.ttf` minden táblája bájtra azonos, kivéve a `head` ellenőrzőösszegét és dátumát.
+- Az azonos úton betöltött két verzió mérése minden pontban azonos.
+- A worst case-re a verzió nem számít.
+
+**Qt (mérve).**
+- **Offscreen:**
+  - `QApplication.setFont` után a `QGuiApplication.fontChanged` jel jön.
+  - A tényleges stílus `app.style().name()`: offscreen `fusion`, KDE alatt `breeze`.
+  - Fusionnél a `QCheckBox::indicator` kerete vagy háttere a stíluslapban a natív pipát eltünteti.
+  - A Fusion jelölőnégyzetében a pipa a `Text`, a háttér a `Base` szerepből jön; a keret a `Window`-ból származik.
+- **KDE Plasma, Wayland és XWayland** (rövid próbaablak a program nélkül):
+  - a `resize()` az első megjelenítés előtt és után a kért méretet adja;
+  - maximalizáltan a `normalGeometry()` az utolsó normál méret, a `showNormal()` azt állítja vissza;
+  - Waylandon a hely a Qt-értékből nem ellenőrizhető;
+  - a panel és a címsor együtt 58 px (a címsor XWayland alatt 28 px).
+
+**A gazda döntései (2026-12-05).**
+1. **K-A3:** a terv jóváhagyva: az állapotlista, a kb. 850×640-es induló méret, a 0 kötelező rövidítési sor és a T5–T12 commitjai. Két feltétellel:
+   - (a) a T6 és a T7(a) után újramérés a valódi kóddal; ha a tartalék (668 − igény − 16) 12 px alá csökken vagy negatív, megállás és jelentés (K-T7);
+   - (b) a T5 és a T11 a legrosszabb esethez egyetlen sort sem adhat, és ezt `worst_case_layout`-alapú teszt őrzi.
+2. **K-H23:** a CI telepíti a `fonts-adwaita-sans` csomagot. A 15 px-es Adwaita Sans mérése kötelező, a hiánya hiba, nem kihagyás. Betűfájl nem kerül a repóba. Ha a CI-mérés eltér a helyitől: megállás és jelentés.
+3. **H17, T7(c):** a worker `error` mezője a naplóba kerül; az állapotsor-tesztek a leghosszabb `message`-szöveget mérik (lásd „Jóváhagyott és dokumentált eltérések”).
+4. **T8, a minimum szélessége:** a legkisebb szélesség, ahonnan a legrosszabb eset igénye már nem csökken.
+5. **T8, a futásidejű igény:** rejtett példányon mérve, ugyanazokkal a kártyaépítő függvényekkel (H25), a következő feltételekkel:
+   - csak képernyő- és betűváltáskor fut, állapotváltáskor nem;
+   - a futási ideje mérve, a progress-be kerül;
+   - a rejtett példány soha nem jelenik meg, és nem marad vissza (H13, teszt).
+6. **T10:** előbb ellenőrizni, hogy a Fusion palettaszerepeinek módosítása (stíluslap-szabály és új fájl nélkül) eléri-e a 3:1-et a keretre és a pipára, világos és sötét témában, fókuszban is. Ha igen, az a megoldás (C4); ha nem, `QProxyStyle`. Képfájl és futásidejű fájl nem.
+7. **T9:** a mentés a `normalGeometry()`-re épül, külön nyilvántartás nélkül; ha az R0 mást mutat, javítás.
+8. **T6:** az állapotsor a többi tördelő címke mechanizmusával tördel; a `setWordWrap(True)` önmagában nem elég (mérve: az oszlop így is szélesedik).
+
 ### T2 – a telepített fájlok térképe (2026-12-05, a `dev/0.7.0` állapotán; csak olvasva)
 
 Forrás: `install.sh`, `uninstall.sh`, `bootmediakit-worker`, `org.bootmediakit.policy`, `fetch_uefi_ntfs.py`, a `worker.py` önellenőrzése (`validate_privileged_install`), a `diagnostics.py`, a `tests/test_install.py` (`INSTALLED`, `SOURCES`, `SHARED_DIRS`) és a `tests/integration/test_install_root.py`. A tulajdonos a valódi telepítésben mindenütt root (a telepítő rootként fut); ahol a telepítő nem állítja kifejezetten, ott ez csak abból következik, hogy root hozza létre. A sorszámok az `install.sh`/`uninstall.sh` sorai. Ez a T16 manifest kiinduló adata.
@@ -156,7 +217,7 @@ Rögzített útvonalak a kódban (a T16 egyezési tesztjének helyei): `worker.p
 
 ### Jóváhagyott és dokumentált eltérések a munkaleírástól
 
-*(Még nincs.)*
+1. *(H17, T6, T7(c); a gazda, 2026-12-05, a T3 alapján)* A munkaleírás szerint a worker `error` mezője az állapotsorban is megjelenik. A kód szerint az állapotsorba csak a `message` kerül, az `error` „HIBA: ” előtaggal a naplóba (`bmk_gui/operation_controller.py`, `handle_worker_line`). Az állapotsor-tesztek és a legrosszabbeset-lista ezért a worker leghosszabb `message`-szövegét mérik; az `error`-szövegek a naplóban maradnak (a napló görget, az elrendezést nem befolyásolja). A G12 a worker minden szövegét változatlanul őrzi.
 
 ### Fizikai és kézi tesztek (a gazda végzi, eldobható adathordozón; csak az ő visszajelzése alapján pipálva)
 
