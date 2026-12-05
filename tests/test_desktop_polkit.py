@@ -28,6 +28,8 @@ from PySide6.QtWidgets import QApplication
 from shiboken6 import isValid
 
 import app as gui
+from bmk_gui import texts
+from gui_sources import gui_code_files, gui_code_text, read
 
 # The polkit action, the root wrapper and the worker path checks must not
 # change (docs/INVARIANTS.md B2). These are the files of the last release
@@ -52,10 +54,10 @@ class PrivilegeFailureMessageTests(unittest.TestCase):
 
         def dispose():
             if isValid(window):
-                window.process = None
+                window.operation_controller.process = None
                 window.close()
                 window.refresh_timer.stop()
-                window.lsblk_timeout_timer.stop()
+                window.device_controller.lsblk_timeout_timer.stop()
                 window.deleteLater()
                 QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
                 QApplication.processEvents()
@@ -65,13 +67,13 @@ class PrivilegeFailureMessageTests(unittest.TestCase):
 
     def finish_before_worker_start(self, exit_code):
         window = self.make_window()
-        window._worker_started = False
-        window._operation_cancelled = False
+        window.operation_controller._worker_started = False
+        window.operation_controller._operation_cancelled = False
         starts_before = self.start_mock.call_count
         with patch.object(gui.QMessageBox, "critical") as critical, patch.object(
             gui.QMessageBox, "information"
         ) as information:
-            window.operation_finished(exit_code, QProcess.ExitStatus.NormalExit)
+            window.operation_controller.operation_finished(exit_code, QProcess.ExitStatus.NormalExit)
         # Only the quiet device refresh may start a process; never sudo or an agent.
         for call in self.start_mock.call_args_list[starts_before:]:
             self.assertEqual(call.args[0], "lsblk")
@@ -116,19 +118,26 @@ class PrivilegeFailureMessageTests(unittest.TestCase):
         self.assertEqual(window.status_label.text(), "A jogosultságkérés vagy a worker indítása nem sikerült.")
 
     def test_exit_codes_match_the_pkexec_manual(self):
-        self.assertEqual((gui.PKEXEC_DISMISSED, gui.PKEXEC_NOT_AUTHORIZED), (126, 127))
+        self.assertEqual((texts.PKEXEC_DISMISSED, texts.PKEXEC_NOT_AUTHORIZED), (126, 127))
 
 
 class NoPrivilegeFallbackTests(unittest.TestCase):
     def test_gui_runs_only_pkexec_with_the_fixed_wrapper_and_lsblk(self):
-        source = (ROOT / "app.py").read_text(encoding="utf-8")
+        # All GUI code (app.py and the bmk_gui package, T2); the pkexec
+        # start is in bmk_gui/operation_controller.py (T4), run_lsblk() lives
+        # in bmk_gui/devices.py.
+        source = gui_code_text()
         self.assertEqual(re.findall(r"setProgram\(([^)]*)\)", source), ['"/usr/bin/pkexec"'])
+        self.assertEqual(re.findall(r"setProgram\(([^)]*)\)", read("bmk_gui/operation_controller.py")),
+                         ['"/usr/bin/pkexec"'])
         self.assertEqual(re.findall(r"[\"'](?:sudo|su|doas|run0)[\"']", source), [])
         # The only synchronous subprocess is run_lsblk() (read-only lsblk).
         self.assertEqual(re.findall(r"subprocess\.(?:Popen|call|check_call|check_output)\(", source), [])
-        self.assertEqual(len(re.findall(r"subprocess\.run\(", source)), 1)
-        self.assertIn('def run_lsblk()', source)
-        self.assertRegex(source, r'command = \[\s*"lsblk"')
+        runs = {name: len(re.findall(r"subprocess\.run\(", read(name))) for name in gui_code_files()}
+        self.assertEqual({name: count for name, count in runs.items() if count}, {"bmk_gui/devices.py": 1})
+        devices_source = read("bmk_gui/devices.py")
+        self.assertIn('def run_lsblk()', devices_source)
+        self.assertRegex(devices_source, r'command = \[\s*"lsblk"')
         for agent in ("polkit-kde-authentication-agent", "polkit-gnome-authentication-agent",
                       "lxpolkit", "lxqt-policykit-agent", "polkit-mate-authentication-agent"):
             self.assertNotIn(agent, source)

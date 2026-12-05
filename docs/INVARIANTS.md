@@ -36,6 +36,8 @@ B7. **A GUI és a worker nem hív csomagkezelőt** (`pacman`, `apt`, `dnf`) fut�
 
 B8. **A loop-eszközt USB-nek mutató helyettesítés** csak a `tests/integration/loop_helpers.py`-ban élhet, a termelési kódban nem.
 
+B9. **Egy programpéldány GUI-ja egyszerre legfeljebb egy privilegizált workert indíthat.** Amíg a művelet folyamata él, az ablak foglalt: a Start nem válhat aktívvá (semmilyen késői eseményre, például egy meghajtó-lekérdezés válaszára sem), és a műveletvezérlő indítása egy futó folyamatot nem ír felül, hanem változtatás nélkül visszatér. Két külön programpéldány közötti kizárás nincs (a worker nem zár); ez nem tárgya ennek az invariánsnak. Védi: `tests/test_operation_lifecycle.py` (`OperationContractTests`), `tests/test_operation_controller.py` (`test_start_with_a_running_process_does_nothing`).
+
 ## C. Felhasználói felület és szövegek
 
 C1. A felhasználónak szánt szöveg konkrét: mi történt, és mit tegyen a felhasználó. A magyar szöveg a 0.8.0-ig a mérvadó forrás; a 0.4.0-tól új szöveg `tr()`-rel készül (lásd a 0.4.0 munkaleírást).

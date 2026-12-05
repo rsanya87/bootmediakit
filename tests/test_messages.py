@@ -269,14 +269,14 @@ class GuiIgnoresIdentifierTests(unittest.TestCase):
             with patch.object(QProcess, "start"):
                 window = gui.MainWindow()
             window.refresh_timer.stop()
-            window.lsblk_timeout_timer.stop()
+            window.device_controller.lsblk_timeout_timer.stop()
             try:
                 for event in events:
                     if not with_ids:
                         event = {key: value for key, value in event.items() if key in OLD_FIELDS}
-                    window.handle_worker_line(json.dumps(event, ensure_ascii=False))
+                    window.operation_controller.handle_worker_line(json.dumps(event, ensure_ascii=False))
                 return (window.status_label.text(), window.progress.value(), window.log.toPlainText(),
-                        window._worker_started, window._target_modified)
+                        window.operation_controller._worker_started, window.operation_controller._target_modified)
             finally:
                 if isValid(window):
                     window.close()

@@ -26,6 +26,8 @@ from shiboken6 import isValid
 
 import app as gui
 import ui_helpers
+from gui_sources import gui_code_text
+from bmk_gui import texts, widgets
 
 # Logical work areas: 1366x768 at 100 %, and 1280x800 at 125 % (1024x640)
 # minus a 44 px panel. Window frames are not part of the offscreen platform.
@@ -116,16 +118,16 @@ LONG_DEVICE_LABEL = "Very Long Vendor Model Name USB 3.2 Flash Drive, 14.5 GiB"
 def apply_device_notice(window, notice):
     """Show a target-selection notice without any device (the combo stays
     empty, so its placeholder is shown as well)."""
-    window._lost_device = None if notice == "reselected" else {"key": None, "label": LONG_DEVICE_LABEL}
-    window._device_notice = notice
-    window.device_changed(-1)
+    window.device_controller._lost_device = None if notice == "reselected" else {"key": None, "label": LONG_DEVICE_LABEL}
+    window.device_controller._device_notice = notice
+    window.device_controller.device_changed(-1)
     if notice == "reselected":
         # The reselected notice is shown with a selected drive; only its
         # status text matters for the layout.
-        window._device_status_shown = True
-        window.status_label.setText(gui.gui_text("gui.device.reselected"))
+        window.device_controller._device_status_shown = True
+        window.status_label.setText(texts.gui_text("gui.device.reselected"))
     else:
-        window.show_device_notice()
+        window.device_controller.show_device_notice()
 
 
 # Buttons whose style sheet draws the text bold while the size hint is
@@ -159,16 +161,16 @@ def cut_off_texts(window):
             problems.append(f"{name}: a tördelt szöveg nem fér el ({needed} > {height}): {text!r}")
 
     for widget in window.findChildren(QWidget):
-        if not widget.isVisible() or isinstance(widget, gui.ElidedLabel):
+        if not widget.isVisible() or isinstance(widget, widgets.ElidedLabel):
             continue
         name = widget.objectName() or type(widget).__name__
-        if isinstance(widget, gui.WrappingButton):
+        if isinstance(widget, widgets.WrappingButton):
             label = widget.label
             wrapped_fits(name, widget.text(), widget.label_font(), label.contentsRect().width(),
                          label.contentsRect().height())
         elif isinstance(widget, QLabel):
             text = widget.text()
-            if not text or widget.parent() is not None and isinstance(widget.parent(), gui.WrappingButton):
+            if not text or widget.parent() is not None and isinstance(widget.parent(), widgets.WrappingButton):
                 continue
             if widget.wordWrap():
                 wrapped_fits(name, text, widget.font(), widget.contentsRect().width(), widget.contentsRect().height())
@@ -250,14 +252,14 @@ class LayoutTestCase(unittest.TestCase):
         # QProcess.start is patched, so lsblk never answers: without this the
         # 5 s lsblk timeout opens a modal warning in long test runs.
         window.refresh_timer.stop()
-        window.lsblk_timeout_timer.stop()
+        window.device_controller.lsblk_timeout_timer.stop()
         window.show()
 
         def dispose():
             if isValid(window):
                 window.close()
                 window.refresh_timer.stop()
-                window.lsblk_timeout_timer.stop()
+                window.device_controller.lsblk_timeout_timer.stop()
                 window.deleteLater()
                 QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
                 QApplication.processEvents()
@@ -353,7 +355,7 @@ class ResponsiveLayoutTests(LayoutTestCase):
                             self.assertEqual(cut_off_texts(window), [], msg=f"levágott felirat {self.font_context()}")
                             if notice != "reselected":
                                 # The notice wraps (checked by cut_off_texts), it is not elided.
-                                self.assertNotIsInstance(window.device_notice, gui.ElidedLabel)
+                                self.assertNotIsInstance(window.device_notice, widgets.ElidedLabel)
                                 self.assertTrue(window.device_notice.isVisible())
                                 self.assertTrue(window.device_notice.wordWrap())
                                 self.assertFalse(window.device_detail.isVisible())
@@ -412,7 +414,7 @@ class ResponsiveLayoutTests(LayoutTestCase):
     def test_first_window_on_tall_screens_is_not_screen_high(self):
         # Since the T3 log header the single-column need passed 900 px with
         # Noto Sans 10 pt and the window opened at the full work area height
-        # (2560x1440 on Wayland, maintainer report; docs/progress.md).
+        # (2560x1440 on Wayland, maintainer report; docs/history/).
         for family, font_size in FONT_MATRIX:
             for area in ((0, 0, 2560, 1380), (0, 0, 1920, 1020)):
                 with self.subTest(font=(family, font_size), area=area):
@@ -430,7 +432,7 @@ class ResponsiveLayoutTests(LayoutTestCase):
         window = self.make_window(font_size=9.0)
         self.settle(window, gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT)
         self.assertEqual(window.device_combo.currentIndex(), -1)
-        self.assertEqual(window.device_combo.placeholderText(), gui.gui_text("gui.device.choose"))
+        self.assertEqual(window.device_combo.placeholderText(), texts.gui_text("gui.device.choose"))
         self.assertFalse(window.start_button.isEnabled())
 
     def test_a_mode_change_chooses_the_layout_again(self):
@@ -607,13 +609,13 @@ class ResponsiveLayoutTests(LayoutTestCase):
 
 class FontAndDpiTests(unittest.TestCase):
     def test_no_fixed_application_font(self):
-        source = (ROOT / "app.py").read_text(encoding="utf-8")
+        source = gui_code_text()  # app.py and the bmk_gui package (T2)
         self.assertNotIn("Noto Sans", source)
         self.assertNotRegex(source, r"app\.setFont\(")
         self.assertNotIn("QFont(", source)
 
     def test_sizes_are_not_multiplied_by_the_device_pixel_ratio(self):
-        source = (ROOT / "app.py").read_text(encoding="utf-8") + (ROOT / "ui_helpers.py").read_text(encoding="utf-8")
+        source = gui_code_text() + (ROOT / "ui_helpers.py").read_text(encoding="utf-8")
         self.assertNotRegex(source, r"devicePixelRatio\w*\(\)\s*\*|\*\s*[\w.]*devicePixelRatio")
         for name in ("logicalDotsPerInch", "physicalDotsPerInch", "QT_SCALE_FACTOR", "QT_SCREEN_SCALE_FACTORS"):
             self.assertNotIn(name, source)

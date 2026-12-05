@@ -9,7 +9,7 @@ and by its first step, the sudo re-execution, which a fake sudo stops.
 Proof level: the scripts really run, as the normal user, into a temporary
 directory. Owners (root:root) are checked by the root run in
 tests/integration/test_install_root.py; a real installation by the
-maintainer (docs/progress.md, T1).
+maintainer (docs/history/, T1).
 """
 
 from __future__ import annotations
@@ -39,6 +39,14 @@ INSTALLED = {
     "usr/lib/bootmediakit/theme.py": 0o644,
     "usr/lib/bootmediakit/diagnostics.py": 0o644,
     "usr/lib/bootmediakit/version.py": 0o644,
+    "usr/lib/bootmediakit/bmk_gui": 0o755,
+    "usr/lib/bootmediakit/bmk_gui/__init__.py": 0o644,
+    "usr/lib/bootmediakit/bmk_gui/devices.py": 0o644,
+    "usr/lib/bootmediakit/bmk_gui/dialogs.py": 0o644,
+    "usr/lib/bootmediakit/bmk_gui/widgets.py": 0o644,
+    "usr/lib/bootmediakit/bmk_gui/texts.py": 0o644,
+    "usr/lib/bootmediakit/bmk_gui/device_controller.py": 0o644,
+    "usr/lib/bootmediakit/bmk_gui/operation_controller.py": 0o644,
     "usr/lib/bootmediakit/bootmediakit.svg": 0o644,
     "usr/libexec/bootmediakit": 0o755,
     "usr/libexec/bootmediakit/bootmediakit-worker": 0o755,
@@ -58,6 +66,13 @@ SOURCES = {
     "usr/lib/bootmediakit/theme.py": "theme.py",
     "usr/lib/bootmediakit/diagnostics.py": "diagnostics.py",
     "usr/lib/bootmediakit/version.py": "version.py",
+    "usr/lib/bootmediakit/bmk_gui/__init__.py": "bmk_gui/__init__.py",
+    "usr/lib/bootmediakit/bmk_gui/devices.py": "bmk_gui/devices.py",
+    "usr/lib/bootmediakit/bmk_gui/dialogs.py": "bmk_gui/dialogs.py",
+    "usr/lib/bootmediakit/bmk_gui/widgets.py": "bmk_gui/widgets.py",
+    "usr/lib/bootmediakit/bmk_gui/texts.py": "bmk_gui/texts.py",
+    "usr/lib/bootmediakit/bmk_gui/device_controller.py": "bmk_gui/device_controller.py",
+    "usr/lib/bootmediakit/bmk_gui/operation_controller.py": "bmk_gui/operation_controller.py",
     "usr/lib/bootmediakit/bootmediakit.svg": "bootmediakit.svg",
     "usr/libexec/bootmediakit/bootmediakit-worker": "bootmediakit-worker",
     "usr/share/polkit-1/actions/org.bootmediakit.policy": "org.bootmediakit.policy",

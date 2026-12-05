@@ -46,18 +46,19 @@ SCRIPT = textwrap.dedent(
     def start_fake_pkexec(window):
         # The same slots as the real start; sh stands in for pkexec.
         window.set_busy(True)
-        window.process = QProcess(window)
-        window.process.setProgram("sh")
+        op = window.operation_controller  # the worker process handling (T4)
+        op.process = QProcess(window)
+        op.process.setProgram("sh")
         started = ("echo '{\"message\": \"x\", \"percent\": 0, \"target_modified\": false, "
                    "\"worker_started\": true}'; ") if case == "worker-started" else ""
-        window.process.setArguments(["-c", started + "echo 'Password:' >&2; sleep 0.5; "
-                                     "kill -INT $PPID; kill -INT $$; sleep 5"])
-        window.process.readyReadStandardOutput.connect(window.read_stdout)
-        window.process.readyReadStandardError.connect(window.read_stderr)
-        window.process.finished.connect(window.operation_finished)
-        window.process.errorOccurred.connect(window.process_error)
-        window.process.finished.connect(lambda code, status: print("FINISHED", int(code), status.name, flush=True))
-        window.process.start()
+        op.process.setArguments(["-c", started + "echo 'Password:' >&2; sleep 0.5; "
+                                 "kill -INT $PPID; kill -INT $$; sleep 5"])
+        op.process.readyReadStandardOutput.connect(op.read_stdout)
+        op.process.readyReadStandardError.connect(op.read_stderr)
+        op.process.finished.connect(op.operation_finished)
+        op.process.errorOccurred.connect(op.process_error)
+        op.process.finished.connect(lambda code, status: print("FINISHED", int(code), status.name, flush=True))
+        op.process.start()
         if case == "close-too":
             QTimer.singleShot(500, window.close)
 
@@ -145,7 +146,7 @@ class TerminalInterruptPathTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
         window = gui.MainWindow()
         window.refresh_timer.stop()
-        window.lsblk_timeout_timer.stop()
+        window.device_controller.lsblk_timeout_timer.stop()
         self.addCleanup(window.deleteLater)
         return gui, window
 
@@ -153,20 +154,22 @@ class TerminalInterruptPathTests(unittest.TestCase):
         from unittest.mock import MagicMock
 
         gui, window = self.make_window()
-        window.process = MagicMock()
+        window.operation_controller.process = MagicMock()
         calls = []
-        window._send_cancel_request = lambda: calls.append("cancel")
-        window._interrupt_requested = True
-        window.poll_terminal_interrupt()
-        window.poll_terminal_interrupt()  # a second Ctrl+C or timer tick
+        window.operation_controller._send_cancel_request = lambda: calls.append("cancel")
+        window.operation_controller._interrupt_requested = True
+        window.operation_controller.poll_terminal_interrupt()
+        window.operation_controller.poll_terminal_interrupt()  # a second Ctrl+C or timer tick
         self.assertEqual(calls, ["cancel"])
-        self.assertTrue(window._close_after_operation)
-        window.process = None
+        self.assertTrue(window.operation_controller._close_after_operation)
+        window.operation_controller.process = None
 
     def test_terminal_line_says_no_more_than_the_state(self):
+        from bmk_gui import texts
+
         gui, window = self.make_window()
-        self.assertIsNone(window.terminal_interrupt_summary())
-        window._interrupted_operation = True
+        self.assertIsNone(window.operation_controller.terminal_interrupt_summary())
+        window.operation_controller._interrupted_operation = True
         expected = {
             "untouched": "gui.interrupt.untouched",
             "not_modified": "gui.interrupt.not_modified",
@@ -177,8 +180,8 @@ class TerminalInterruptPathTests(unittest.TestCase):
         }
         for state, msg_id in expected.items():
             with self.subTest(state=state):
-                window._last_target_state = state
-                self.assertEqual(window.terminal_interrupt_summary(), gui.gui_text(msg_id))
+                window.operation_controller._last_target_state = state
+                self.assertEqual(window.operation_controller.terminal_interrupt_summary(), texts.gui_text(msg_id))
 
     def test_the_handler_only_sets_the_flag(self):
         gui, window = self.make_window()
@@ -190,8 +193,8 @@ class TerminalInterruptPathTests(unittest.TestCase):
         handler = signal.getsignal(signal.SIGINT)
         self.assertNotIn(handler, (signal.SIG_IGN, signal.SIG_DFL, signal.default_int_handler))
         handler(signal.SIGINT, None)
-        self.assertTrue(window._interrupt_requested)
-        self.assertFalse(window._interrupt_handled)  # nothing done in the handler
+        self.assertTrue(window.operation_controller._interrupt_requested)
+        self.assertFalse(window.operation_controller._interrupt_handled)  # nothing done in the handler
 
 
 if __name__ == "__main__":

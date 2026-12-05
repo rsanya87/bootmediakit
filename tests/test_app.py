@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -17,6 +18,7 @@ from PySide6.QtWidgets import QApplication
 from shiboken6 import isValid
 
 import app as gui
+from bmk_gui import devices, dialogs, operation_controller, texts
 import theme as gui_theme
 import ui_helpers
 import worker
@@ -37,7 +39,7 @@ class GuiStabilitySmokeTests(unittest.TestCase):
             if isValid(window):
                 window.close()
                 window.refresh_timer.stop()
-                window.lsblk_timeout_timer.stop()
+                window.device_controller.lsblk_timeout_timer.stop()
                 window.deleteLater()
                 QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
                 QApplication.processEvents()
@@ -49,10 +51,10 @@ class GuiStabilitySmokeTests(unittest.TestCase):
         window, start_patch = self.make_window()
         start_patch.assert_called_once()
         self.assertEqual(start_patch.call_args.args[0], "lsblk")
-        self.assertTrue(window._lsblk_request_active)
-        self.assertTrue(window.lsblk_timeout_timer.isActive())
+        self.assertTrue(window.device_controller._lsblk_request_active)
+        self.assertTrue(window.device_controller.lsblk_timeout_timer.isActive())
         self.assertEqual(
-            window.lsblk_process.state(),
+            window.device_controller.lsblk_process.state(),
             QProcess.ProcessState.NotRunning,
         )
 
@@ -78,31 +80,31 @@ class GuiStabilitySmokeTests(unittest.TestCase):
             "maj:min": "8:16",
             "children": [],
         }
-        with patch.object(gui, "read_diskseq", return_value="17"), patch.object(
-            gui, "device_by_id", return_value=""
+        with patch.object(devices, "read_diskseq", return_value="17"), patch.object(
+            devices, "device_by_id", return_value=""
         ):
-            window._populate_devices([disk], None, True)
+            window.device_controller._populate_devices([disk], None, True)
         data = window.device_combo.currentData()
         self.assertEqual(data["model"], "   ")
         self.assertEqual(data["model_display"], "/dev/sdb")
         self.assertTrue(window.device_combo.currentText().startswith("/dev/sdb"))
 
     def _silent_timeout(self, window):
-        window._lsblk_request_active = False
+        window.device_controller._lsblk_request_active = False
         window.refresh_devices(preserve_selection=True, quiet=True)
-        self.assertTrue(window._lsblk_request_active)
-        window._lsblk_timed_out()
+        self.assertTrue(window.device_controller._lsblk_request_active)
+        window.device_controller._lsblk_timed_out()
 
     def _successful_silent_refresh(self, window):
-        window._lsblk_request_active = False
+        window.device_controller._lsblk_request_active = False
         window.refresh_devices(preserve_selection=True, quiet=True)
         with patch.object(
-            window.lsblk_process, "readAllStandardOutput",
+            window.device_controller.lsblk_process, "readAllStandardOutput",
             return_value=b'{"blockdevices": []}',
         ), patch.object(
-            window.lsblk_process, "readAllStandardError", return_value=b""
+            window.device_controller.lsblk_process, "readAllStandardError", return_value=b""
         ):
-            window._lsblk_finished(0, QProcess.ExitStatus.NormalExit)
+            window.device_controller._lsblk_finished(0, QProcess.ExitStatus.NormalExit)
 
     def test_repeated_silent_lsblk_timeout_is_logged_once_until_a_refresh_succeeds(self):
         window, _ = self.make_window()
@@ -121,9 +123,9 @@ class GuiStabilitySmokeTests(unittest.TestCase):
         window, _ = self.make_window()
         window.log.clear()
         self._silent_timeout(window)
-        window._lsblk_request_active = False
+        window.device_controller._lsblk_request_active = False
         window.refresh_devices(preserve_selection=True, quiet=True)
-        window._finish_lsblk_error("Az lsblk parancs váratlanul leállt.")
+        window.device_controller._finish_lsblk_error("Az lsblk parancs váratlanul leállt.")
         text = window.log.toPlainText()
         self.assertEqual(text.count("időtúllépéssel leállt"), 1)
         self.assertEqual(text.count("váratlanul leállt"), 1)
@@ -133,16 +135,16 @@ class GuiStabilitySmokeTests(unittest.TestCase):
         window.log.clear()
         with patch.object(gui.QMessageBox, "warning") as warning:
             for _ in range(2):
-                window._lsblk_request_active = False
+                window.device_controller._lsblk_request_active = False
                 window.refresh_devices()
-                window._lsblk_timed_out()
+                window.device_controller._lsblk_timed_out()
         self.assertEqual(warning.call_count, 2)
         self.assertEqual(window.log.toPlainText(), "")
 
     def test_shutdown_window_explicitly_deletes_the_qobject_tree(self):
         window, _ = self.make_window()
         refresh_timer = window.refresh_timer
-        discovery_process = window.lsblk_process
+        discovery_process = window.device_controller.lsblk_process
         gui.shutdown_window(window)
         self.assertFalse(isValid(window))
         self.assertFalse(isValid(refresh_timer))
@@ -228,10 +230,10 @@ class BootModeSelectorTests(unittest.TestCase):
 
         def dispose_window():
             if isValid(window):
-                window.process = None
+                window.operation_controller.process = None
                 window.close()
                 window.refresh_timer.stop()
-                window.lsblk_timeout_timer.stop()
+                window.device_controller.lsblk_timeout_timer.stop()
                 window.deleteLater()
                 QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
                 QApplication.processEvents()
@@ -246,9 +248,16 @@ class BootModeSelectorTests(unittest.TestCase):
         image.write_bytes(b"\0" * 4096)
         return image
 
+    # What iso_utils returns for the zero-filled test images (7z cannot list
+    # them; the same without 7z): the tests stay hermetic and start no 7z.
+    UNLISTABLE_INSTALLER_STATE = gui.INSTALLER_UNKNOWN
+    UNLISTABLE_IA32_ONLY = False
+
     def select_image(self, window, image, windows_iso, uefi_block=None):
         with patch.object(gui, "is_windows_install_iso", return_value=windows_iso) as probe, patch.object(
             gui, "windows_uefi_block", return_value=uefi_block
+        ), patch.object(gui, "windows_installer_state", return_value=self.UNLISTABLE_INSTALLER_STATE), patch.object(
+            gui, "ia32_only_uefi_loader", return_value=self.UNLISTABLE_IA32_ONLY
         ):
             window.iso_edit.setText(str(image))
             window.inspect_image(str(image))
@@ -299,7 +308,9 @@ class BootModeSelectorTests(unittest.TestCase):
         window.select_mode("windows")
         image = self.make_image("win.iso")
         window.iso_edit.setText(str(image))
-        with patch.object(gui, "is_windows_install_iso", return_value=True) as probe:
+        with patch.object(gui, "is_windows_install_iso", return_value=True) as probe, patch.object(
+            gui, "windows_uefi_block", return_value=None
+        ):
             window.inspect_typed_image()
             window.inspect_typed_image()
         self.assertEqual(probe.call_count, 1)
@@ -340,11 +351,11 @@ class BootModeSelectorTests(unittest.TestCase):
                 self.assertEqual(window.selected_worker_mode(), "windows-bios")
                 # The reason is shown in full in the wrapping description, not elided.
                 self.assertTrue(window.mode_description.text().startswith(hint))
-                self.assertTrue(window.mode_description.text().endswith(gui.gui_text("gui.mode.windows_legacy_only")))
+                self.assertTrue(window.mode_description.text().endswith(texts.gui_text("gui.mode.windows_legacy_only")))
                 self.assertEqual(window.grub_hint.text(), "")
                 self.assertIn(hint, uefi.toolTip())
                 self.assertIn(hint, window.boot_mode_combo.toolTip())
-                self.assertIsNone(window.process)
+                self.assertIsNone(window.operation_controller.process)
 
     def test_uefi_stays_available_for_a_windows_8_1_x64_iso(self):
         window = self.make_window(grub_available=True)
@@ -421,10 +432,10 @@ class BootModeSelectorTests(unittest.TestCase):
         self.assertFalse(window.boot_mode_label.isEnabled())
         self.assertEqual(window.selected_worker_mode(), "windows-bios")
         warning = self.start_and_capture(window, image, grub_available=False).warning
-        self.assertIsNone(window.process)
+        self.assertIsNone(window.operation_controller.process)
         self.assertEqual(warning.call_args.args[1], "Hiányzó GRUB")
         # UEFI is not offered for this ISO, so the dialog must not suggest it.
-        self.assertEqual(warning.call_args.args[2], gui.gui_text("gui.grub.missing_legacy_only"))
+        self.assertEqual(warning.call_args.args[2], texts.gui_text("gui.grub.missing_legacy_only"))
         self.assertIn("sudo pacman -S grub", warning.call_args.args[2])
         self.assertIn("csak a Legacy BIOS mód használható", warning.call_args.args[2])
         self.assertNotIn("UEFI (GPT) indítási módot", warning.call_args.args[2])
@@ -492,15 +503,15 @@ class BootModeSelectorTests(unittest.TestCase):
 
     def start_and_capture(self, window, image, grub_available=True):
         wrapper = self.make_image("bootmediakit-worker")
-        window.current_device = {
+        window.device_controller.current_device = {
             "path": "/dev/sdz", "size": 16 * 1024**3, "model": "Test", "serial": "S1",
             "wwn": "", "tran": "usb", "rm": True, "maj_min": "8:240", "diskseq": "9",
             "by_id": "/dev/disk/by-id/usb-Test_S1-0:0", "partitions": [], "mounts": [],
         }
         # The confirmations go through MainWindow.confirm (Hungarian buttons);
         # plain warnings (e.g. missing GRUB) still through QMessageBox.warning.
-        with patch.object(gui, "PRIVILEGED_WRAPPER", wrapper), patch.object(
-            gui.shutil, "which", return_value="/usr/bin/pkexec"
+        with patch.object(operation_controller, "PRIVILEGED_WRAPPER", wrapper), patch.object(
+            shutil, "which", return_value="/usr/bin/pkexec"
         ), patch.object(gui, "bios_grub_available", return_value=grub_available), patch.object(
             gui, "is_windows_install_iso", return_value=True
         ), patch.object(gui.MainWindow, "confirm", return_value=True) as confirm, patch.object(
@@ -520,7 +531,7 @@ class BootModeSelectorTests(unittest.TestCase):
     def test_uefi_boot_mode_passes_the_windows_worker_mode(self):
         window, image = self.windows_iso_window()
         warning = self.start_and_capture(window, image)
-        args = window.process.arguments()
+        args = window.operation_controller.process.arguments()
         self.assertEqual(args[1:4], ["windows", str(image.resolve()), "/dev/disk/by-id/usb-Test_S1-0:0"])
         self.assertEqual(args[4], "0")
         details = warning.call_args_list[0].args[1]
@@ -529,8 +540,8 @@ class BootModeSelectorTests(unittest.TestCase):
         # this drive does not start on a Legacy BIOS computer.
         self.assertNotIn("indítási mód: Legacy", details)
         self.assertNotIn("GRUB", details)
-        self.assertTrue(details.endswith(gui.gui_text("gui.confirm.windows_uefi_not_on_legacy")))
-        self.assertEqual(details.count("Legacy"), gui.gui_text("gui.confirm.windows_uefi_not_on_legacy").count("Legacy"))
+        self.assertTrue(details.endswith(texts.gui_text("gui.confirm.windows_uefi_not_on_legacy")))
+        self.assertEqual(details.count("Legacy"), texts.gui_text("gui.confirm.windows_uefi_not_on_legacy").count("Legacy"))
         self.assertFalse(window.boot_mode_combo.isEnabled())
 
     def test_verify_label_click_toggles_the_box_and_reaches_the_worker(self):
@@ -546,7 +557,7 @@ class BootModeSelectorTests(unittest.TestCase):
         self.assertTrue(box.isChecked())
         self.assertIs(QApplication.focusWidget(), box)
         self.start_and_capture(window, image)
-        self.assertEqual(window.process.arguments()[4], "1")
+        self.assertEqual(window.operation_controller.process.arguments()[4], "1")
 
     def test_verify_box_keeps_focus_space_and_accessible_name(self):
         from PySide6.QtCore import Qt
@@ -652,7 +663,7 @@ class BootModeSelectorTests(unittest.TestCase):
         window.boot_mode_combo.setCurrentIndex(1)
         window.verify_checkbox.setChecked(True)
         warning = self.start_and_capture(window, image)
-        args = window.process.arguments()
+        args = window.operation_controller.process.arguments()
         self.assertEqual(args[1:5], ["windows-bios", str(image.resolve()), "/dev/disk/by-id/usb-Test_S1-0:0", "1"])
         details = warning.call_args_list[0].args[1]
         self.assertIn("indítási mód: Legacy BIOS (MBR)", details)
@@ -667,7 +678,7 @@ class BootModeSelectorTests(unittest.TestCase):
         image = self.make_image("win7.iso")
         self.select_image(window, image, True, uefi_block="windows7")
         warning = self.start_and_capture(window, image)
-        args = window.process.arguments()
+        args = window.operation_controller.process.arguments()
         self.assertEqual(args[1], "windows-bios")
         details = warning.call_args_list[0].args[1]
         self.assertIn("indítási mód: Legacy BIOS (MBR)", details)
@@ -683,9 +694,9 @@ class BootModeSelectorTests(unittest.TestCase):
         window.boot_mode_combo.setCurrentIndex(0)
         self.assertEqual(window.selected_worker_mode(), "windows")
         confirm = self.start_and_capture(window, image)
-        self.assertIsNone(window.process)
+        self.assertIsNone(window.operation_controller.process)
         confirm.assert_not_called()
-        self.assertEqual(confirm.warning.call_args.args[1], gui.gui_text("gui.boot_mode.uefi_unavailable_title"))
+        self.assertEqual(confirm.warning.call_args.args[1], texts.gui_text("gui.boot_mode.uefi_unavailable_title"))
         self.assertIn(self.BLOCK_HINTS["windows7"], confirm.warning.call_args.args[2])
 
     def test_finished_operation_keeps_the_uefi_restriction(self):
@@ -703,7 +714,7 @@ class BootModeSelectorTests(unittest.TestCase):
         window, image = self.windows_iso_window()
         window.boot_mode_combo.setCurrentIndex(1)
         warning = self.start_and_capture(window, image, grub_available=False).warning
-        self.assertIsNone(window.process)
+        self.assertIsNone(window.operation_controller.process)
         self.assertEqual(warning.call_args.args[1], "Hiányzó GRUB")
         self.assertIn("sudo pacman -S grub", warning.call_args.args[2])
         # For an ISO that allows UEFI the earlier advice stays.
@@ -714,7 +725,7 @@ class BootModeSelectorTests(unittest.TestCase):
         image = self.make_image("linux.img")
         self.select_image(window, image, False)
         self.start_and_capture(window, image)
-        self.assertEqual(window.process.arguments()[1], "raw")
+        self.assertEqual(window.operation_controller.process.arguments()[1], "raw")
 
     def test_finished_operation_restores_the_selector_state(self):
         window, image = self.windows_iso_window()
@@ -743,27 +754,27 @@ class CancelBeforeAuthenticationTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
         window = gui.MainWindow()
         window.refresh_timer.stop()
-        window.lsblk_timeout_timer.stop()
+        window.device_controller.lsblk_timeout_timer.stop()
         self.addCleanup(window.deleteLater)
-        window.process = MagicMock()
-        window._worker_started = worker_started
-        self.addCleanup(setattr, window, "process", None)
+        window.operation_controller.process = MagicMock()
+        window.operation_controller._worker_started = worker_started
+        self.addCleanup(setattr, window.operation_controller, "process", None)
         return window
 
     def test_before_the_worker_started(self):
         window = self.make_window(False)
-        window._send_cancel_request()
-        self.assertEqual(window.status_label.text(), gui.gui_text("gui.cancel.pending_authentication"))
-        self.assertIn(gui.gui_text("gui.cancel.before_authentication"), window.log.toPlainText())
-        window.process.write.assert_called_once_with(b"cancel\n")
-        window.process.closeWriteChannel.assert_called_once_with()
+        window.operation_controller._send_cancel_request()
+        self.assertEqual(window.status_label.text(), texts.gui_text("gui.cancel.pending_authentication"))
+        self.assertIn(texts.gui_text("gui.cancel.before_authentication"), window.log.toPlainText())
+        window.operation_controller.process.write.assert_called_once_with(b"cancel\n")
+        window.operation_controller.process.closeWriteChannel.assert_called_once_with()
 
     def test_after_the_worker_started_unchanged(self):
         window = self.make_window(True)
-        window._send_cancel_request()
+        window.operation_controller._send_cancel_request()
         self.assertEqual(window.status_label.text(), "Biztonságos megszakítás kérése…")
-        self.assertNotIn(gui.gui_text("gui.cancel.before_authentication"), window.log.toPlainText())
-        window.process.write.assert_called_once_with(b"cancel\n")
+        self.assertNotIn(texts.gui_text("gui.cancel.before_authentication"), window.log.toPlainText())
+        window.operation_controller.process.write.assert_called_once_with(b"cancel\n")
 
 
 
@@ -781,14 +792,14 @@ class HungarianConfirmationButtonsTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
         window = gui.MainWindow()
         window.refresh_timer.stop()
-        window.lsblk_timeout_timer.stop()
+        window.device_controller.lsblk_timeout_timer.stop()
         self.addCleanup(window.deleteLater)
         return window
 
     def test_buttons_are_hungarian_and_the_safe_one_is_default(self):
         window = self.make_window()
-        box = window.confirmation_box("Cím", "Szöveg", gui.gui_text("gui.button.stop_and_close"),
-                                      gui.gui_text("gui.button.continue"))
+        box = window.confirmation_box("Cím", "Szöveg", texts.gui_text("gui.button.stop_and_close"),
+                                      texts.gui_text("gui.button.continue"))
         self.addCleanup(box.deleteLater)
         labels = sorted(button.text().replace("&", "") for button in box.buttons())
         self.assertEqual(labels, ["Folytatás", "Megszakítás és bezárás"])
@@ -814,14 +825,14 @@ class HungarianConfirmationButtonsTests(unittest.TestCase):
         window = self.make_window()
         from unittest.mock import MagicMock
 
-        window.process = MagicMock()
-        self.addCleanup(setattr, window, "process", None)
+        window.operation_controller.process = MagicMock()
+        self.addCleanup(setattr, window.operation_controller, "process", None)
         with patch.object(gui.MainWindow, "confirm", return_value=False) as confirm:
             window.cancel_operation()
             window.close()
         buttons = [call.args[2:] for call in confirm.call_args_list]
         self.assertEqual(buttons, [("Megszakítás", "Folytatás"), ("Megszakítás és bezárás", "Folytatás")])
-        window.process.write.assert_not_called()  # rejected: nothing sent
+        window.operation_controller.process.write.assert_not_called()  # rejected: nothing sent
         source = Path(gui.__file__).read_text(encoding="utf-8")
         self.assertNotIn("StandardButton.Yes", source)
 
@@ -844,21 +855,21 @@ class ConfirmationTextByStateTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
         window = gui.MainWindow()
         window.refresh_timer.stop()
-        window.lsblk_timeout_timer.stop()
+        window.device_controller.lsblk_timeout_timer.stop()
         self.addCleanup(window.deleteLater)
-        window.process = MagicMock()
-        window._worker_started = worker_started
-        self.addCleanup(setattr, window, "process", None)
+        window.operation_controller.process = MagicMock()
+        window.operation_controller._worker_started = worker_started
+        self.addCleanup(setattr, window.operation_controller, "process", None)
         with patch.object(gui.MainWindow, "confirm", return_value=False) as confirm:
             window.cancel_operation()
             window.close()
-        window.process.write.assert_not_called()
+        window.operation_controller.process.write.assert_not_called()
         return [call.args[1] for call in confirm.call_args_list]
 
     def test_before_the_worker_started(self):
         cancel, close = self.texts(False)
-        self.assertEqual(cancel, gui.gui_text("gui.cancel.confirm_before_start"))
-        self.assertEqual(close, gui.gui_text("gui.close.before_start"))
+        self.assertEqual(cancel, texts.gui_text("gui.cancel.confirm_before_start"))
+        self.assertEqual(close, texts.gui_text("gui.close.before_start"))
         for text in (cancel, close):
             self.assertIn("a pendrive írása még nem kezdődött el", text)
             # Certain only for the Mégse of the authentication dialog.
@@ -876,8 +887,8 @@ class ConfirmationTextByStateTests(unittest.TestCase):
         self.assertTrue(close.startswith("Bezárás előtt biztonságosan megszakítjuk a pendrive készítését."))
 
     def test_status_and_log_promise_nothing_more(self):
-        status = gui.gui_text("gui.cancel.pending_authentication")
-        log = gui.gui_text("gui.cancel.before_authentication")
+        status = texts.gui_text("gui.cancel.pending_authentication")
+        log = texts.gui_text("gui.cancel.before_authentication")
         self.assertEqual(status, "Megszakítás kérve; a hitelesítés után érvényesül.")
         self.assertNotIn("azonnal", log)
         self.assertIn("nem szigorúan garantált", log)
@@ -903,7 +914,7 @@ class DiagnosticsWindowTests(unittest.TestCase):
                     window._diagnostics_collector.wait(5000)
                 window.close()
                 window.refresh_timer.stop()
-                window.lsblk_timeout_timer.stop()
+                window.device_controller.lsblk_timeout_timer.stop()
                 window.deleteLater()
                 QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
                 QApplication.processEvents()
@@ -924,8 +935,8 @@ class DiagnosticsWindowTests(unittest.TestCase):
 
     def test_button_sits_in_the_log_header_and_follows_the_busy_state(self):
         window = self.make_window()
-        self.assertEqual(window.diagnostics_button.text(), gui.gui_text("gui.diagnostics.button"))
-        self.assertEqual(window.diagnostics_button.toolTip(), gui.gui_text("gui.diagnostics.button_tooltip"))
+        self.assertEqual(window.diagnostics_button.text(), texts.gui_text("gui.diagnostics.button"))
+        self.assertEqual(window.diagnostics_button.toolTip(), texts.gui_text("gui.diagnostics.button_tooltip"))
         self.assertTrue(window.diagnostics_button.isEnabled())
         window.set_busy(True)
         self.assertFalse(window.diagnostics_button.isEnabled())
@@ -938,46 +949,46 @@ class DiagnosticsWindowTests(unittest.TestCase):
         dialog, build = self.open_and_wait(window, report)
         build.assert_called_once()
         self.assertTrue(dialog.text_view.isReadOnly())
-        self.assertEqual(dialog.windowTitle(), gui.gui_text("gui.diagnostics.title"))
+        self.assertEqual(dialog.windowTitle(), texts.gui_text("gui.diagnostics.title"))
         self.assertEqual(dialog.text_view.toPlainText(), report)
-        self.assertEqual(dialog.status.text(), gui.gui_text("gui.diagnostics.ready"))
+        self.assertEqual(dialog.status.text(), texts.gui_text("gui.diagnostics.ready"))
         self.assertTrue(dialog.copy_button.isEnabled())
         self.assertTrue(window.diagnostics_button.isEnabled())
         gui.QGuiApplication.clipboard().setText("")
         dialog.copy_button.click()
         self.assertEqual(gui.QGuiApplication.clipboard().text(), dialog.text_view.toPlainText())
-        self.assertEqual(dialog.status.text(), gui.gui_text("gui.diagnostics.copied"))
+        self.assertEqual(dialog.status.text(), texts.gui_text("gui.diagnostics.copied"))
         dialog.close_button.click()
         self.assertFalse(dialog.isVisible())
 
     def test_copy_waits_for_the_report(self):
         window = self.make_window()
-        dialog = gui.DiagnosticsDialog(window)
+        dialog = dialogs.DiagnosticsDialog(window)
         self.assertFalse(dialog.copy_button.isEnabled())
-        self.assertEqual(dialog.status.text(), gui.gui_text("gui.diagnostics.collecting"))
+        self.assertEqual(dialog.status.text(), texts.gui_text("gui.diagnostics.collecting"))
 
     def test_no_diagnostics_while_an_operation_runs(self):
         window = self.make_window()
-        window.process = QProcess(window)
+        window.operation_controller.process = QProcess(window)
         try:
-            with patch.object(gui, "DiagnosticsCollector") as collector:
+            with patch.object(dialogs, "DiagnosticsCollector") as collector:
                 window.open_diagnostics()
             collector.assert_not_called()
         finally:
-            window.process = None
+            window.operation_controller.process = None
 
     def test_last_operation_is_recorded_from_the_worker_events(self):
         window = self.make_window()
         device = {"path": "/dev/sdx", "model": "M", "partitions": []}
-        window.record_operation_start("windows", Path("/tmp/x.iso"), device)
+        window.operation_controller.record_operation_start("windows", Path("/tmp/x.iso"), device)
         for event in (
             {"message": "a", "percent": 0, "msg_id": "worker.started", "worker_started": True},
             {"message": "b", "percent": 9, "msg_id": "worker.ntfs.mounting_ntfs3"},
             {"message": "c", "error": "lsblk: hiba", "msg_id": "worker.failed"},
         ):
-            window.record_operation_event(event)
-        window._worker_started = True
-        window.record_operation_end("not_modified", 1)
+            window.operation_controller.record_operation_event(event)
+        window.operation_controller._worker_started = True
+        window.operation_controller.record_operation_end("not_modified", 1)
         info = window.diagnostics_input().operation
         self.assertEqual(info.mode, "windows-uefi")
         self.assertEqual(info.result, "failed")
@@ -1003,13 +1014,13 @@ class DiagnosticsWindowTests(unittest.TestCase):
             "children": [{"path": "/dev/sdx1", "name": "/dev/sdx1", "type": "part", "label": label,
                           "partlabel": None, "mountpoints": [f"/run/media/guicanaryuser/{label}"]}],
         }
-        window._lsblk_devices = [disk]
+        window.device_controller._lsblk_devices = [disk]
         device = {"path": "/dev/sdx", "model": model, "serial": serial, "by_id": by_id, "size": disk["size"],
                   "tran": "usb", "rm": True, "partitions": disk["children"]}
-        window.current_device = device
+        window.device_controller.current_device = device
         window.iso_edit.setText(image)
-        window.record_operation_start("windows", Path(image), device)
-        window.record_operation_event({"message": "x", "error": f"lsblk: {by_id}: Nincs ilyen fájl vagy könyvtár",
+        window.operation_controller.record_operation_start("windows", Path(image), device)
+        window.operation_controller.record_operation_event({"message": "x", "error": f"lsblk: {by_id}: Nincs ilyen fájl vagy könyvtár",
                                        "msg_id": "worker.failed"})
         data = window.diagnostics_input()
 
@@ -1056,13 +1067,13 @@ class DeviceSelectionTests(unittest.TestCase):
             ("read_diskseq", lambda maj_min: self.diskseq.get(maj_min, "")),
             ("device_by_id", lambda path: ""),
         ):
-            patcher = patch.object(gui, name, side_effect=value)
+            patcher = patch.object(devices, name, side_effect=value)
             patcher.start()
             self.addCleanup(patcher.stop)
         self.window = gui.MainWindow()
         self.window.refresh_timer.stop()
-        self.window.lsblk_timeout_timer.stop()
-        self.window._lsblk_request_active = False
+        self.window.device_controller.lsblk_timeout_timer.stop()
+        self.window.device_controller._lsblk_request_active = False
 
         def dispose():
             if isValid(self.window):
@@ -1075,7 +1086,7 @@ class DeviceSelectionTests(unittest.TestCase):
 
     # -- helpers -------------------------------------------------------------
     def refresh(self, *disks):
-        self.window._populate_devices(list(disks), self.window.device_combo.currentData(), True)
+        self.window.device_controller._populate_devices(list(disks), self.window.device_combo.currentData(), True)
 
     def plug(self, disk, seq):
         self.diskseq[disk["maj:min"]] = str(seq)
@@ -1096,20 +1107,20 @@ class DeviceSelectionTests(unittest.TestCase):
 
     def assert_nothing_selected(self):
         self.assertEqual(self.window.device_combo.currentIndex(), -1)
-        self.assertIsNone(self.window.current_device)
+        self.assertIsNone(self.window.device_controller.current_device)
         self.assertFalse(self.window.start_button.isEnabled())
 
     def assert_lost_notice(self, kind="gui.device.lost"):
         window = self.window
-        expected_start = gui.gui_text(kind).split("{device}")[0]
+        expected_start = texts.gui_text(kind).split("{device}")[0]
         # The notice wraps in its own label and replaces the detail line.
         self.assertFalse(window.device_notice.isHidden())
         self.assertTrue(window.device_detail.isHidden())
         self.assertTrue(window.device_notice.wordWrap())
         self.assertTrue(window.device_notice.text().startswith(expected_start))
-        self.assertIn(self.window._lost_device["label"], window.device_notice.text())
+        self.assertIn(self.window.device_controller._lost_device["label"], window.device_notice.text())
         self.assertEqual(window.device_notice.property("state"), "warning")
-        self.assertEqual(window.status_label.text(), gui.gui_text("gui.device.lost_status"))
+        self.assertEqual(window.status_label.text(), texts.gui_text("gui.device.lost_status"))
         self.assertEqual(window._status_state, "warning")
 
     # -- a)-e) automatic choice ---------------------------------------------
@@ -1131,7 +1142,7 @@ class DeviceSelectionTests(unittest.TestCase):
         y = self.plug(fake_disk("/dev/sdc", "Y1", maj_min="8:32"), 2)
         self.refresh(x, y)
         self.assert_nothing_selected()
-        self.assertEqual(self.window.device_combo.placeholderText(), gui.gui_text("gui.device.choose"))
+        self.assertEqual(self.window.device_combo.placeholderText(), texts.gui_text("gui.device.choose"))
         self.choose("/dev/sdc")
         self.assertEqual(self.selected(), "/dev/sdc")
         self.assertTrue(self.window.start_button.isEnabled())
@@ -1179,11 +1190,11 @@ class DeviceSelectionTests(unittest.TestCase):
         self.refresh(x, back)
         self.assertEqual(self.selected(), "/dev/sdc")
         self.assertTrue(self.window.start_button.isEnabled())
-        self.assertEqual(self.window.status_label.text(), gui.gui_text("gui.device.reselected"))
+        self.assertEqual(self.window.status_label.text(), texts.gui_text("gui.device.reselected"))
         self.assertTrue(self.window.device_notice.isHidden())
         self.assertFalse(self.window.device_detail.isHidden())
         self.refresh(x, back)
-        self.assertEqual(self.window.log.toPlainText().count(gui.gui_text("gui.device.reselected")), 1)
+        self.assertEqual(self.window.log.toPlainText().count(texts.gui_text("gui.device.reselected")), 1)
 
     def test_reused_name_with_another_drive_is_not_selected(self):
         y = self.plug(fake_disk("/dev/sdc", "Y1", maj_min="8:32"), 2)
@@ -1280,7 +1291,7 @@ class DeviceSelectionTests(unittest.TestCase):
         with patch.object(gui.MainWindow, "confirm", side_effect=confirm), patch.object(
             gui.QMessageBox, "warning"
         ) as warning, patch.object(gui.QMessageBox, "critical") as critical, patch.object(
-            gui, "PRIVILEGED_WRAPPER", Path("/nonexistent/bmk-test-wrapper")
+            operation_controller, "PRIVILEGED_WRAPPER", Path("/nonexistent/bmk-test-wrapper")
         ):
             self.window.start_operation()
         return warning, critical
@@ -1288,15 +1299,15 @@ class DeviceSelectionTests(unittest.TestCase):
     def test_drive_vanishing_during_confirmation_stops_before_pkexec(self):
         warning, _critical = self.start_with_drive_vanishing_in_confirmation(True)
         warning.assert_called_once()
-        self.assertEqual(warning.call_args.args[1], gui.gui_text("gui.device.changed_title"))
-        self.assertEqual(warning.call_args.args[2], gui.gui_text("gui.device.changed_during_confirmation"))
-        self.assertIsNone(self.window.process)
+        self.assertEqual(warning.call_args.args[1], texts.gui_text("gui.device.changed_title"))
+        self.assertEqual(warning.call_args.args[2], texts.gui_text("gui.device.changed_during_confirmation"))
+        self.assertIsNone(self.window.operation_controller.process)
 
     def test_unchanged_drive_passes_the_check_after_confirmation(self):
         warning, critical = self.start_with_drive_vanishing_in_confirmation(False)
         warning.assert_not_called()
         critical.assert_called_once()  # the next check: the test wrapper path does not exist
-        self.assertIsNone(self.window.process)
+        self.assertIsNone(self.window.operation_controller.process)
 
 
 class RawIa32WarningTests(unittest.TestCase):
@@ -1313,7 +1324,7 @@ class RawIa32WarningTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.window = gui.MainWindow()
         self.window.refresh_timer.stop()
-        self.window.lsblk_timeout_timer.stop()
+        self.window.device_controller.lsblk_timeout_timer.stop()
         self.addCleanup(self.window.deleteLater)
         self.image = Path(tempfile.mkdtemp(prefix="bmk-test-")) / "linux32.img"
         self.image.write_bytes(b"\0" * 4096)
@@ -1326,7 +1337,7 @@ class RawIa32WarningTests(unittest.TestCase):
         probe.assert_called_once()
 
     def test_warning_appears_in_raw_mode_and_goes_with_another_image(self):
-        warning = gui.gui_text("gui.mode.raw_ia32_only")
+        warning = texts.gui_text("gui.mode.raw_ia32_only")
         label = self.window.image_warning
         self.window.select_mode("raw")
         self.inspect(True)
@@ -1346,7 +1357,7 @@ class RawIa32WarningTests(unittest.TestCase):
         self.window.select_mode("raw")
         self.inspect(True)
         self.window.iso_edit.setText(str(self.image))
-        self.window.current_device = {"path": "/dev/sdx", "size": 8 * 1024 ** 3, "partitions": [], "mounts": []}
+        self.window.device_controller.current_device = {"path": "/dev/sdx", "size": 8 * 1024 ** 3, "partitions": [], "mounts": []}
         with patch.object(gui.MainWindow, "confirm", return_value=False) as confirm, patch.object(
             gui.QMessageBox, "warning"
         ) as warning, patch.object(gui.QMessageBox, "critical") as critical:
@@ -1371,9 +1382,9 @@ class WindowsInstallerStateTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.window = gui.MainWindow()
         self.window.refresh_timer.stop()
-        self.window.lsblk_timeout_timer.stop()
+        self.window.device_controller.lsblk_timeout_timer.stop()
         self.addCleanup(self.window.deleteLater)
-        self.window.current_device = {"path": "/dev/sdx", "size": 16 * 1024 ** 3, "model": "M", "serial": "S",
+        self.window.device_controller.current_device = {"path": "/dev/sdx", "size": 16 * 1024 ** 3, "model": "M", "serial": "S",
                                       "wwn": "", "tran": "usb", "rm": True, "maj_min": "8:16", "diskseq": "1",
                                       "by_id": "", "partitions": [], "mounts": []}
         self.image = Path(tempfile.mkdtemp(prefix="bmk-test-")) / "image.iso"
@@ -1394,7 +1405,7 @@ class WindowsInstallerStateTests(unittest.TestCase):
         window.select_mode("windows")
         self.choose("not_windows")
         self.assertFalse(window.start_button.isEnabled())
-        self.assertEqual(window.mode_description.text(), gui.gui_text("gui.mode.windows_not_installer"))
+        self.assertEqual(window.mode_description.text(), texts.gui_text("gui.mode.windows_not_installer"))
         self.assertEqual(window.mode_description.property("state"), "warning")
         self.assertFalse(window.boot_mode_combo.isEnabled())
         self.assertEqual(window.boot_mode_combo.currentData(), "uefi")
@@ -1412,15 +1423,15 @@ class WindowsInstallerStateTests(unittest.TestCase):
             window.start_operation()
         confirm.assert_not_called()
         warning.assert_called_once()
-        self.assertEqual(warning.call_args.args[1], gui.gui_text("gui.mode.windows_not_installer_title"))
-        self.assertIsNone(window.process)
+        self.assertEqual(warning.call_args.args[1], texts.gui_text("gui.mode.windows_not_installer_title"))
+        self.assertIsNone(window.operation_controller.process)
 
     def test_unknown_iso_is_left_to_the_worker_with_a_note(self):
         window = self.window
         window.select_mode("windows")
         self.choose("unknown")
         self.assertTrue(window.start_button.isEnabled())
-        self.assertTrue(window.mode_description.text().endswith(gui.gui_text("gui.mode.windows_unverified")))
+        self.assertTrue(window.mode_description.text().endswith(texts.gui_text("gui.mode.windows_unverified")))
         with patch.object(gui.MainWindow, "confirm", return_value=False) as confirm, patch.object(
             gui.QMessageBox, "warning"
         ) as warning:
@@ -1433,7 +1444,7 @@ class WindowsInstallerStateTests(unittest.TestCase):
         window.select_mode("windows")
         self.choose("windows")
         self.assertTrue(window.start_button.isEnabled())
-        self.assertNotIn(gui.gui_text("gui.mode.windows_unverified"), window.mode_description.text())
+        self.assertNotIn(texts.gui_text("gui.mode.windows_unverified"), window.mode_description.text())
         self.assertNotEqual(window.mode_description.property("state"), "warning")
 
 

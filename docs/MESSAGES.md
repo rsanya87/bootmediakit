@@ -74,9 +74,9 @@ Rules:
 | `worker.raw.done_verified` | A lemezkép sikeresen kiírva és ellenőrizve. | none | success with verification |
 | `worker.raw.done` | A lemezkép sikeresen kiírva. | none | success without verification |
 
-## GUI texts (`app.py`)
+## GUI texts (`bmk_gui/texts.py`)
 
-Texts the GUI writes itself, with an identifier, through `gui_text()` in `app.py`; the text is translated by `tr()`, the identifier names it in the documentation and the tests. `tests/test_target_state.py` checks that this table and `gui_text()` list the same identifiers with the same texts.
+Texts the GUI writes itself, with an identifier, through `gui_text()` in `bmk_gui/texts.py` (in `app.py` until the T2 module split); the text is translated by `tr()`, the identifier names it in the documentation and the tests. `tests/test_target_state.py` checks that this table and `gui_text()` list the same identifiers with the same texts.
 
 | `msg_id` | Text (Hungarian) | Where |
 |---|---|---|
@@ -105,7 +105,7 @@ Texts the GUI writes itself, with an identifier, through `gui_text()` in `app.py
 | `gui.mode.windows_not_installer_title` | Nem Windows-telepítő ISO | title of that warning |
 | `gui.mode.windows_unverified` | Az ISO tartalma előre nem ellenőrizhető; a program írás előtt ellenőrzi. | appended to the Windows UEFI description when 7z cannot list the ISO (no 7z, unreadable file); not blocking, the worker checks before writing |
 | `gui.mode.windows_legacy_only` | MBR, aktív NTFS partíció, GRUB a /grub könyvtárban; UEFI-s gépen CSM-mel indul. | mode description in Windows Legacy BIOS mode when UEFI is not offered for the ISO, after the reason (one of the three `gui.boot_mode.legacy_only_*` texts) (T1) |
-| `gui.confirm.windows_uefi_not_on_legacy` | Legacy BIOS (CSM) módban induló gépen ez a pendrive nem indul, mert nincs rajta BIOS-os boot-kód: a mért gépen (Lenovo G565) néhány másodperc után, üzenet nélkül a következő indítóeszköz indult; más firmware másképp viselkedhet. Legacy BIOS-os géphez a Legacy BIOS (MBR) mód való. | final confirmation of the Windows UEFI (GPT) mode, last paragraph: the measured behaviour on a BIOS computer (docs/progress.md, F12) |
+| `gui.confirm.windows_uefi_not_on_legacy` | Legacy BIOS (CSM) módban induló gépen ez a pendrive nem indul, mert nincs rajta BIOS-os boot-kód: a mért gépen (Lenovo G565) néhány másodperc után, üzenet nélkül a következő indítóeszköz indult; más firmware másképp viselkedhet. Legacy BIOS-os géphez a Legacy BIOS (MBR) mód való. | final confirmation of the Windows UEFI (GPT) mode, last paragraph: the measured behaviour on a BIOS computer (docs/history/0.6.0.md, F12) |
 | `gui.confirm.windows_bios_legacy_only` | Írási mód: Windows telepítő, indítási mód: Legacy BIOS (MBR). MBR-t hoz létre egy aktív NTFS partícióval, és a GRUB láncbetöltőt a pendrive /grub könyvtárába telepíti. A Windows ISO eredeti fájljai másolódnak. FIGYELEM: ez a pendrive Legacy BIOS / CSM indításhoz készül. Ehhez az ISO-hoz az UEFI (GPT) mód nem használható; UEFI-s gépen a CSM (Legacy) indítást kell bekapcsolni. | final confirmation in Legacy BIOS mode when UEFI is not offered for the ISO (one line break after the first sentence, two before FIGYELEM); otherwise the earlier text that recommends the UEFI mode for UEFI machines stays (T1) |
 | `gui.diagnostics.button` | Diagnosztika… | button in the log header that opens the diagnostics window (T3); disabled while an operation runs |
 | `gui.diagnostics.button_tooltip` | A hibabejelentéshez szükséges adatok a programról, a rendszerről és az utolsó műveletről; személyes adat nélkül, a program semmit nem küld el. | tooltip and accessible description of that button |

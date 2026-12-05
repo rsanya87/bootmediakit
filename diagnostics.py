@@ -33,12 +33,17 @@ INSTALLED_APP_DIR = Path("/usr/lib/bootmediakit")
 INSTALLED_WORKER = INSTALLED_APP_DIR / "worker.py"
 INSTALLED_WRAPPER = Path("/usr/libexec/bootmediakit/bootmediakit-worker")
 # The GUI's own files; the report says whether they equal the installed copy.
-GUI_FILES = ("app.py", "diagnostics.py", "iso_utils.py", "theme.py", "ui_helpers.py", "version.py")
+# The bmk_gui package files are listed one by one (T2); a test keeps
+# the list equal to the package in the repository.
+GUI_FILES = (
+    "app.py", "diagnostics.py", "iso_utils.py", "theme.py", "ui_helpers.py", "version.py",
+    "bmk_gui/__init__.py", "bmk_gui/devices.py", "bmk_gui/dialogs.py", "bmk_gui/widgets.py", "bmk_gui/texts.py", "bmk_gui/device_controller.py", "bmk_gui/operation_controller.py",
+)
 TOOL_TIMEOUT = 3.0
 MAX_VALUE_LENGTH = 200
 MAX_EVENTS = 20
 # (report name, command, optional). Flags checked against the installed
-# man pages or measured (docs/progress.md, T3).
+# man pages or measured (docs/history/, T3 diagnostics).
 TOOLS: tuple[tuple[str, tuple[str, ...], bool], ...] = (
     ("grub-install", ("grub-install", "--version"), False),
     ("sfdisk", ("sfdisk", "--version"), False),

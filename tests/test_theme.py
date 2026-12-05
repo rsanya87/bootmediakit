@@ -22,6 +22,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from shiboken6 import isValid
 
 import theme
+from gui_sources import gui_code_files, gui_code_text
 
 HEX_OR_RGB = re.compile(r"#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(")
 
@@ -371,7 +372,7 @@ class ThemeSwitchMatrixTests(QtAppMixin, unittest.TestCase):
         controller.apply()
         window = gui.MainWindow(controller)
         window.refresh_timer.stop()
-        window.lsblk_timeout_timer.stop()
+        window.device_controller.lsblk_timeout_timer.stop()
         window.resize(1000, 700)
         window.show()
         for _ in range(5):
@@ -554,7 +555,7 @@ class KdeLikePlatformThemeTests(QtAppMixin, unittest.TestCase):
 
 class NoColorSchemeOverrideTests(unittest.TestCase):
     def test_theme_code_never_calls_the_qt_colour_scheme_override(self):
-        for name in ("theme.py", "app.py"):
+        for name in ("theme.py", *gui_code_files()):
             tree = ast.parse((ROOT / name).read_text(encoding="utf-8"))
             used = sorted(
                 {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
@@ -580,7 +581,7 @@ class WindowThemeTests(QtAppMixin, unittest.TestCase):
             if isValid(window):
                 window.close()
                 window.refresh_timer.stop()
-                window.lsblk_timeout_timer.stop()
+                window.device_controller.lsblk_timeout_timer.stop()
                 window.deleteLater()
                 QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
                 QApplication.processEvents()
@@ -710,8 +711,8 @@ class WindowThemeTests(QtAppMixin, unittest.TestCase):
     def test_finished_operation_marks_success_with_the_success_state(self):
         window = self.make_window(self.controller("light"))
         with patch("app.QMessageBox.information"):
-            window._worker_started = True
-            window.operation_finished(0, QProcess.ExitStatus.NormalExit)
+            window.operation_controller._worker_started = True
+            window.operation_controller.operation_finished(0, QProcess.ExitStatus.NormalExit)
         self.assertEqual(window.status_label.property("state"), "success")
         self.assertEqual(window.status_icon.accessibleName(), "Állapot: sikeres")
 
@@ -778,18 +779,18 @@ class WindowThemeTests(QtAppMixin, unittest.TestCase):
 
     def test_operation_end_error_and_cancel_paths_stop_the_spinner(self):
         cases = (
-            ("success", lambda w: w.operation_finished(0, QProcess.ExitStatus.NormalExit)),
-            ("error", lambda w: w.operation_finished(1, QProcess.ExitStatus.NormalExit)),
-            ("error", lambda w: w.operation_finished(0, QProcess.ExitStatus.CrashExit)),
-            ("warning", lambda w: w.handle_worker_line('{"cancelled": true, "error": "x", "message": "x"}')),
-            ("error", lambda w: w.handle_worker_line('{"error": "x", "message": "x"}')),
-            ("error", lambda w: w.process_error(QProcess.ProcessError.FailedToStart)),
+            ("success", lambda w: w.operation_controller.operation_finished(0, QProcess.ExitStatus.NormalExit)),
+            ("error", lambda w: w.operation_controller.operation_finished(1, QProcess.ExitStatus.NormalExit)),
+            ("error", lambda w: w.operation_controller.operation_finished(0, QProcess.ExitStatus.CrashExit)),
+            ("warning", lambda w: w.operation_controller.handle_worker_line('{"cancelled": true, "error": "x", "message": "x"}')),
+            ("error", lambda w: w.operation_controller.handle_worker_line('{"error": "x", "message": "x"}')),
+            ("error", lambda w: w.operation_controller.process_error(QProcess.ProcessError.FailedToStart)),
         )
         for expected, finish in cases:
             with self.subTest(expected=expected):
                 window = self.make_window(self.controller("light"))
                 window.set_status_state("progress")
-                window._worker_started = True
+                window.operation_controller._worker_started = True
                 with patch("app.QMessageBox.information"), patch("app.QMessageBox.critical"), \
                         patch("app.QMessageBox.warning"):
                     finish(window)
@@ -820,14 +821,14 @@ class WindowThemeTests(QtAppMixin, unittest.TestCase):
     def test_closing_the_idle_window_leaves_no_running_spinner(self):
         window = self.make_window(self.controller("light"))
         window.set_status_state("progress")
-        self.assertIsNone(window.process)
+        self.assertIsNone(window.operation_controller.process)
         window.close()
         self.assertFalse(window.status_spin_timer.isActive())
 
 
 class FixedColourTests(unittest.TestCase):
     def test_app_py_has_no_fixed_colours(self):
-        text = (ROOT / "app.py").read_text(encoding="utf-8")
+        text = gui_code_text()  # app.py and the bmk_gui package (T2)
         self.assertEqual(HEX_OR_RGB.findall(text), [])
 
     def test_theme_template_has_no_fixed_colours(self):
@@ -867,7 +868,7 @@ class FixedColourTests(unittest.TestCase):
         self.assertNotIn("theme", re.findall(r"^(?:from|import) (\w+)", worker, flags=re.MULTILINE))
 
     def test_no_desktop_specific_branching(self):
-        source = (ROOT / "theme.py").read_text(encoding="utf-8") + (ROOT / "app.py").read_text(encoding="utf-8")
+        source = (ROOT / "theme.py").read_text(encoding="utf-8") + gui_code_text()
         for name in ("XDG_CURRENT_DESKTOP", "DESKTOP_SESSION", "KDE_FULL_SESSION", "GNOME_DESKTOP_SESSION_ID",
                      "GTK_THEME", "gsettings", "kreadconfig"):
             self.assertNotIn(name, source)
