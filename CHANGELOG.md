@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.6.5 — 2026-12-05
+
+0.6.5 is a maintenance release. The graphical interface's code is split by responsibility into the `bmk_gui` package with no change in behaviour, and one deliberate safety fix: while a write runs, the Start button can no longer become active again and the Diagnostics button is disabled. The writers, the worker, the root wrapper, the polkit action and the writer fingerprint golden files are unchanged. The interface was checked physically on KDE Plasma, GNOME, Xfce, LXQt, MATE and Cinnamon. The split of the privileged worker moved to 0.7.0, where it is planned together with the installation manifest and the privilege contract.
 
 - Refactor: the graphical interface's code is split by responsibility out of `app.py` into the `bmk_gui` package (drive data, texts, widgets, dialogs, the drive handling and the write operation controllers), with no change in behaviour: the window looks the same pixel for pixel, the writers, their commands and the worker messages did not change, and the interface was checked physically under KDE Plasma, GNOME, XFCE, Cinnamon, MATE and LXQt. The split of the privileged worker moves to 0.7.0.
 - Fix: the Start button can no longer become active again while a write is running, so a second write can no longer be started on the same drive. The Diagnostics button is disabled while a write runs. A drive query that is running when a write starts is stopped, and the drive list is refreshed when the operation ends.

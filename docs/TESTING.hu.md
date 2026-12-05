@@ -2,6 +2,40 @@
 
 # Tesztelés
 
+## BootMediaKit 0.6.5 — Stabil kiadás (2026-12-05)
+
+A 0.6.5 karbantartási kiadás. A grafikus felület kódja felelősségi körök szerint az `app.py`-ból a `bmk_gui` csomagba bomlik, viselkedésváltozás nélkül, és egy szándékos biztonsági javítás: írás közben a Start nem válhat újra aktívvá, így ugyanarra a meghajtóra nem indulhat második írás, és a Diagnosztika gomb tiltva van. A három writer, a worker, a root wrapper, a polkit-akció és a writer-ujjlenyomat golden fájljai bájtra azonosak a 0.6.0-val. A privilegizált worker szétbontása a 0.7.0-ba került.
+
+### Automatizált ellenőrzések
+
+A GitHub Actions készlet sikeresen lefutott a kiadási commit előtti utolsó commiton, amelynek programfájljai azonosak a kiadáséval: [47531261220-as futás](https://github.com/rsanya87/bootmediakit/actions/runs/47531261220) (`14b475c`). A kiadási commit csak a dokumentációt és a verziószámot változtatja. A munkafolyamat ezeket futtatja:
+
+- 592 egység-, csomagolási, offscreen GUI-, téma-, elrendezési, pseudo-locale, üzenetazonosító-, diagnosztikai, telepítő- és writer-ujjlenyomat teszt (a 0.6.5 elején 534); kihagyott nincs. Új: a `bmk_gui` csomag modulhatárai, a meghajtókezelő és az írási műveletvezérlő hamis gazdaobjektummal, egy írási művelet élete a főablakban (karakterizáció, amely változatlanul futott a 0.6.0-n és a bontás után), és a szerződés, hogy futó írás közben nem indulhat második worker.
+- 15 loop-eszközös integrációs teszt rootként, `BMK_INTEGRATION_REQUIRED=1` és `BMK_QEMU=1` mellett, kihagyott nincs (változatlan).
+
+A root integrációs tesztek a karbantartó CachyOS rendszerén 2026-12-05-én, a `14b475c` állapoton sikeresek voltak (15 teszt, kihagyott nincs). A karbantartó munkaterületének mérőeszközével 30 ablakállapot offscreen összevetése szerint a felület képpontra azonos a 0.6.0-val.
+
+### A 0.6.5 megerősített fizikai ellenőrzése
+
+A karbantartó jelentése, 2026-12-05. A telepített build a `b05a66f` fejlesztői build volt, a tesztek előtt a repóval összevetve; programfájljai a `version.py` kivételével azonosak a kiadáséval. Eldobható pendrive-okkal.
+
+- **Telepített build (KDE Plasma/Wayland, a fő gép):** a program egy oszlopban indul, saját ikonnal az ablakon és a tálcán; a 880×550-es minimumon két oszlop, görgetősáv nélkül; a világos és a sötét téma rendben; a polkit-jelszókérés megjelenik. A jelszókérés megszakítása: a pkexec a KDE-ügynökkel 127-et adott, a program „A hitelesítés nem sikerült” üzenetet adott, a meghajtóhoz nem nyúlt, és a Start újra aktív lett.
+- **A célmeghajtó kihúzása és visszadugása (KDE):** a kiválasztás üres lesz, a Start tiltott, figyelmeztetés jelenik meg, másik meghajtóra nincs automatikus váltás; visszadugva a meghajtó jelzéssel újra kiválasztódik; a „Frissítés” a kiválasztást megtartja; a megerősítés közben kihúzott meghajtónál az írás jelszókérés nélkül leáll; a jelszókérés közben kihúzott meghajtónál a worker az előellenőrzésben leáll (kilépési kód 1), a meghajtóhoz nem nyúl.
+- **Egy írás élete (KDE, Linux RAW visszaolvasással):** egy teljes RAW írás visszaolvasással befejeződött („Sikeres befejezés”). Írás közben a Megszakításon kívül minden vezérlő tiltva volt, a Start és a Diagnosztika is, végig; egy írás közben bedugott második pendrive csak a végén jelent meg a listában, és a kiválasztás nem váltott rá. A megszakítás írás közben, a megszakítás a jelszókérés alatt a párbeszédablak Mégse gombjával (127) és a jelszó után (a worker a meghajtó módosítása előtt leállt; egyetlen mérés, nem szigorú garancia), az ablak bezárása írás közben (kilépési kód 0, hibaablak nélkül) és a Ctrl+C a terminálból (kilépési kód 130) az elvárt módon viselkedett; utána a Start és a Diagnosztika minden esetben aktív volt.
+- **Asztali környezetek:** KDE Plasma (Wayland, a fenti ellenőrzések), GNOME 51.2 (Wayland), Xfce 4.20, LXQt 2.5.0, MATE 1.28 és Cinnamon 6.8.4 (X11), az utolsó öt ugyanabban a VirtualBox VM-ben, ugyanazzal a telepítéssel (PySide6/Qt 6.12.1): indítás és ikon, téma (világos, sötét, automatikus, kézi váltás), a fájlválasztó, a jelszókérés Mégsével, egy kis és egy nagy ablakméret. A Mégse kilépési kódja a polkit-ügynöktől függ: KDE Plasma és LXQt alatt 127 („A hitelesítés nem sikerült”), GNOME, Xfce, MATE és Cinnamon alatt 126 („A hitelesítés megszakítva”); a program mindkettőt az elvárt módon kezeli.
+- **Regressziós ellenőrzőlista, a 0.6.5 változásaira szűkítve (a karbantartó döntése):** (1) a Linux RAW visszaolvasással a telepített buildről: a fenti írás lefedi. Kihagyva: (2) Windows UEFI, (3) Windows Legacy és (4) a gép saját rendszerbetöltője, mert a writerek, a worker, a root wrapper, a polkit-akció és a golden fájlok bájtra azonosak a 0.6.0-val. (5) A GRUB nélküli állapotot egységtesztek fedik: a tipp pontos szövege és a figyelmeztető ablak (`tests/test_layout.py`, `tests/test_app.py`). (6) A fenti DE-mátrix.
+
+### Kiadási elfogadási jegyzőkönyv
+
+- A D1–D7 döntések lezárva; a D4 (a worker-bontás stratégiája) nem alkalmazható: a worker-bontás a 0.7.0-ba került (a karbantartó döntése, 2026-12-05).
+- A felület szétbontásának szakaszkapui zöldek; a writer-ujjlenyomat golden fájljai bájtra azonosak a 0.6.0-val; a writerek viselkedése változatlan: teljesül (CI).
+- A felület képpontra azonos a 0.6.0-val a mért állapotokban; a fenti fizikai ellenőrzések: teljesül.
+- Biztonsági javítás (futó írás közben nem indulhat második worker): teljesül (szerződés-tesztek, és fizikailag az írás életének ellenőrzésében); B9 invariánsként rögzítve a `docs/INVARIANTS.md`-ben.
+- A CI és a root integrációs tesztek kihagyás nélkül: teljesül. A telepített build egyezik a repóval: teljesül (a fizikai tesztek előtt ellenőrizve).
+- Nem alkalmazható, mert a worker-bontás a 0.7.0-ba került: a worker-bontás utáni fizikai írások, a worker önellenőrzésének negatív tesztjei, a B2 invariáns kiegészítése.
+- Ismert hibák, a 0.6.0-ban is így, a 0.7.0-ba tervezve: a hosszú állapotüzenet nem tördel, és kiszélesíti a jobb oszlopot (kis ablakban görgetősáv, nagyobb betűvel egy oszlop sok görgetéssel); 15 px-es rendszerbetűvel a 880×550-es minimum ablak nem fér el (LXQt és Cinnamon alatt mérve); a be nem jelölt jelölőnégyzet kerete Fusion stílussal halvány (GNOME, Xfce, LXQt, MATE, Cinnamon). Megfigyelés, hatás nélkül: a rendszer Qt-ja GNOME, Xfce, MATE és Cinnamon alatt host portal figyelmeztetést (`qt.qpa.services`) ír ki.
+- Nem tesztelt: Windows UEFI és Windows Legacy írás a 0.6.5-tel (kihagyva, lásd fent); egy 0.6.5-tel írt pendrive indítása; a magyartól eltérő nyelvek.
+
 ## BootMediaKit 0.6.0 — Stabil kiadás (2026-11-30)
 
 A 0.6.0 a csomagolás előtt lezárja a megbízhatósági és biztonsági visszalépéseket. A Windows UEFI writer kinullázza a védő MBR rendszerbetöltő-kód területét (egy Legacy írás GRUB-ja már nem marad meg egy UEFI írás után); a Windows folyamatsáv az elején nem ugrik; a kiválasztott célmeghajtó sosem vált át másik meghajtóra; a telepítő egészében cseréli a programot, a csomagjait kifejezetten telepítettként tartja, és tesztelt eltávolítója van; a diagnosztikai ablak személyes adat nélküli jelentést gyűjt; a GUI a jelszókérés előtt leállítja a Windows módú írást, ha az ISO biztosan nem Windows-telepítő. A Linux RAW writer változatlan (az ujjlenyomat golden fájljai bájtra azonosak).

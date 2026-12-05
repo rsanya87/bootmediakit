@@ -4,7 +4,7 @@ Ez a fájl a fejlesztés belső állapotkövetője: az aktuális verzió feladat
 
 A feladat akkor tekinthető késznek, ha az automatizált ellenőrzések és a hozzájuk tartozó valós eszközös tesztek eredménye is rögzítve van.
 
-## 0.6.5 — Fejlesztés alatt: belső architektúra-rendezés (karbantarthatósági kör)
+## 0.6.5 — Stabil kiadás (2026-12-05): belső architektúra-rendezés (karbantarthatósági kör)
 
 A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák: [docs/LESSONS.md](LESSONS.md), a kiadás előtti fizikai ellenőrzőlista: [docs/REGRESSION_CHECKLIST.md](REGRESSION_CHECKLIST.md).
 
@@ -39,8 +39,8 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 
 **D. szakasz – lezárás**
 
-- [ ] T11. Dokumentáció, INVARIANTS B2, CONTRIBUTING/TESTING EN/HU, CHANGELOG *(a D5 után: az INVARIANTS B2 kiegészítése a worker-bontással együtt a 0.7.0-ba került; a T4-fix új invariánsa a gazda jóváhagyására vár)*
-- [ ] T12. Kiadási commit (csak „mehet a kiadás” után)
+- [x] T11. Dokumentáció, INVARIANTS B2, CONTRIBUTING/TESTING EN/HU, CHANGELOG *(a D5 után: az INVARIANTS B2 kiegészítése a worker-bontással együtt a 0.7.0-ba került. 2026-12-05: CONTRIBUTING EN/HU „Code layout” (`625e367`), ROADMAP EN/HU (`1f69ca5`), CHANGELOG D3-sor (`9f42022`); a TESTING EN/HU már leírta az új tesztfájlokat; INVARIANTS B9 és öt LESSONS-tétel a gazda jóváhagyásával (`14b475c`); CI `47531261220` zöld; a gazda root-köre a `14b475c`-n 15/15 OK, kihagyás nélkül)*
+- [x] T12. Kiadási commit *(a gazda „mehet a kiadás” jóváhagyása után, 2026-12-05; a REGRESSION_CHECKLIST szűkítése a gazda döntése szerint: 1. az R3 lefedi, 2–4. kihagyva, mert a writerek, a worker, a wrapper, a policy és a golden fájlok bájtra azonosak a v0.6.0-val, 5. egységteszt fedi (`test_layout`, `test_app`), 6. az R4; a jegyzőkönyv a `docs/TESTING.md`/`docs/TESTING.hu.md`-ben)*
 
 A T3, a T4 és a T6 előtt a Claude Code a tervet kód nélkül bemutatja, és megvárja a gazda jóváhagyását. Ha egy új karakterizációs teszt a v0.6.0 kódján elbukik, az meglévő hibát jelent: megállás és jelentés, nem javítás a refaktor közben.
 
@@ -568,13 +568,13 @@ A kötelező REGRESSION_CHECKLIST-pontok szűkítése a kiadás előtt a megszok
 
 ### Kiadási kapu (0.6.5)
 
-- [ ] A D1–D7 kapuk lezárva, a döntések ebben a fájlban *(a D1–D3 és a D5–D7 elfogadva; a D5 kiadási pontja eldőlt, 2026-12-05; a D4 a 0.6.5-ben nem alkalmazható (D5), a 0.7.0-ban dől el)*.
-- [ ] Minden elvégzett szakasz szakaszkapuja (G1–G11) zöld, az értékek ebben a fájlban.
-- [ ] A hat golden fájl bájtra azonos a v0.6.0-val; a writer-viselkedés változatlan (A1–A6).
-- [ ] A GUI képpontra azonos a v0.6.0-val a mért állapotokban; az R1–R4 a gazdától rögzítve.
+- [x] A D1–D7 kapuk lezárva, a döntések ebben a fájlban *(a D1–D3 és a D5–D7 elfogadva; a D5 kiadási pontja eldőlt, 2026-12-05; a D4 a 0.6.5-ben nem alkalmazható (D5), a 0.7.0-ban dől el)*.
+- [x] Minden elvégzett szakasz szakaszkapuja (G1–G11) zöld, az értékek ebben a fájlban. *(a GUI-szakasz, T2–T5; a worker-szakaszé nem alkalmazható, D5)*
+- [x] A hat golden fájl bájtra azonos a v0.6.0-val; a writer-viselkedés változatlan (A1–A6). *(a `worker.py`, a wrapper, a policy és a golden fájlok diffje a v0.6.0-hoz üres)*
+- [x] A GUI képpontra azonos a v0.6.0-val a mért állapotokban; az R1–R4 a gazdától rögzítve. *(`gui_snapshot` 30/30)*
 - Worker-bontás esetén: R5–R9 a gazdától, az önellenőrzés negatív tesztjei zöldek, az INVARIANTS B2 a gazda jóváhagyott szövegével. — *nem alkalmazható (D5): a worker-bontás a 0.7.0-ba került.*
-- [ ] A CI zöld, a root-integrációs készlet kihagyás nélkül zöld, a telepített példány a repóval egyezik.
-- [ ] Minden dokumentum EN/HU párja egyezik; a LESSONS-javaslatok a gazda döntése szerint.
+- [x] A CI zöld, a root-integrációs készlet kihagyás nélkül zöld, a telepített példány a repóval egyezik. *(CI `47531261220`, `14b475c`; a gazda root-köre a `14b475c`-n 15/15 OK; a telepített `b05a66f` az R1 előtt egyezett, azóta csak dokumentáció változott)*
+- [x] Minden dokumentum EN/HU párja egyezik; a LESSONS-javaslatok a gazda döntése szerint. *(`BilingualDocumentTests` zöld; LESSONS: öt tétel jóváhagyva és beírva, a hatodikat egy meglévő T4-es tétel fedi)*
 - [x] **A B1 javítva** (T4-fix; a gazda döntése, 2026-12-03): művelet közben a Start nem válhat aktívvá, és nem indulhat második worker; a szerződés-teszt zöld. *(`f7fe02a`, automatizált tesztekkel; a fizikai ellenőrzés az R3 része, a gazdától)*
 
 ### Későbbre halasztva

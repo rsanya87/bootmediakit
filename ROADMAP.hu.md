@@ -15,12 +15,13 @@ Ez az áttekintés az irányt mutatja, nem ígéret: a terv a tesztek eredménye
 - **0.4.0 (2026-11-27):** asztali környezettől független, reszponzív felület: a rendszer világos/sötét beállításának követése sötét tartalékkal és kézi váltóval, dokumentált 880×550-es minimális ablakméret, érthető hiba hitelesítési ügynök nélkül. A három lemezíró viselkedését ujjlenyomat-tesztek rögzítik; nem változott. Fizikailag KDE Plasma, GNOME, XFCE, Cinnamon, MATE és LXQt alatt ellenőrizve.
 - **0.5.0 (2026-11-28):** a Windows 7 és a Windows 8.1 külön ellenőrizve: Windows 7 SP1 csak Legacy BIOS módban, Windows 8.1 x64 Legacy BIOS és UEFI módban, Windows 8.1 x86 csak Legacy BIOS módban. A felület a jelszókérés előtt Windows 7-nél és 32 bites Windowsnál fel sem kínálja az UEFI módot. A három lemezíró nem változott.
 - **0.6.0 (2026-11-30):** megbízhatósági és biztonsági regressziózárás a csomagolás előtt: a Windows UEFI írás törli egy korábbi Legacy írás rendszerbetöltő-kódját, a kiválasztott célmeghajtó sosem vált át másik meghajtóra, a Windows módú írás olyan ISO-val, amely biztosan nem Windows-telepítő, a jelszókérés előtt megáll, a telepítő egészében cseréli az alkalmazást, és van tesztelt eltávolító, egy diagnosztikai ablak pedig személyes adat nélküli jelentést készít. A Windows 11 26H2 aktív Secure Boot mellett három gépen mérve. A Linux RAW lemezíró nem változott.
+- **0.6.5 (2026-12-05):** karbantartási kiadás: a grafikus felület kódja felelősségi körök szerint a `bmk_gui` csomagba bomlott, viselkedésváltozás nélkül, és egy biztonsági javítás: írás közben az indítógomb nem válhat újra aktívvá, így nem indulhat második írás. Fizikailag ellenőrizve KDE Plasma, GNOME, XFCE, Cinnamon, MATE és LXQt alatt. A lemezírók és a worker nem változtak.
 
 A lezárt verziók részletes fejlesztési naplója: [docs/history/](docs/history/).
 
 ## Hol tartunk
 
-**0.6.5 – fejlesztés alatt** (munkacím). Tartalom: a grafikus felület kódja (`app.py`) felelősségi körök szerint a `bmk_gui` csomagba bomlik, viselkedésváltozás nélkül, és egy szándékos biztonsági javítás: írás közben az indítógomb nem válhat újra aktívvá, így nem indulhat második írás. A felületet fizikailag KDE Plasma, GNOME, XFCE, Cinnamon, MATE és LXQt alatt ellenőriztük. A privilegizált worker (`worker.py`) szétbontása nem a 0.6.5 része: a 0.7.0-ba kerül, ahol a telepítési manifesttel és a jogosultsági szerződéssel együtt tervezzük. Az előző kiadás, a 0.6.0, 2026-11-30-án készült el.
+**A 0.6.5 elkészült (2026-12-05).** A következő a **0.7.0**: a közös telepítési szerződés (fájllista, függőségleltár, a csomagban csak a futáshoz szükséges fájlok), és vele a 0.6.5-ből áthelyezett privilegizált worker szétbontása.
 
 A fejlesztés részletes állapota: [docs/progress.md](docs/progress.md).
 
@@ -31,7 +32,7 @@ A fejlesztés részletes állapota: [docs/progress.md](docs/progress.md).
 | 0.4.0 | Asztali környezettől független, reszponzív felület világos/sötét témával; a lemezírók viselkedésének tesztes rögzítése; azonosítók a worker üzenetein | kész |
 | 0.5.0 | Windows 7 (csak Legacy) és Windows 8/8.1 (Legacy és UEFI) ellenőrzése | kész |
 | 0.6.0 | Megbízhatósági regressziózárás a csomagolás előtt: nyitott fizikai tesztek, telepítés, frissítés, eltávolítás | kész |
-| 0.6.5 | Belső architektúra-rendezés: a grafikus felület (`app.py`) felelősségi körök szerinti szétbontása, viselkedésváltozás nélkül, és egy biztonsági javítás (futó írás közben nem indulhat második) (munkacím, a verziószám nem végleges) | fejlesztés alatt |
+| 0.6.5 | Belső architektúra-rendezés: a grafikus felület (`app.py`) felelősségi körök szerinti szétbontása, viselkedésváltozás nélkül, és egy biztonsági javítás (futó írás közben nem indulhat második) | kész |
 | 0.7.0 | Közös telepítési szerződés: fájllista, függőségleltár, a csomagban csak a futáshoz szükséges fájlok; a privilegizált worker szétbontása (a 0.6.5-ből áthelyezve) | tervezett |
 | 0.8.0 | Magyar nyelvi katalógus és fordítási infrastruktúra | tervezett |
 | 0.8.1 | Angol nyelv és nyelvválasztó („HU / EN”) | tervezett |

@@ -2,6 +2,40 @@ English | [Magyar](TESTING.hu.md)
 
 # Testing
 
+## BootMediaKit 0.6.5 — Stable release (2026-12-05)
+
+0.6.5 is a maintenance release. The graphical interface's code is split by responsibility out of `app.py` into the `bmk_gui` package, with no change in behaviour, and one deliberate safety fix: while a write runs, Start cannot become active again, so no second write can start on the same drive, and the Diagnostics button is disabled. The three writers, the worker, the root wrapper, the polkit action and the writer fingerprint golden files are byte for byte the same as in 0.6.0. The split of the privileged worker moved to 0.7.0.
+
+### Automated checks
+
+The GitHub Actions suite passed on the last commit before the release commit, whose program files are identical to the release: [run 47531261220](https://github.com/rsanya87/bootmediakit/actions/runs/47531261220) (`14b475c`). The release commit changes only documentation and the version number. The workflow runs:
+
+- 592 unit, packaging, offscreen GUI, theme, layout, pseudo-locale, message identifier, diagnostics, installer and writer fingerprint tests (534 at the start of 0.6.5); none skipped. New: the module boundaries of the `bmk_gui` package, the drive handling and the write operation controllers with a fake host, the life of a write operation in the main window (a characterization that ran unchanged on 0.6.0 and after the split) and the contract that no second worker can start while one runs.
+- 15 loop-device integration tests as root with `BMK_INTEGRATION_REQUIRED=1` and `BMK_QEMU=1`, none skipped (unchanged).
+
+The root integration tests passed on the maintainer's CachyOS system on 2026-12-05 on `14b475c` (15 tests, none skipped). An offscreen comparison of 30 window states, with the measurement tool of the maintainer's workspace, found the interface pixel for pixel identical to 0.6.0.
+
+### Physical validation confirmed for 0.6.5
+
+Reported by the maintainer on 2026-12-05. The installed build was the development build `b05a66f`, checked against the repository before the tests; its program files are identical to the release except `version.py`. Disposable drives were used.
+
+- **Installed build (KDE Plasma/Wayland, main computer):** the program starts in one column with its own icon on the window and in the task bar; at the 880×550 minimum it shows two columns without a scroll bar; the light and the dark theme work; the polkit password prompt appears. Cancelling the prompt: pkexec returned 127 with the KDE agent, the program said „A hitelesítés nem sikerült”, did not touch the drive, and Start became active again.
+- **Target drive unplugged and plugged in again (KDE):** the selection becomes empty, Start is disabled and a notice appears, with no automatic switch to another drive; plugged in again, the drive is reselected with a notice; Refresh keeps the selection; a drive unplugged during the confirmation stops the write without a password prompt; a drive unplugged during the password prompt stops the worker in its precheck (exit code 1) without touching the drive.
+- **The life of a write (KDE, Linux RAW with read-back):** a full RAW write with read-back finished („Sikeres befejezés”). During the write every control except Cancel was disabled, Start and Diagnostics included, all the way; a second drive plugged in during the write appeared in the list only at the end, and the selection did not move to it. Cancel during the write, cancel during the password prompt with the dialog's Cancel (127) and after the password (the worker stopped before changing the drive; one measurement, not a strict guarantee), closing the window during the write (exit code 0, no error dialog) and Ctrl+C in the terminal (exit code 130) behaved as expected; afterwards Start and Diagnostics were active in every case.
+- **Desktop environments:** KDE Plasma (Wayland, the checks above), GNOME 51.2 (Wayland), Xfce 4.20, LXQt 2.5.0, MATE 1.28 and Cinnamon 6.8.4 (X11), the last five in one VirtualBox VM with the same installation (PySide6/Qt 6.12.1): start and icon, theme (light, dark, automatic, manual switch), the file dialog, the password prompt with Cancel, a small and a large window. The exit code of Cancel depends on the polkit agent: 127 on KDE Plasma and LXQt („A hitelesítés nem sikerült”), 126 on GNOME, Xfce, MATE and Cinnamon („A hitelesítés megszakítva”); the program handles both as expected.
+- **Regression checklist, narrowed to the 0.6.5 changes (maintainer decision):** (1) Linux RAW with read-back on the installed build: covered by the write above. Skipped: (2) Windows UEFI, (3) Windows Legacy and (4) the computer's own boot loader, because the writers, the worker, the root wrapper, the polkit action and the golden files are byte for byte the same as in 0.6.0. (5) The GRUB-less state is covered by unit tests: the exact hint text and the warning dialog (`tests/test_layout.py`, `tests/test_app.py`). (6) The desktop matrix above.
+
+### Release acceptance record
+
+- Decisions D1–D7 closed; D4 (the strategy of the worker split) does not apply: the worker split moved to 0.7.0 (maintainer decision, 2026-12-05).
+- Stage gates of the interface split green; writer fingerprint golden files byte for byte the same as 0.6.0; writer behaviour unchanged: passed (CI).
+- Interface pixel for pixel the same as 0.6.0 in the measured states; the physical checks above: passed.
+- Safety fix (no second worker while one runs): passed (contract tests, and physically in the life-of-a-write check); recorded as invariant B9 in `docs/INVARIANTS.md`.
+- CI and the root integration tests without skips: passed. The installed build equals the repository: passed (checked before the physical tests).
+- Does not apply, because the worker split moved to 0.7.0: physical writes after a worker split, the negative tests of the worker's self-check, the addition to invariant B2.
+- Known issues, the same in 0.6.0, planned for 0.7.0: a long status message does not wrap and widens the right column (in a small window a scroll bar, with a larger font one column with much scrolling); with a 15 px system font the 880×550 minimum window does not fit (measured on LXQt and Cinnamon); the border of an unchecked check box is faint with the Fusion style (GNOME, Xfce, LXQt, MATE, Cinnamon). An observation without effect: the system Qt prints a host portal warning (`qt.qpa.services`) on GNOME, Xfce, MATE and Cinnamon.
+- Not tested: Windows UEFI and Windows Legacy writes with 0.6.5 (skipped, see above); booting a drive written with 0.6.5; other languages than Hungarian.
+
 ## BootMediaKit 0.6.0 — Stable release (2026-11-30)
 
 0.6.0 closes the reliability and safety regressions before packaging. The Windows UEFI writer clears the boot code area of the protective MBR (a Legacy write's GRUB no longer survives a UEFI write); the Windows progress bar no longer jumps at the start; the selected target drive never moves to another drive; the installer replaces the application as a whole, keeps its packages explicitly installed and has a tested uninstaller; a diagnostics window collects a report without personal data; the GUI stops a Windows-mode write with an ISO that is certainly not a Windows installer before the password prompt. The Linux RAW writer is unchanged (its fingerprint golden files are byte for byte the same).

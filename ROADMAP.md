@@ -15,12 +15,13 @@ This overview shows the direction; it is not a promise: the plan can change with
 - **0.4.0 (2026-11-27):** a responsive interface independent of the desktop environment: it follows the system's light/dark setting with a dark fallback and a manual switch, has a documented 880×550 minimum window size, and gives a clear error without an authentication agent. Fingerprint tests pin the behaviour of the three disk writers; it did not change. Physically checked under KDE Plasma, GNOME, XFCE, Cinnamon, MATE and LXQt.
 - **0.5.0 (2026-11-28):** Windows 7 and Windows 8.1 checked on their own: Windows 7 SP1 in Legacy BIOS mode only, Windows 8.1 x64 in Legacy BIOS and UEFI mode, Windows 8.1 x86 in Legacy BIOS mode only. The interface does not offer the UEFI mode for Windows 7 and 32-bit Windows, before the password prompt. The three disk writers did not change.
 - **0.6.0 (2026-11-30):** reliability and safety regression closure before packaging: a Windows UEFI write clears the boot code left by an earlier Legacy write, the selected target drive never moves to another drive, a Windows-mode write with an ISO that is certainly not a Windows installer stops before the password prompt, the installer replaces the application as a whole and has a tested uninstaller, and a diagnostics window builds a report without personal data. Windows 11 26H2 was measured with Secure Boot active on three machines. The Linux RAW writer did not change.
+- **0.6.5 (2026-12-05):** a maintenance release: the graphical interface's code split by responsibility into the `bmk_gui` package with no change in behaviour, and one safety fix: while a drive is being written, the start button can no longer become active again, so a second write cannot start. Physically checked under KDE Plasma, GNOME, XFCE, Cinnamon, MATE and LXQt. The disk writers and the worker did not change.
 
 The detailed development records of the closed versions: [docs/history/](docs/history/).
 
 ## Where we are
 
-**0.6.5 – in development** (working number). Content: the graphical interface's code (`app.py`) is split by responsibility into the `bmk_gui` package, with no change in behaviour, and one deliberate safety fix: while a drive is being written, the start button can no longer become active again, so a second write cannot start. The interface was checked physically under KDE Plasma, GNOME, XFCE, Cinnamon, MATE and LXQt. The split of the privileged worker (`worker.py`) is not part of 0.6.5; it moves to 0.7.0, where it is planned together with the installation manifest and the privilege contract. The previous release, 0.6.0, was completed on 2026-11-30.
+**0.6.5 was completed (2026-12-05).** Next is **0.7.0**: the common installation contract (file list, dependency inventory, only the files needed at run time in the package), together with the split of the privileged worker moved from 0.6.5.
 
 The detailed development status: [docs/progress.md](docs/progress.md).
 
@@ -31,7 +32,7 @@ The detailed development status: [docs/progress.md](docs/progress.md).
 | 0.4.0 | Responsive interface independent of the desktop environment, with a light/dark theme; the disk writers' behaviour pinned by tests; identifiers on the worker messages | done |
 | 0.5.0 | Checking Windows 7 (Legacy only) and Windows 8/8.1 (Legacy and UEFI) | done |
 | 0.6.0 | Reliability regression closure before packaging: open physical tests, installation, upgrade, removal | done |
-| 0.6.5 | Internal architecture tidy-up: the graphical interface (`app.py`) split by responsibility, with no change in behaviour, and one safety fix (no second write can start while one runs) (working number, not final) | in development |
+| 0.6.5 | Internal architecture tidy-up: the graphical interface (`app.py`) split by responsibility, with no change in behaviour, and one safety fix (no second write can start while one runs) | done |
 | 0.7.0 | Common installation contract: file list, dependency inventory, only the files needed at run time in the package; the split of the privileged worker (moved from 0.6.5) | planned |
 | 0.8.0 | Hungarian language catalogue and translation infrastructure | planned |
 | 0.8.1 | English language and a language selector ("HU / EN") | planned |
