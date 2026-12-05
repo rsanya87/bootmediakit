@@ -28,6 +28,14 @@ A felhasználóknak és a közreműködőknek szóló dokumentumok angolul (ered
 
 A jelenlegi alap Arch-alapú Linuxot céloz. A futási függőségek azok az Arch-csomagok, amelyeket az `install.sh` telepít, és mindkét README felsorol: `pyside6`, `util-linux`, `parted`, `ntfs-3g`, `ntfsprogs`, `dosfstools`, `polkit`, `7zip` és `grub` (csak a `grub-install` és az i386-pc modulok, a Windows Legacy BIOS módhoz). A `wimlib` a 0.1.2 óta nincs használatban (nincs WIM-darabolás). A tesztekhez ezen felül a DejaVu Sans és a Noto Sans betűtípus kell (Arch: `ttf-dejavu`, `noto-fonts`), a `shellcheck`, a `desktop-file-utils`, az integrációs tesztekhez a `mkfs.ext4` (Arch: `e2fsprogs`), és azok QEMU-s indítási próbáihoz a `qemu-system-x86_64` (Arch: `qemu-system-x86`). A futásidejű, a teszt- és a CI-függőségek teljes táblázata: [docs/TESTING.hu.md](docs/TESTING.hu.md#függőségek).
 
+## A kód felépítése
+
+- Az `app.py` a grafikus felület belépési pontja és főablaka. Felépíti az ablakot, ellenőrzi a lemezképet, a módot és a meghajtót, és írás előtt elkéri a megerősítéseket.
+- A `bmk_gui/` az `app.py`-ból kiemelt GUI-kódot tartalmazza: `devices.py` (a meghajtólista adatai és az okok, amiért egy meghajtó nem választható célnak, Qt nélkül), `texts.py` (a GUI-szövegek azonosító szerint és a pkexec kilépési kódjai), `widgets.py` (saját méretezésű címkék, jelölőnégyzetek, gombok és a naplónézet), `dialogs.py` (a diagnosztikai ablak), `device_controller.py` (a meghajtó-lekérdezés, a kiválasztott meghajtó és az eltűnt meghajtó jelzése) és `operation_controller.py` (egy írás privilegizált workere: az indítás pkexec-en át, az eseményei, a megszakítás, a vége).
+- A `worker.py` a privilegizált író, egyetlen fájl. Az `iso_utils.py`, a `ui_helpers.py`, a `theme.py` és a `diagnostics.py` segédmodul.
+- Az `app.py` a `bmk_gui` modulokat modulként importálja és minősítve hívja (`devices.human_size(...)`, nem `from bmk_gui.devices import human_size`), így a definíció helyén patch-elő teszt minden hívót elér. Egy `bmk_gui` modul soha nem importálja az `app.py`-t vagy a workert, és tesztek kedvéért semmi nincs újraexportálva. Az importokat a `tests/test_module_boundaries.py` ellenőrzi.
+- Új modul a `py_compile` parancsba (ez a fájl, mindkét README, a `docs/TESTING`, a CI) és az `install.sh`-ba kerül; új `bmk_gui` modul a `diagnostics.GUI_FILES`-ba is. Ezeket a listákat a csomagolási és a diagnosztikai tesztek ellenőrzik.
+
 ## Tesztek
 
 ```bash

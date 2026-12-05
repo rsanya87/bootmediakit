@@ -28,6 +28,14 @@ The user and contributor documents exist in English (the original file name) and
 
 The current baseline targets Arch-based Linux. The runtime dependencies are the Arch packages `install.sh` installs and both READMEs list: `pyside6`, `util-linux`, `parted`, `ntfs-3g`, `ntfsprogs`, `dosfstools`, `polkit`, `7zip` and `grub` (only `grub-install` and the i386-pc modules, for the Windows Legacy BIOS mode). `wimlib` is not used since 0.1.2 (no WIM splitting). The tests additionally need the fonts DejaVu Sans and Noto Sans (Arch: `ttf-dejavu`, `noto-fonts`), `shellcheck`, `desktop-file-utils`, for the integration tests `mkfs.ext4` (Arch: `e2fsprogs`), and for their QEMU boot checks `qemu-system-x86_64` (Arch: `qemu-system-x86`). The full table of runtime, test and CI dependencies is in [docs/TESTING.md](docs/TESTING.md#dependencies).
 
+## Code layout
+
+- `app.py` is the GUI's entry point and main window. It builds the window, checks the image, the mode and the drive, and asks for the confirmations before a write.
+- `bmk_gui/` holds the GUI code split out of `app.py`: `devices.py` (the drive list data and the reasons a drive is not offered as a target, without Qt), `texts.py` (the GUI texts by identifier and the pkexec exit codes), `widgets.py` (labels, check boxes, buttons and the log view with their own size behaviour), `dialogs.py` (the diagnostics window), `device_controller.py` (the drive query, the selected drive and the lost-drive notice) and `operation_controller.py` (the privileged worker of a write: the start through pkexec, its events, cancelling, the end).
+- `worker.py` is the privileged writer, one file. `iso_utils.py`, `ui_helpers.py`, `theme.py` and `diagnostics.py` are helper modules.
+- `app.py` imports the `bmk_gui` modules as modules and calls them qualified (`devices.human_size(...)`, not `from bmk_gui.devices import human_size`), so a test that patches a name where it is defined reaches every caller. A `bmk_gui` module never imports `app.py` or the worker, and nothing is re-exported for tests. `tests/test_module_boundaries.py` checks the imports.
+- A new module goes into the `py_compile` command (this file, both READMEs, `docs/TESTING`, CI) and into `install.sh`; a new `bmk_gui` module also into `diagnostics.GUI_FILES`. The packaging and diagnostics tests check these lists.
+
 ## Tests
 
 ```bash
