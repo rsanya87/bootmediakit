@@ -21,7 +21,7 @@ A lezárt verziók részletes fejlesztési naplója: [docs/history/](docs/histor
 
 ## Hol tartunk
 
-**A 0.6.5 elkészült (2026-12-05).** A következő a **0.7.0**: a közös telepítési szerződés (fájllista, függőségleltár, a csomagban csak a futáshoz szükséges fájlok), és vele a 0.6.5-ből áthelyezett privilegizált worker szétbontása.
+**0.7.0 – fejlesztés alatt.** Cél: a közös telepítési szerződés (fájllista, függőségleltár, jogosultságok, a csomagban csak a futáshoz szükséges fájlok, frissítés és eltávolítás), a privilegizált worker felépítése (felelősségi körök szerinti szétbontás csak akkor, ha egy prototípus igazolja, hogy a moduljait biztonságosan be tudja tölteni), és a 0.6.5 után tervezett felületi javítások: a leghosszabb szövegekhez mért induló ablakméret, a rendszerbetűt követő minimális méret, a megjegyzett ablakméret, a tördelő állapotsor és jobban látható jelölőnégyzet. Minden felületi változás előbb készül el, és egyszer, minden asztali környezetben ellenőrizzük; utána a felület befagy. Az előző kiadás, a 0.6.5, 2026-12-05-én készült el.
 
 A fejlesztés részletes állapota: [docs/progress.md](docs/progress.md).
 
@@ -33,7 +33,7 @@ A fejlesztés részletes állapota: [docs/progress.md](docs/progress.md).
 | 0.5.0 | Windows 7 (csak Legacy) és Windows 8/8.1 (Legacy és UEFI) ellenőrzése | kész |
 | 0.6.0 | Megbízhatósági regressziózárás a csomagolás előtt: nyitott fizikai tesztek, telepítés, frissítés, eltávolítás | kész |
 | 0.6.5 | Belső architektúra-rendezés: a grafikus felület (`app.py`) felelősségi körök szerinti szétbontása, viselkedésváltozás nélkül, és egy biztonsági javítás (futó írás közben nem indulhat második) | kész |
-| 0.7.0 | Közös telepítési szerződés: fájllista, függőségleltár, a csomagban csak a futáshoz szükséges fájlok; a privilegizált worker szétbontása (a 0.6.5-ből áthelyezve) | tervezett |
+| 0.7.0 | Közös telepítési szerződés: fájllista, függőségleltár, a csomagban csak a futáshoz szükséges fájlok; a privilegizált worker felépítése (a 0.6.5-ből áthelyezve); ablakméret és felületi javítások | fejlesztés alatt |
 | 0.8.0 | Magyar nyelvi katalógus és fordítási infrastruktúra | tervezett |
 | 0.8.1 | Angol nyelv és nyelvválasztó („HU / EN”) | tervezett |
 | 0.8.2 | További nyelvek befogadása kódmódosítás nélkül | tervezett |

@@ -21,7 +21,7 @@ The detailed development records of the closed versions: [docs/history/](docs/hi
 
 ## Where we are
 
-**0.6.5 was completed (2026-12-05).** Next is **0.7.0**: the common installation contract (file list, dependency inventory, only the files needed at run time in the package), together with the split of the privileged worker moved from 0.6.5.
+**0.7.0 – in development.** Goal: the common installation contract (file list, dependency inventory, permissions, only the files needed at run time in the package, upgrade and removal), the architecture of the privileged worker (split by responsibility only if a prototype shows that it can load its modules safely), and the interface fixes planned after 0.6.5: a starting window size measured for the longest texts, a minimum size that follows the system font, a remembered window size, a wrapping status line and a clearer checkbox. All interface changes come first and are checked once on every desktop environment; after that the interface is frozen. The previous release, 0.6.5, was completed on 2026-12-05.
 
 The detailed development status: [docs/progress.md](docs/progress.md).
 
@@ -33,7 +33,7 @@ The detailed development status: [docs/progress.md](docs/progress.md).
 | 0.5.0 | Checking Windows 7 (Legacy only) and Windows 8/8.1 (Legacy and UEFI) | done |
 | 0.6.0 | Reliability regression closure before packaging: open physical tests, installation, upgrade, removal | done |
 | 0.6.5 | Internal architecture tidy-up: the graphical interface (`app.py`) split by responsibility, with no change in behaviour, and one safety fix (no second write can start while one runs) | done |
-| 0.7.0 | Common installation contract: file list, dependency inventory, only the files needed at run time in the package; the split of the privileged worker (moved from 0.6.5) | planned |
+| 0.7.0 | Common installation contract: file list, dependency inventory, only the files needed at run time in the package; the architecture of the privileged worker (moved from 0.6.5); window size and interface fixes | in development |
 | 0.8.0 | Hungarian language catalogue and translation infrastructure | planned |
 | 0.8.1 | English language and a language selector ("HU / EN") | planned |
 | 0.8.2 | Room for more languages without code changes | planned |
