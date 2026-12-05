@@ -8,7 +8,7 @@ A feladat akkor tekinthető késznek, ha az automatizált ellenőrzések és a h
 
 A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák: [docs/LESSONS.md](LESSONS.md), a kiadás előtti fizikai ellenőrzőlista: [docs/REGRESSION_CHECKLIST.md](REGRESSION_CHECKLIST.md).
 
-**Cél:** az `app.py` (3011 sor) és a `worker.py` (2213 sor) felelősségi körök szerinti szétbontása úgy, hogy a program viselkedése, a writerek parancsai és a worker–GUI protokoll bájtra ugyanaz marad. Új funkció nincs. A siker mércéje nem a modulok száma vagy a sorok csökkenése, hanem: tisztább felelősségi határok, legalább olyan erős tesztek, ugyanúgy működő telepített program, és bizonyíthatóan változatlan writer-viselkedés. A 0.6.5 munkaszám (a 0.6.1–0.6.4 szándékosan kimarad; a 0.6.0 utáni valódi javítás 0.6.1 lehet).
+**Cél:** az `app.py` (3011 sor) és a `worker.py` (2213 sor) felelősségi körök szerinti szétbontása úgy, hogy a program viselkedése, a writerek parancsai és a worker–GUI protokoll bájtra ugyanaz marad. Új funkció nincs. A siker mércéje nem a modulok száma vagy a sorok csökkenése, hanem: tisztább felelősségi határok, legalább olyan erős tesztek, ugyanúgy működő telepített program, és bizonyíthatóan változatlan writer-viselkedés. *(A gazda D5-döntése, 2026-12-05: a 0.6.5 a GUI-bontással (T2–T5) és a B1 javításával (T4-fix) zárul; a `worker.py` bontása a 0.7.0-ba került, lent, „Döntési kapuk”.)* A 0.6.5 munkaszám (a 0.6.1–0.6.4 szándékosan kimarad; a 0.6.0 utáni valódi javítás 0.6.1 lehet).
 
 **Nem cél (viselkedésváltozás lenne):** az ISO-ellenőrzés háttérszálra tétele; a forrás/cél ütközés jelszókérés előtti GUI-ellenőrzése (0.7.0 T4); a `smb://` hely a fájlválasztóban; a 4096 bájtos logikai szektorú meghajtó mérése; telepítési manifest, disztribúciófüggetlen telepítés, nyelvi katalógus; bármilyen writer-algoritmus, parancs, paraméter, sorrend, megszakítási határ vagy üzenetszöveg módosítása (ha ilyen kell, az külön hibajavítás, saját A6-kapuval); a worker `-S` kapcsolója (külön B2-döntés, a 0.7.0 jelöltje).
 
@@ -29,17 +29,17 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 - [x] T4-fix. A B1 javítása: művelet közben a Start gomb újra aktív lehet (egy úton lévő lsblk-válasz), és egy második privilegizált worker indulhat ugyanarra a célra *(2026-12-04: `f7fe02a`; a kapuk és a mérés lent, „T4-fix – kapuk”; CI `47389889501` zöld; a gazda root-köre az `5479309`-en 15/15 OK, 14.659 s. Új tétel, a gazda döntése 2026-12-03; magas prioritású adatbiztonsági hiba, a v0.6.0-ban is megvan; a T4 után, a T5 előtt; saját terv a gazda jóváhagyására, a szerződés-teszt a javítás előtt piros, utána zöld; a worker, a writerek és a golden fájlok nem érhetők; ez a 0.6.5 egyetlen szándékos viselkedésváltozása)*
 - [x] T5. GUI-szakaszkapu: automatizált, pillanatkép, fizikai (R1–R4), DE-mátrix, kiadási pont döntése *(az automatikus rész 2026-12-04, lent: „T5 – a B-szakasz automatikus kapuja”; a fizikai rész 2026-12-05, a gazdától: R1–R4 teljesül, lent: „T5 – a fizikai rész (R1–R4)”; három meglévő hiba, egyik sem regresszió, „Későbbre halasztva”)*
 
-**C. szakasz – worker** *(csak ha a T6 kapu O2-t hagy jóvá)*
+**C. szakasz – worker** *(a 0.7.0-ba áthelyezve: a gazda D5-döntése, 2026-12-05; a 0.6.5-ben nem készül)*
 
-- [ ] T6. Worker-kapu: bootstrap-prototípus és döntés (D4)
-- [ ] T7. Protokoll, állapot, konstansok, biztonsági réteg, önellenőrzés
-- [ ] T8. Elrendezésszámítás, ISO-vizsgálat, másolás, segédek
-- [ ] T9. A három writer (egy commit írónként)
-- [ ] T10. Integráció és teljes regresszió
+- T6. Worker-kapu: bootstrap-prototípus és döntés (D4) — *a 0.7.0-ba áthelyezve (D5)*
+- T7. Protokoll, állapot, konstansok, biztonsági réteg, önellenőrzés — *a 0.7.0-ba áthelyezve (D5)*
+- T8. Elrendezésszámítás, ISO-vizsgálat, másolás, segédek — *a 0.7.0-ba áthelyezve (D5)*
+- T9. A három writer (egy commit írónként) — *a 0.7.0-ba áthelyezve (D5)*
+- T10. Integráció és teljes regresszió — *a 0.7.0-ba áthelyezve (D5)*
 
 **D. szakasz – lezárás**
 
-- [ ] T11. Dokumentáció, INVARIANTS B2, CONTRIBUTING/TESTING EN/HU, CHANGELOG
+- [ ] T11. Dokumentáció, INVARIANTS B2, CONTRIBUTING/TESTING EN/HU, CHANGELOG *(a D5 után: az INVARIANTS B2 kiegészítése a worker-bontással együtt a 0.7.0-ba került; a T4-fix új invariánsa a gazda jóváhagyására vár)*
 - [ ] T12. Kiadási commit (csak „mehet a kiadás” után)
 
 A T3, a T4 és a T6 előtt a Claude Code a tervet kód nélkül bemutatja, és megvárja a gazda jóváhagyását. Ha egy új karakterizációs teszt a v0.6.0 kódján elbukik, az meglévő hibát jelent: megállás és jelentés, nem javítás a refaktor közben.
@@ -52,6 +52,7 @@ A T3, a T4 és a T6 előtt a Claude Code a tervet kód nélkül bemutatja, és m
 - **D4 – a worker-bontás stratégiája: feltételes.** A jóváhagyás a T6 prototípusra szól, nem az O2 előzetes kiválasztására. Lehetőségek: O1 (egyfájlos worker marad), O2 (root tulajdonú csomag, bootstrappel: az önellenőrzés minden saját kódbetöltés előtt; a modulok kizárólag a rögzített `/usr/lib/bootmediakit` útvonalról, környezettől függetlenül; explicit engedélylista a csomagfára; a wrapper `-I` kapcsolója marad; fail-closed `worker.self_check_failed`; negatív teszt minden hibaágra; `_bootstrap_emit` csak a három korai eseményhez, bájt-egyenértékűségi teszttel; `sys.dont_write_bytecode`; nincs dinamikus betöltés a betöltő függvényen kívül; az INVARIANTS B2 kiegészítése a gazda jóváhagyott szövegével), O3 (összeépített egyfájlos worker, csak ha az O2 megbukik, mérés után). A döntés a T6 prototípus mérései és a bootstrap összbonyolultsága alapján a gazdáé; aránytalan bonyolultság esetén az O1 a jó döntés.
 - **D5 – kiadási pontok és verziószám: elfogadva.** A verziószámot csak a kiadási commit emeli; kiadatlan köztes verziószám nincs. Alapértelmezés: egyetlen 0.6.5 kiadás mindennel, ami a kapukon átment. Ha a worker-szakasz elmarad, vagy a T6 kapun O1 a döntés, a 0.6.5 csak a GUI-bontást tartalmazza, és a worker-bontás külön, a gazda által elnevezett, tervezett kiadásba kerül.
 - **D6 – a mozgatás A6-kivétele (csak a writer-szakaszra): elfogadva.** A writer-törzsben csak (R-a) a T1 leltárban névszerint felsorolt hívások modul-minősítése (`név(...)` → `modul.név(...)`) és (R-b) az állapotírás átírása (`global TARGET_MODIFIED` + értékadás → `protocol.TARGET_MODIFIED = …`) engedett. Bizonyíték: a writer AST-je a zárt szabálylista szerinti normalizálás után egyezik a `v0.6.0` változatával; a hat golden fájl változatlan; a writer-ujjlenyomat tesztek és a patch-audit zöld. Minden más változtatás A6-kapu.
+- **D5 – a kiadási pont döntése (a gazda, 2026-12-05, a T5 fizikai része után):** a 0.6.5 a GUI-bontással (T2–T5) és a B1 javításával (T4-fix) zárul. A worker-bontás (T6–T10) nem a 0.6.5 része: a 0.7.0-ba kerül, a jogosultsági szerződéssel (0.7.0 T3) és a telepítési manifesttel (0.7.0 T1) együtt tervezve. A D4 ezzel a 0.6.5-ben nem alkalmazható; a T6 prototípusa és a D4 döntése a 0.7.0 tervezésének része. A 0.6.6 vázlatának tételei (az induló ablakméret és mentése, az állapotsor tördelése, a 15 px-es betűvel el nem férő minimum, a jelölőnégyzet kontrasztja) várhatóan szintén a 0.7.0-ba kerülnek; a végleges döntés a 0.7.0 munkaleírásakor.
 - **D7 – a DE-tesztmátrix helye: elfogadva.** A teljes DE-mátrix (KDE Plasma, GNOME, XFCE, Cinnamon, MATE, LXQt × világos/sötét × X11/Wayland, ahol elérhető) a GUI-szakasz végén, a T5-ben fut; a telepített build és a worker indulásának ellenőrzése a végleges buildön, a T10 végén. Ez a gazda 2026-11-29-i döntését („a teljes mátrix a 4. szakaszban”) módosítja.
 
 ### A munkaleírás kiegészítései (a gazda, 2026-12-01)
@@ -555,6 +556,8 @@ Minden G5-futásban: 98 cél, besorolatlan nincs, megkerült patch és eszközs�
 - [x] **R2** (T5). Meghajtó eltűnése és visszakerülése, nincs automatikus váltás (az F13 1–4. és 6–7. lépése). *(A gazda, 2026-12-05: teljesül, eltérés nélkül.)*
 - [x] **R3** (T5). Írás és megszakítás közben; ablakbezárás művelet közben; Ctrl+C a terminálból; a worker befejezése utáni állapot. *(A gazda, 2026-12-05: teljesül; a T4-fix valódi pkexeccel és workerrel igazolva.)*
 - [x] **R4** (T5, D7). DE-mátrix a 0.4.0 pontjaival a hat asztali környezetben. *(A gazda, 2026-12-05: teljesül, mind a hat DE; a pontok a gazda pontosítása szerint szűkítve; meglévő hibák fent.)*
+*Az R5–R9 a worker-bontáshoz tartozik: a 0.6.5-ben nem alkalmazható (D5), a 0.7.0-val együtt kerül sorra.*
+
 - [ ] **R5** (T9). Linux RAW írás visszaolvasással, indítás UEFI-ből.
 - [ ] **R6** (T9). Windows UEFI írás, a GPT-elrendezés ellenőrzése (`sfdisk -d`, `GUID:63`), indítás Secure Boot-os gépen a Setup lemezválasztójáig.
 - [ ] **R7** (T9). Windows Legacy írás ugyanarra a pendrive-ra (`wipefs`: csak `dos`, `gpt` nincs; `sfdisk -d`: `label: dos`, `type=7`, `bootable`), Legacy indítás a lemezválasztóig.
@@ -565,11 +568,11 @@ A kötelező REGRESSION_CHECKLIST-pontok szűkítése a kiadás előtt a megszok
 
 ### Kiadási kapu (0.6.5)
 
-- [ ] A D1–D7 kapuk lezárva, a döntések ebben a fájlban *(a D1–D3 és a D5–D7 elfogadva, a D4 a T6-nál dől el)*.
+- [ ] A D1–D7 kapuk lezárva, a döntések ebben a fájlban *(a D1–D3 és a D5–D7 elfogadva; a D5 kiadási pontja eldőlt, 2026-12-05; a D4 a 0.6.5-ben nem alkalmazható (D5), a 0.7.0-ban dől el)*.
 - [ ] Minden elvégzett szakasz szakaszkapuja (G1–G11) zöld, az értékek ebben a fájlban.
 - [ ] A hat golden fájl bájtra azonos a v0.6.0-val; a writer-viselkedés változatlan (A1–A6).
 - [ ] A GUI képpontra azonos a v0.6.0-val a mért állapotokban; az R1–R4 a gazdától rögzítve.
-- [ ] Worker-bontás esetén: R5–R9 a gazdától, az önellenőrzés negatív tesztjei zöldek, az INVARIANTS B2 a gazda jóváhagyott szövegével.
+- Worker-bontás esetén: R5–R9 a gazdától, az önellenőrzés negatív tesztjei zöldek, az INVARIANTS B2 a gazda jóváhagyott szövegével. — *nem alkalmazható (D5): a worker-bontás a 0.7.0-ba került.*
 - [ ] A CI zöld, a root-integrációs készlet kihagyás nélkül zöld, a telepített példány a repóval egyezik.
 - [ ] Minden dokumentum EN/HU párja egyezik; a LESSONS-javaslatok a gazda döntése szerint.
 - [x] **A B1 javítva** (T4-fix; a gazda döntése, 2026-12-03): művelet közben a Start nem válhat aktívvá, és nem indulhat második worker; a szerződés-teszt zöld. *(`f7fe02a`, automatizált tesztekkel; a fizikai ellenőrzés az R3 része, a gazdától)*
