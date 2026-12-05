@@ -20,15 +20,15 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 
 **A szakasz – alapozás és újramérés (a GUI és a repó kódja nem változik)**
 
-- [ ] T0. Ág és dokumentációs alapozás *(2026-12-05: `07f4ebd` (a 0.6.5 szakasz áthelyezése), `6180c8b` (a progress-váz), `0586c2f` (ROADMAP EN/HU); a pipa a CI zöldje után)*
-- [ ] T1. Újramérés a v0.6.5-re, az eszközök felkészítése *(mérés 2026-12-05, lent, „Mérőszámok”; a pipa a gazda jóváhagyása és a CI zöldje után)*
+- [x] T0. Ág és dokumentációs alapozás *(2026-12-05: `07f4ebd` (a 0.6.5 szakasz áthelyezése), `6180c8b` (a progress-váz), `0586c2f` (ROADMAP EN/HU); CI `47551236023` zöld: 592 egység- és 15 integrációs teszt, kihagyás nélkül)*
+- [x] T1. Újramérés a v0.6.5-re, az eszközök felkészítése *(2026-12-05: `b5c1968`, lent, „Mérőszámok”; a gazda jóváhagyta, a G6 új alapvonala elfogadva; CI `47551236023` zöld)*
 - [ ] T2. A telepített fájlok térképe
 - [ ] T3. GUI-mérések kód nélkül és a B szakasz terve (K-A3)
 
 **B szakasz – GUI-blokk, a végén GUI-fagyasztás és az egyetlen DE-mátrix**
 
 - [ ] T4. A B szakasz mérőeszközei
-- [ ] T5. A GUI saját szövegeinek revíziója (K-T5)
+- [ ] T5. A GUI saját szövegeinek revíziója (K-T5) *(a gazda döntése, 2026-12-05: a `LEGACY_LIMIT` a tényleges értékre csökken (ma 142), nem csak 145 alá)*
 - [ ] T6. Az állapotsor tördelése
 - [ ] T7. A napló minimuma (4 sor), a Wayland-tartalék (60 → 100 px), a legrosszabb eset mérése és az induló méret (K-T7)
 - [ ] T8. A dinamikus minimum
@@ -57,7 +57,7 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 
 **D szakasz – lezárás**
 
-- [ ] T27. Dokumentáció
+- [ ] T27. Dokumentáció *(LESSONS-javaslat, a gazda döntése, 2026-12-05: a `docs/LESSONS.md` 15 px-es tételének hivatkozása („a `docs/progress.md` »Későbbre halasztva« tétele, a 0.7.0 jelöltje”) a 0.7.0 T7–T8 tényleges helyére igazítva)*
 - [ ] T28. Kiadási commit (csak „mehet a kiadás” után)
 
 A T3, a T5, a T15, a T16, a T17a és (O2 esetén) a T18 előtt a Claude Code a tervet kód nélkül bemutatja, és megvárja a gazda jóváhagyását. Ha egy mérés vagy egy új karakterizációs teszt a v0.6.5-ön elbukik, vagy a legrosszabb eset a rövidítés után sem fér el: megállás és jelentés, nem csendes javítás.
@@ -116,7 +116,7 @@ Minden kapuban a bizonyító erő címkézett (INVARIANTS D6): egység/mock, off
 | G3 | Worker-üzenetek | 46 `emit()`, 42 különböző literál `msg_id` |
 | G4 | Szkennerek | 230 szöveg a GUI-forrásokban (76 `tr()`-ben), 142 különböző `tr()` nélkül; a régi lista 142 elem, `LEGACY_LIMIT` 145 |
 | G5 | `patch_audit` | új alapvonal a v0.6.5-ön: 592 teszt, 101 cél, besorolatlan nincs; az 1. osztály 49/49 negatív menete az elvárt módon bukik; ismert pozitív piros csak a két `UEFI_NTFS`-konstans; részleges hatókör 6 cél; a negatív menetben is zöld a 0.6.5 (c) listája (5 cél); külső folyamat a két `sfdisk`-es `test_worker`-teszt. Az _r2-höz (a 0.6.5 T4 kulcspárosításával) az eltérés pontosan a 0.6.5-ben elfogadott 16 `shutil.which` részleges hatókörű pár, más eltérés nincs |
-| G6 | Pillanatképek | új alapvonal a v0.6.5-ön, 30 kép. A v0.6.0 alapvonalától képenként 52 képpontban tér el; az ok a kiírt verziószám: a v0.6.5 fáján a verziót 0.6.0-ra állítva a 30 kép képpontra azonos a v0.6.0-éval, és a v0.6.0 fája ma is azonos a régi alapvonallal |
+| G6 | Pillanatképek | új alapvonal a v0.6.5-ön, 30 kép (a gazda elfogadta, 2026-12-05; a T28 kiadási commitja a verziószám miatt a pillanatképeket várhatóan megváltoztatja: ez akkor dokumentált, várt eltérés). A v0.6.0 alapvonalától képenként 52 képpontban tér el; az ok a kiírt verziószám: a v0.6.5 fáján a verziót 0.6.0-ra állítva a 30 kép képpontra azonos a v0.6.0-éval, és a v0.6.0 fája ma is azonos a régi alapvonallal |
 | G11 | AST-egyenértékűség | a v0.6.5-höz: 74 függvény azonos, a három writer OK |
 | G12 | Worker-szövegek (új mérés) | `message` 42, `log` 11, `error` 2, `raise` 137, stderr 5 különböző szöveg vagy sablon; ellenőrző halmaz (minden szövegliterál és f-string-sablon, docstringek nélkül) 544. A két `log`-változó (`detail`, `state_log`) a függvényen belüli értékadásokból feloldva; az f-string sablonként (például `HIBA: {exc}. {state_log}`). A v0.6.0-n ugyanezek az értékek (a `worker.py` változatlan) |
 
