@@ -16,6 +16,15 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 
 **Ág:** `dev/0.7.0`, a `main`-ből (`1a4700a` = `v0.6.5`), 2026-12-05. Az első commit a lezárt 0.6.5 szakasz áthelyezése a [history/0.6.5.md](history/0.6.5.md)-be.
 
+### Hol tartunk (2026-12-05, átadás a következő munkamenetnek)
+
+- Kész: T0–T4; a T5 első lépése (a K-T5 szövegtábla) jóváhagyva.
+- **Következő lépés: a T5 megvalósítása** a jóváhagyott szövegtábla (lent, „T5 – a K-T5 döntései és a jóváhagyott szövegek”) alapján:
+  - A forráscserék a munkaterületi, jóváhagyott `proposal.py`-ban vannak (az R11 a gazda javításával).
+  - Őr: `worst_case_layout compare --per-state` a v0.6.5 alapvonalával szemben; egyetlen állapot sem nőhet. Ha mégis nő: nincs commit, jelentés (állapot, szöveg, növekedés).
+  - Mellé: `docs/MESSAGES.md` és `tests/test_messages.py`, a `LEGACY_LIMIT` a tényleges értékre, a rögzített tesztszövegek az új szövegre igazítva (gyengítés nélkül), a README EN/HU és a `docs/TESTING` EN/HU (D1, D2) ugyanabban a commitban, CHANGELOG-sor.
+- A T5 kódolását a következő munkamenet kezdi; utána a T6.
+
 ### Állapot
 
 **A szakasz – alapozás és újramérés (a GUI és a repó kódja nem változik)**
@@ -28,7 +37,7 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 **B szakasz – GUI-blokk, a végén GUI-fagyasztás és az egyetlen DE-mátrix**
 
 - [x] T4. A B szakasz mérőeszközei *(2026-12-05: munkaterület; lent, „T4 – a mérőeszközök és a döntések”; a gazda jóváhagyta)*
-- [ ] T5. A GUI saját szövegeinek revíziója (K-T5) *(a gazda döntése, 2026-12-05: a `LEGACY_LIMIT` a tényleges értékre csökken (ma 142), nem csak 145 alá)*
+- [ ] T5. A GUI saját szövegeinek revíziója (K-T5) *(a gazda döntése, 2026-12-05: a `LEGACY_LIMIT` a tényleges értékre csökken (ma 142), nem csak 145 alá; a szövegtábla jóváhagyva 2026-12-05, lent, „T5 – a K-T5 döntései és a jóváhagyott szövegek”; a megvalósítás hátravan)*
 - [ ] T6. Az állapotsor tördelése *(a gazda, 2026-12-05, a T4 alapján: a T6 után a `worst_case_layout` átfedés-ellenőrzése zöld; a CHANGELOG-sor megnevezi a v0.6.5 javított hibáját: hosszú állapotsornál a szövegek egymásra csúsztak)*
 - [ ] T7. A napló minimuma (4 sor), a Wayland-tartalék (60 → 100 px), a legrosszabb eset mérése és az induló méret (K-T7)
 - [ ] T8. A dinamikus minimum *(a gazda, 2026-12-05, a T4 alapján: (1) az induló méret és a minimum a robusztus szabállyal, a görgetősáv szélességével számolva; teszt: az igény méretű ablakon a görgetősáv akkor sem ragad be, ha előtte kisebb méreten vagy hosszabb állapotnál megjelent; (2) az induló méret és a minimum független az előzményektől; teszt: legalább két különböző állapotsorrend után ugyanaz az eredmény; (3) a CHANGELOG-sor megnevezi a v0.6.5 javított hibáját, a beragadó görgetősávot)*
@@ -57,7 +66,7 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 
 **D szakasz – lezárás**
 
-- [ ] T27. Dokumentáció *(LESSONS-javaslat, a gazda döntése, 2026-12-05: a `docs/LESSONS.md` 15 px-es tételének hivatkozása („a `docs/progress.md` »Későbbre halasztva« tétele, a 0.7.0 jelöltje”) a 0.7.0 T7–T8 tényleges helyére igazítva)*
+- [ ] T27. Dokumentáció *(LESSONS-javaslat, a gazda döntése, 2026-12-05: a `docs/LESSONS.md` 15 px-es tételének hivatkozása („a `docs/progress.md` »Későbbre halasztva« tétele, a 0.7.0 jelöltje”) a 0.7.0 T7–T8 tényleges helyére igazítva; LESSONS-javaslat, a gazda döntése, 2026-12-05, a T5 méréséből: a rövidebb szöveg is növelheti a magasságot, mert egy hosszú, kötőjeles összetett szó máshol töri a sort; szövegcserénél a magasságot mérni kell, nem a karakterszámból következtetni)*
 - [ ] T28. Kiadási commit (csak „mehet a kiadás” után)
 
 A T3, a T5, a T15, a T16, a T17a és (O2 esetén) a T18 előtt a Claude Code a tervet kód nélkül bemutatja, és megvárja a gazda jóváhagyását. Ha egy mérés vagy egy új karakterizációs teszt a v0.6.5-ön elbukik, vagy a legrosszabb eset a rövidítés után sem fér el: megállás és jelentés, nem csendes javítás.
@@ -182,6 +191,62 @@ Minden kapuban a bizonyító erő címkézett (INVARIANTS D6): egység/mock, off
 6. **T10:** előbb ellenőrizni, hogy a Fusion palettaszerepeinek módosítása (stíluslap-szabály és új fájl nélkül) eléri-e a 3:1-et a keretre és a pipára, világos és sötét témában, fókuszban is. Ha igen, az a megoldás (C4); ha nem, `QProxyStyle`. Képfájl és futásidejű fájl nem.
 7. **T9:** a mentés a `normalGeometry()`-re épül, külön nyilvántartás nélkül; ha az R0 mást mutat, javítás.
 8. **T6:** az állapotsor a többi tördelő címke mechanizmusával tördel; a `setWordWrap(True)` önmagában nem elég (mérve: az oszlop így is szélesedik).
+
+### T5 – a K-T5 döntései és a jóváhagyott szövegek (2026-12-05)
+
+**Mérés (offscreen, eldobható másolaton).** A javaslatot a `worst_case_layout` mérte:
+- 110 állapot, Noto Sans és Adwaita Sans 15 px, DejaVu Sans 15 px, Noto Sans 13 px;
+- `compare --per-state` a v0.6.5 alapvonalával szemben;
+- egyik állapot sem nő; a valódi úton két előzménnyel 0 hiba.
+- A módleírások Noto 15 px-en legfeljebb 2,5–3,5 sorral, az eltűnt pendrive értesítése 1–3,5 sorral rövidebb.
+- Az R2 első változata („Windows-telepítők”, kötőjellel) rövidebb volt, mégis 5–21 px-et növelt minden Windows-állapoton; az egyenkénti kihagyásos próba egyedül ezt mutatta. A mért, kötőjel nélküli változat nem nő.
+
+**A gazda döntései (2026-12-05).**
+1. A szövegek a táblázat szerint jóváhagyva; az R11 a gazda javításával; az R2 a mért, kötőjel nélküli változatban.
+2. **R15:** a „Disk sequence” és a „By-id” sor kimarad a végső megerősítésből; a célazonosság-ellenőrzés (B4) a kódban változatlan.
+3. **R7/R8:** „Az írás le van tiltva” kimarad.
+4. **D1:** a README EN/HU-ban az általános szabály marad; a mért gépre vonatkozó mondat a `docs/TESTING` EN/HU-ba kerül (EN/HU azonos commitban).
+5. A LESSONS-javaslat a T27 listájára kerül.
+
+**A jóváhagyott szövegek.** Főablak (a magasságba számít, mérve):
+
+| # | Hely | Új szöveg |
+|---|---|---|
+| R1 | `app.py`, veszélyjelző sor | A kiválasztott meghajtó minden adata törlődik; írás előtt ellenőrizd a típusát és a méretét. |
+| R2 | `app.py`, `boot_mode_note` | A Legacy BIOS mód régebbi gépekhez való; az újabb Windows telepítők régi gépen megtagadhatják a telepítést. |
+| R3 | `app.py`, RAW módleírás (induláskor és módváltás után ugyanaz) | ISOHybrid Linux- és egyéb lemezképekhez: a lemezkép változatlanul a pendrive-ra kerül, a meglévő adatok elvesznek. |
+| R4 | `app.py`, Windows Legacy módleírás | Legacy BIOS / CSM indításhoz: MBR, NTFS, GRUB. UEFI-s géphez az UEFI (GPT) mód való. |
+| R5 | `app.py`, Windows UEFI módleírás | 64 bites UEFI-s gépekhez: GPT, NTFS adatpartíció és UEFI:NTFS segédpartíció; a nagy install.wim/.esd is változatlanul másolódik. |
+| R6 | `gui.mode.windows_legacy_only` | MBR, NTFS, GRUB; UEFI-s gépen CSM-mel indul. |
+| R7 | `gui.device.lost` | A kiválasztott pendrive ({device}) eltűnt; válassz céleszközt. Ha újra csatlakoztatod, a program visszaválasztja, ha egyértelműen felismeri. |
+| R8 | `gui.device.lost_no_id` | A kiválasztott pendrive ({device}) eltűnt; válassz céleszközt. A program nem ismeri fel biztosan, ezért nem választja vissza. |
+| R9 | `app.py`, a képmező helykitöltője | Válassz ISO, IMG, BIN vagy RAW fájlt… |
+| R10 | `operation_controller.py`, állapotsor (`FailedToStart`) | A háttérfolyamat nem indult el; a célmeghajtóhoz nem nyúltunk. |
+
+Párbeszédablakok (a főablak magasságát nem érintik):
+
+| # | Hely | Változás |
+|---|---|---|
+| R11 | `describe_privilege_failure`, egyéb hiba | A jogosultságkérést megszakították vagy elutasították, vagy a worker nem indult el. A célmeghajtóhoz nem nyúltunk. |
+| R12 | `describe_privilege_failure(127)` | Az első ok: „Ebben a munkamenetben nem fut polkit hitelesítési ügynök (minimális ablakkezelőnél vagy távoli munkamenetben külön kell elindítani).”; „Mit tegyél: indíts polkit hitelesítési ügynököt, ellenőrizd a jogosultságodat, majd próbáld újra. A BootMediaKit nem indít saját ügynököt, és nem használ sudo-t.” A többi pont változatlan. |
+| R13 | `operation_controller.py`, hiányzó indító | Cím: „Hiányzó worker-indító”; szöveg: „Nem található a telepített worker-indító: {útvonal} … Telepítsd újra a BootMediaKitet.” |
+| R14 | `app.py`, indítás előtti figyelmeztetések | „Válassz ki egy létező ISO, IMG, BIN vagy RAW fájlt.”; „Csak ISO, IMG, BIN és RAW fájl használható.” |
+| R15 | `app.py`, végső megerősítés | A „Disk sequence” és a „By-id” sor kimarad. |
+| R16 | ugyanott | „Cél fizikai meghajtó:” helyett „Célmeghajtó:” |
+| R17 | ugyanott | A célmeghajtón MINDEN partíció és adat törlődik. |
+| R18 | ugyanott, UEFI | Csak az első sor marad: „Írási mód: Windows telepítő, indítási mód: UEFI (GPT).” |
+| R19 | `gui.confirm.windows_uefi_not_on_legacy` | Legacy BIOS (CSM) módban induló gépen ez a pendrive nem indul, mert nincs rajta BIOS-os boot-kód. Legacy BIOS-os géphez a Legacy BIOS (MBR) mód való. *(a mért gép kikerül)* |
+| R20 | `app.py`, végső megerősítés, Legacy | Az első sor marad; a partíció-leírás kimarad; „FIGYELEM: ez a pendrive Legacy BIOS / CSM indításhoz készül; UEFI-s géphez az UEFI (GPT) indítási módot használd.” |
+| R21 | `gui.confirm.windows_bios_legacy_only` | A középső bekezdés („MBR-t hoz létre …”) kimarad; az első sor és a FIGYELEM-bekezdés változatlan. |
+| R22 | `app.py`, második megerősítés | Cím: „Második megerősítés – nagy vagy nem eltávolítható meghajtó”; szöveg: „Ez a {méret} méretű meghajtó nagy (legalább 128 GiB), vagy a rendszer nem eltávolíthatóként jelenti. … Biztosan ezt a teljes meghajtót törlöd?” |
+| R23, R24 | `gui.close.before_start`, `gui.cancel.confirm_before_start` | A jelszókérés még tart, az írás nem kezdődött el. A hitelesítő ablak Mégse gombjával a művelet nem indul el, és a lemezhez nem nyúlunk. Az itteni megszakítás a hitelesítés után érvényesül, várhatóan a lemez módosítása előtt; ez nem garantált, a célmeghajtó részleges állapotban maradhat. (+ a kérdés változatlan) |
+
+Dokumentáció:
+- **D1:** README EN/HU „Important”/„Fontos”: az általános szabály marad, a mért gépre vonatkozó mondat a `docs/TESTING` EN/HU-ba kerül.
+- **D2:** `README.hu.md`: „nem-removable” helyett „nem eltávolítható”.
+- **D3:** `docs/MESSAGES.md`: az R6, R7, R8, R11, R12, R19, R21, R23, R24 sorai.
+
+A többi GUI-szöveg változatlan. A worker szövegeihez a T5 nem nyúl (A6).
 
 ### T4 – a mérőeszközök és a döntések (2026-12-05)
 
