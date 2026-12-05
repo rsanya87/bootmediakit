@@ -3,3 +3,145 @@
 Ez a fájl a fejlesztés belső állapotkövetője: az aktuális verzió feladatai, a jóváhagyott eltérések a munkaleírástól, a halasztott tételek és a fizikai tesztek. A nyilvános áttekintés: [ROADMAP.hu.md](../ROADMAP.hu.md); a lezárt kiadások szakaszai: [history/](history/).
 
 A feladat akkor tekinthető késznek, ha az automatizált ellenőrzések és a hozzájuk tartozó valós eszközös tesztek eredménye is rögzítve van.
+
+## 0.7.0 — fejlesztés alatt: közös telepítési alapok, worker-architektúra és GUI-méretezés
+
+A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák: [docs/LESSONS.md](LESSONS.md), a kiadás előtti fizikai ellenőrzőlista: [docs/REGRESSION_CHECKLIST.md](REGRESSION_CHECKLIST.md). Az előző kiadás szakasza: [history/0.6.5.md](history/0.6.5.md).
+
+**Cél:** a disztribúciófüggetlenítés (0.9.x) előtt pontosan meghatározni, mit telepít a BootMediaKit, milyen útvonalakra, milyen jogosultsággal és függőséggel, milyen frissítési és eltávolítási viselkedéssel (telepítési manifest, függőségleltár, jogosultsági szerződés, csomagtartalom, metaadatok). A `worker.py` felelősségi körök szerinti bontása (a 0.6.5-ből áthelyezve), ha a worker-kapu prototípusa ezt igazolja; a writer-viselkedés bájtra változatlan. A tervezett 0.6.6 GUI-tételei (a 0.6.6 nem jelenik meg külön verzióként): a mért, legrosszabb esetre méretezett kétoszlopos induló ablak, a dinamikus minimum, a megjegyzett méret, az állapotsor tördelése, a jelölőnégyzet kontrasztja; mellette a GUI saját szövegeinek revíziója.
+
+**Alapelv (a gazda döntése, 2026-12-05):** a teljes DE-mátrix a 0.7.0-ban egyszer fut. Minden megjelenést érintő tétel a B szakaszban van, a végén GUI-fagyasztás és az egyetlen mátrix; utána a G12 kapu minden commitnál bizonyítja, hogy a GUI nem változott.
+
+**Nem cél:** új disztribúciós telepítő vagy natív csomag (0.9.1, 0.9.2); a worker szövegeinek revíziója, a worker létezés-ellenőrzése és előellenőrzési szövegei, az `LC_ALL=C` a worker parancsainál (0.8.0); a képességvizsgálat (0.9.0); writer-algoritmus, parancs, paraméter, sorrend, megszakítási határ vagy üzenetszöveg módosítása (A1–A6); saját betűtípus és rögzített méretezés; 125%-os és nagyobb méretezésen a tökéletes megjelenés (ott a görgetősáv elfogadott).
+
+**Ág:** `dev/0.7.0`, a `main`-ből (`1a4700a` = `v0.6.5`), 2026-12-05. Az első commit a lezárt 0.6.5 szakasz áthelyezése a [history/0.6.5.md](history/0.6.5.md)-be.
+
+### Állapot
+
+**A szakasz – alapozás és újramérés (a GUI és a repó kódja nem változik)**
+
+- [ ] T0. Ág és dokumentációs alapozás
+- [ ] T1. Újramérés a v0.6.5-re, az eszközök felkészítése
+- [ ] T2. A telepített fájlok térképe
+- [ ] T3. GUI-mérések kód nélkül és a B szakasz terve (K-A3)
+
+**B szakasz – GUI-blokk, a végén GUI-fagyasztás és az egyetlen DE-mátrix**
+
+- [ ] T4. A B szakasz mérőeszközei
+- [ ] T5. A GUI saját szövegeinek revíziója (K-T5)
+- [ ] T6. Az állapotsor tördelése
+- [ ] T7. A napló minimuma (4 sor), a Wayland-tartalék (60 → 100 px), a legrosszabb eset mérése és az induló méret (K-T7)
+- [ ] T8. A dinamikus minimum
+- [ ] T9. A méret és a maximalizált állapot mentése
+- [ ] T10. A jelölőnégyzet kontrasztja
+- [ ] T11. Forrás/cél ütközés felismerése a GUI-ban, a jelszókérés előtt
+- [ ] T12. A B5 hiba és a bezáráskori lsblk-figyelmeztetés javítása
+- [ ] T13. (Opcionális) R0: rövid KDE/Wayland-próba
+- [ ] T14. GUI-szakaszkapu és GUI-fagyasztás: R1–R3, az egyetlen teljes DE-mátrix (K-T14)
+
+**C szakasz – privilegizált, nem GUI-s tételek (G12 minden commitnál)**
+
+- [ ] T15. Worker-kapu: bootstrap-prototípus, O1/O2/O3, `-S` (K-T15)
+- [ ] T16. Telepítési manifest és függőségleltár (K-T16)
+- [ ] T17. Jogosultsági szerződés és automatikus ellenőrzés
+- [ ] T17a. *(K-T17a (a) esetén)* Folyamatközi írási zár a workerben
+- [ ] T18. *(O2)* Protokoll, állapot, konstansok, biztonsági réteg, önellenőrzés, bootstrap
+- [ ] T19. *(O2)* Elrendezésszámítás, ISO-vizsgálat, másolás, GRUB-segédek
+- [ ] T20. *(O2)* A három writer (egy commit írónként)
+- [ ] T21. *(O2)* Integráció
+- [ ] T22. Fejlesztői telepítő és felhasználói csomag szétválasztása
+- [ ] T23. Csomagtartalom-ellenőrzés (fájlszintű allowlist)
+- [ ] T24. Kiadási metaadatok, licenc-leltár, licencfájlok
+- [ ] T25. Frissítés és eltávolítás, a megszakadt telepítés helyreállítása
+- [ ] T26. C-szakaszkapu: a végleges telepített build, R4–R8
+
+**D szakasz – lezárás**
+
+- [ ] T27. Dokumentáció
+- [ ] T28. Kiadási commit (csak „mehet a kiadás” után)
+
+A T3, a T5, a T15, a T16, a T17a és (O2 esetén) a T18 előtt a Claude Code a tervet kód nélkül bemutatja, és megvárja a gazda jóváhagyását. Ha egy mérés vagy egy új karakterizációs teszt a v0.6.5-ön elbukik, vagy a legrosszabb eset a rövidítés után sem fér el: megállás és jelentés, nem csendes javítás.
+
+### Döntések (a gazda, 2026-12-05)
+
+- **D-1.** A tervezett 0.6.6 tételei a 0.7.0-ba kerülnek; a 0.6.6 nem jelenik meg külön verzióként.
+- **D-2.** Saját betűtípus és rögzített méretezés: nem; alkalmazkodó elrendezés.
+- **Ablakméret.** Az induló méret mérésből jön: a szövegrevízió és a tördelés után a legrosszabb eset, két oszlopban, 15 px-es rendszerbetűvel (Noto Sans és Adwaita Sans), görgetősáv nélkül; rögzített érték a kódban, logikai képpontban. Kemény feltétel: 1280×800-on és 1366×768-on (100%) a panellel és a címsorral teljesen elfér; a teszt kerete legfeljebb kb. 1270×668 logikai képpont kliensterület. Az induló szélesség a legkisebb olyan szélesség, amelyen a legrosszabb eset a keret magasságába 16 px tartalékkal belefér; felső határa 1100 px; ha így sem fér el, a szövegrevízió rövidít, ha utána sem, megállás és jelentés. A dinamikus minimum a legrosszabb eset igénye az aktuális betűvel, állapotfüggetlenül, a munkaterülethez szorítva, képernyő-, felbontás- és betűváltáskor újraszámolva; a rögzített 880×550 megszűnik. Az induló méret = max(rögzített induló méret, dinamikus minimum), a munkaterülethez szorítva. A mérőeszköz és a futásidejű számítás ugyanazokat a termelési segédfüggvényeket hívja.
+- **Mentés.** A normál (nem maximalizált) szélesség és magasság (egész, logikai képpont) és a maximalizált jelző a `BootMediaKit.ini`-ben, az elfogadott bezáráskor; visszaállításkor előbb a normál méret, utána a maximalizálás; ha Waylandon a normál méret maximalizált állapotban nem olvasható ki megbízhatóan, a program maga tartja nyilván. A hely nem mentődik. A bezáráskor esetleg kicsinyített méret mentődik.
+- **E1.** A `WAYLAND_PANEL_RESERVE` 60 → 100 px (B szakasz). **E2.** A folyamatnapló minimuma 4 sor az aktuális betűvel; a többlet-magasságot a napló kapja.
+- **D-6.** A jelölőnégyzet javítása csak a Fusion stílusnál (a KDE Breeze érintetlen); a be nem jelölt keret és a pipa legalább 3:1 a háttérhez mindkét témában, a fókuszált állapotban is.
+- **D-7.** Az állapotsor tördel, csonkítás nélkül; a kétoszlopos küszöböt és az oszlopszélességeket nem az állapotsor szövege határozza meg.
+- **D-8, D-10, D-11.** A GUI saját szövegeinek revíziója a B szakasz elején; a worker szövegei és előellenőrzési szövegei a 0.8.0-ban; a képességvizsgálat a 0.9.0-ban.
+- **D-9, D-12.** A worker-bontás (O1/O2/O3) és a `-S` a T15 prototípusának mérése után dől el.
+- **D-13.** A B5 hiba és a bezáráskori lsblk-figyelmeztetés a B szakaszba; a B2, B3, B4, a művelet-`QProcess`-ek törlése és a `run_lsblk()` halasztva.
+- **D-14.** A `diagnostics.py` a fagyasztás után is változhat; a főablak és a pillanatképek változatlanok.
+- **D-15.** A `.desktop` látható mezői nem változnak; AppStream metainfo csak akkor, ha az érvényesítője helyben és a CI-ben elérhető, különben a 0.9.1-be kerül.
+- **D-16.** A telepítő csak a saját könyvtárait hozza létre és állítja; a meglévő rendszerkönyvtárak módjához nem nyúl (ma igen: hibajavítás, `fix:` commit, előtte piros teszttel).
+- **D-17.** A manifest a telepítés és a csomagolás egyetlen kanonikus fájllistája. O2 esetén a `worker.py` engedélylistája beágyazott biztonsági másolat: a root worker futás közben kizárólag ezt használja, a manifestet nem olvassa; a két lista egyezését teszt ellenőrzi.
+- **D-18, D-19.** Az R5–R7 írások egyszer, a végleges telepített buildön; az R0 opcionális.
+- **D-20.** CHANGELOG: a GUI-tételek és a javítások tételenként `Unreleased`-sort kapnak; a worker-bontás (O2) egyetlen felhasználói szintű sort.
+- **T17a és a golden fájlok.** A folyamatközi írási zárat a writer-ujjlenyomat tesztben nem rögzítő helyettesítő pótolja; a hat golden fájl változatlan. A zár helyét a lépéssorban egy külön sorrend-teszt őrzi: a valódi `worker.main()`-t futtatja mindhárom writer-módra, a visszaolvasásos változatokkal együtt; ellenőrzi, hogy a zár megszerzése a `validate_privileged_install` után és az első lemezt érintő hívás előtt történik; a zár kivétele vagy az első lemezművelet utánra helyezése a tesztet elbuktatja. A zárfájl kifejezett `O_CLOEXEC`-kel nyílik, root által írható könyvtárban, `O_NOFOLLOW`-val; nyitás után `fstat`: normál fájl, root tulajdonos, csoport és más nem írhatja; minden más fail-closed hiba.
+- **A 0.6.5-ből örökölt döntések:** D1 (a `bmk_worker/` csomagnév, a meglévő belépési pontok maradnak), D2 (minősített hívás, re-export nincs, függőségi mátrix, körmentesség, nincs dinamikus betöltés), D3 (`refactor:` előtag a viselkedésváltozás nélküli bontásra), D6 (a mozgatás zárt A6-kivétele, AST-szabálylista) és a T1 döntései; a D4 feltételei a T15-ben érvényesek ([history/0.6.5.md](history/0.6.5.md)).
+
+**Munka közben eldöntendő kapuk (a gazdáé):** K-A3 (a B szakasz terve), K-H23 (az Adwaita Sans a CI-ben; a T3-ban, a T4 előtt), K-T5 (a szövegek), K-T7 (ha a legrosszabb eset nem fér el), K-T14 (a GUI-fagyasztás), K-T15 (O1/O2/O3 és `-S`), K-T16 (a manifest formátuma), K-T17a (folyamatközi írási zár: (a) a 0.7.0-ban, vagy (b) dokumentált korlát), K-B2 (az INVARIANTS B2 és B9 új szövege).
+
+### Szakaszkapu (minden szakasz végén, és ahol a feladat előírja, commitonként)
+
+| # | Ellenőrzés | Elvárás |
+|---|---|---|
+| G1 | Teljes egységteszt | zöld; külön számolva: forrásbeli `def test_`, gyűjtött, lefuttatott, kihagyott, `setUpClass` hiba; a hivatalos alapérték a v0.6.5 CI-ja (T1); minden eltűnő vagy átnevezett azonosító indokolt; a kihagyások és a hibák száma nem nő |
+| G2 | Golden fájlok | `git diff v0.6.5 -- tests/fixtures/writer_fingerprints` üres, a hat sha256 egyezik |
+| G3 | Worker-üzenetek | 46 `emit()`, 42 különböző literál `msg_id`, a halmaz azonos a v0.6.5-tel (K-T17a (a) esetén egy előre jóváhagyott új esemény) |
+| G4 | Szkennerek | az i18n-szkenner szövegei és a régi lista elemei pontosan egyeznek; a `LEGACY_LIMIT` nem nő |
+| G5 | `patch_audit` | a v0.6.5 alapvonalához (T1) mér; minden 1. osztályú cél negatív menete az elvárt módon bukik; új tétel vagy zöldre váltás megállás és indoklás |
+| G6 | Pillanatképek | A szakasz: képpontra azonos a v0.6.5-tel; B szakasz: minden eltérés tételhez rendelt, dokumentált szándékos változás; a T14 után a fagyasztási commit az alapvonal |
+| G7 | CI és root-futás | `Python and shell checks` zöld; a gazda root-futtatása kihagyás nélkül zöld |
+| G8 | Telepítés | `test_install` és `test_install_root` zöld; a T16-tól a manifesttel egyezően |
+| G9 | Őrök | nincs verziószám a `version.py`-n kívül; a kétnyelvű párok zöldek |
+| G10 | Dokumentálás | ez a fájl frissítve (mi, miért, mérés); a LESSONS-javaslatok listája |
+| G11 | Writer-bizonyíték (csak O2, T20) | az AST-egyenértékűség zöld az adott writerre, a v0.6.5-höz |
+| G12 | GUI-fagyasztás (a T14 után minden commitnál) | a GUI-fájlok (`app.py`, `bmk_gui/`, `theme.py`, `ui_helpers.py`, `iso_utils.py`, `bootmediakit.desktop`, `bootmediakit.svg`) diffje a fagyasztáshoz üres (kivétel: `diagnostics.py`); a pillanatképek képpontra egyeznek; a worker szövegliterálai (`emit()` `message`, `log`, `error`, a `raise` helyek, a statikus stderr-szövegek; mellette ellenőrző halmaz: minden szövegliterál és f-string-sablon, docstringek nélkül) azonosak; egyetlen előre jóváhagyott kivétel a T17a új eseménye. A dinamikus stderr (Python-traceback, a pkexec saját szövege, a külső programok `command()`-on át továbbított kimenete) nem őrizhető, és nem része a G12-nek |
+
+Minden kapuban a bizonyító erő címkézett (INVARIANTS D6): egység/mock, offscreen elrendezés, loop-integráció, QEMU/OVMF/SeaBIOS, fizikai USB, Windows Setup nem helyettesítik egymást.
+
+### Mérőszámok
+
+*(A T1-ben töltődik ki.)*
+
+### Jóváhagyott és dokumentált eltérések a munkaleírástól
+
+*(Még nincs.)*
+
+### Fizikai és kézi tesztek (a gazda végzi, eldobható adathordozón; csak az ő visszajelzése alapján pipálva)
+
+- [ ] **R0** *(opcionális, T13)*. KDE Plasma/Wayland: a mentett méret és a maximalizált állapot visszaállítása; a KDE-panel magassága, az induló ablak alja a panel fölött látszik.
+- [ ] **R1** (T14). A telepített build a fő gépen: induló méret két oszlopban, görgetősáv nélkül; 1280×800 és 1366×768 (100%); méret- és maximalizálás-visszaállítás; felbontásváltás; világos/sötét; a jelölőnégyzet KDE-n változatlan; a 127 utáni tördelt állapotsor; a napló legalább 4 sor; a megerősítő ablakok új szövegei.
+- [ ] **R2** (T14). Az egyetlen teljes DE-mátrix (KDE Plasma, GNOME, XFCE, Cinnamon, MATE, LXQt × világos/sötét × X11/Wayland, ahol elérhető), LXQt és Cinnamon alatt 15 px-es betűvel; 125%-on a görgetősáv elfogadott.
+- [ ] **R3** (T14). GUI-oldali forrás/cél ütközés: tiltás a jelszókérés előtt, írás nélkül.
+- [ ] **R4** (T26). Telepítés, frissítés a v0.6.5-ről, eltávolítás, újratelepítés; K-T17a (a) esetén két programpéldányból indított írás; a licencfájlok; a beállításfájl megmarad; a telepített worker tényleges indulása (az egyetlen KDE-s indítás és jelszókérés a fagyasztás után).
+- [ ] **R5** (T26). Linux RAW írás visszaolvasással, indítás UEFI-ből.
+- [ ] **R6** (T26). Windows UEFI írás, `sfdisk -d` (GPT, `first-lba: 2048`, `BMK_EFI`, `GUID:63`), indítás Secure Boot-os gépen a Setup lemezválasztójáig.
+- [ ] **R7** (T26). Windows Legacy írás ugyanarra a pendrive-ra (`wipefs`: csak `dos`; `sfdisk -d`: `label: dos`, `start=2048`, `type=7`, `bootable`), Legacy indítás a lemezválasztóig.
+- [ ] **R8** (T26). Forrás/cél ütközés két pendrive-val: a worker megáll, az ISO ép.
+
+### Kiadási kapu (0.7.0)
+
+- [ ] A kapuk lezárva (K-A3, K-H23, K-T5, K-T7 ha előfordult, K-T14, K-T15, K-T16, K-T17a, K-B2 ha alkalmazható), a döntések ebben a fájlban.
+- [ ] Minden elvégzett szakasz szakaszkapuja (G1–G12) zöld, az értékek ebben a fájlban.
+- [ ] A hat golden fájl bájtra azonos a v0.6.5-tel; a writer-viselkedés változatlan (A1–A6).
+- [ ] Az induló méret a mért legrosszabb esetből jön, és a 1270×668-as keretbe fér; a mérés ebben a fájlban.
+- [ ] A GUI a fagyasztás óta változatlan (G12); az R0 (ha volt), az R1–R3 és az egyetlen DE-mátrix a gazdától rögzítve.
+- [ ] Egyetlen teljes telepítési manifest és függőségleltár; a tulajdon, a jogosultság és a polkit policy automatizáltan ellenőrzött; a csomagtartalom explicit, fájlszintű allowlistből.
+- [ ] Frissítés és eltávolítás tesztelt, a megszakadt telepítés utáni helyreállítással együtt; a felhasználó beállításai nem törlődnek.
+- [ ] Licenc-leltár, egyezik a `THIRD_PARTY_NOTICES.md`-vel és a `fetch_uefi_ntfs.py` rögzített értékeivel; a licencfájlok a `/usr/share/licenses/bootmediakit/` alá települnek.
+- [ ] A folyamatközi írás kizárása a K-T17a döntése szerint.
+- [ ] Worker-bontás esetén (O2): az önellenőrzés negatív tesztjei zöldek, a G11 mindhárom writerre zöld, az INVARIANTS B2 a gazda jóváhagyott szövegével.
+- [ ] Az R4–R8 a gazdától rögzítve; a CI zöld, a root-integrációs készlet kihagyás nélkül zöld, a telepített példány a repóval egyezik.
+- [ ] Minden dokumentum EN/HU párja egyezik; a LESSONS-javaslatok a gazda döntése szerint.
+
+### Későbbre halasztva
+
+- A 0.4.0-ból nyitva maradt halasztott tételek: [history/0.4.0.md](history/0.4.0.md), „Későbbre halasztva”.
+- A 0.6.0 halasztott tételei ([history/0.6.0.md](history/0.6.0.md)): a GUI-oldali forrás/cél ütközésfelismerés és a rendszerkönyvtárak módja a 0.7.0-ban (T11, T17); a worker létezés-ellenőrzése és az `LC_ALL=C` a worker parancsainál a 0.8.0-ba; a 95%-os várakozás mondata a felhasználói útmutatóba (0.9.3).
+- A 0.6.5 halasztott tételei ([history/0.6.5.md](history/0.6.5.md), „Későbbre halasztva”): a B5 és a bezáráskori lsblk-figyelmeztetés a T12-ben; az állapotsor, a 15 px-es minimum és a jelölőnégyzet a T6–T10-ben. Halasztva maradnak: a B2 (az `operation_finished` nem idempotens), a B3 (késői `FailedToStart` felülírja az állapotsort), a B4 (ablaktörlés futó workerrel), a művelet-`QProcess`-ek törlése, a megölt lsblk `RuntimeError`-ja ablaktörléskor, a `run_lsblk()` sorsa.
+- További nyitott tételek: a worker SIGINT-kezelése és eseménysorrendje, a cancel-olvasó szál, a pkexec leállítása hitelesítés közben, az ISO-vizsgálat háttérszálon, a `smb://` hely a fájlválasztóban, a 4096 bájtos logikai szektor mérése, a `qt.svg.draw` figyelmeztetés.
