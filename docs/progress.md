@@ -27,11 +27,11 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 
 **B szakasz – GUI-blokk, a végén GUI-fagyasztás és az egyetlen DE-mátrix**
 
-- [ ] T4. A B szakasz mérőeszközei
+- [x] T4. A B szakasz mérőeszközei *(2026-12-05: munkaterület; lent, „T4 – a mérőeszközök és a döntések”; a gazda jóváhagyta)*
 - [ ] T5. A GUI saját szövegeinek revíziója (K-T5) *(a gazda döntése, 2026-12-05: a `LEGACY_LIMIT` a tényleges értékre csökken (ma 142), nem csak 145 alá)*
-- [ ] T6. Az állapotsor tördelése
+- [ ] T6. Az állapotsor tördelése *(a gazda, 2026-12-05, a T4 alapján: a T6 után a `worst_case_layout` átfedés-ellenőrzése zöld; a CHANGELOG-sor megnevezi a v0.6.5 javított hibáját: hosszú állapotsornál a szövegek egymásra csúsztak)*
 - [ ] T7. A napló minimuma (4 sor), a Wayland-tartalék (60 → 100 px), a legrosszabb eset mérése és az induló méret (K-T7)
-- [ ] T8. A dinamikus minimum
+- [ ] T8. A dinamikus minimum *(a gazda, 2026-12-05, a T4 alapján: (1) az induló méret és a minimum a robusztus szabállyal, a görgetősáv szélességével számolva; teszt: az igény méretű ablakon a görgetősáv akkor sem ragad be, ha előtte kisebb méreten vagy hosszabb állapotnál megjelent; (2) az induló méret és a minimum független az előzményektől; teszt: legalább két különböző állapotsorrend után ugyanaz az eredmény; (3) a CHANGELOG-sor megnevezi a v0.6.5 javított hibáját, a beragadó görgetősávot)*
 - [ ] T9. A méret és a maximalizált állapot mentése
 - [ ] T10. A jelölőnégyzet kontrasztja
 - [ ] T11. Forrás/cél ütközés felismerése a GUI-ban, a jelszókérés előtt
@@ -182,6 +182,39 @@ Minden kapuban a bizonyító erő címkézett (INVARIANTS D6): egység/mock, off
 6. **T10:** előbb ellenőrizni, hogy a Fusion palettaszerepeinek módosítása (stíluslap-szabály és új fájl nélkül) eléri-e a 3:1-et a keretre és a pipára, világos és sötét témában, fókuszban is. Ha igen, az a megoldás (C4); ha nem, `QProxyStyle`. Képfájl és futásidejű fájl nem.
 7. **T9:** a mentés a `normalGeometry()`-re épül, külön nyilvántartás nélkül; ha az R0 mást mutat, javítás.
 8. **T6:** az állapotsor a többi tördelő címke mechanizmusával tördel; a `setWordWrap(True)` önmagában nem elég (mérve: az oszlop így is szélesedik).
+
+### T4 – a mérőeszközök és a döntések (2026-12-05)
+
+**Eszközök (munkaterület):**
+- `worst_case_layout`: a T3 110 kombinációja, Noto Sans és Adwaita Sans 15 px (döntő), DejaVu Sans 15 px, Noto Sans 13 px; 1 px-es szélességlépés 500–1100 px között; a valódi úton két előzménnyel ellenőriz; `compare` a K-A3 őréhez.
+- A `gui_snapshot` új mátrixa: 88 kép (Noto 13 és 15 px; induló, minimális, keret- és maximalizált méret; kikapcsolt jelölőnégyzet; hosszú állapotsor). Minden kép saját, üres beállítással fut (H16). A régi 30 kép képpontra azonos a T1-alapvonallal.
+
+**Mérési tanulságok.**
+- **Sorrendfüggés:** a v0.6.5-ön a kétoszlopos igény attól függ, milyen sorrendben számol a program. Kényszerített kétoszlopos profillal a leghosszabb állapotsor mellett 961 px a küszöb, a program saját sorrendjében (`update_layout_profile`: egy oszlop, utána két oszlop) 1255 px. Az eszköz a program sorrendjében mér.
+- **880 px alatti ellenőrzés:** a T3-próba 880 px alatti ellenőrzése valójában 880 px-en futott: a rögzített 880×550-es minimum átméretezéskor visszaállt. Az eszköz a mérés idejére kikapcsolja.
+- **Görgetősáv-csapda (v0.6.5-hiba):** ugyanannál a méretnél két stabil állapot létezik.
+  - Görgetősáv nélkül a tartalom elfér.
+  - Görgetősávval a nézet 14 px-rel keskenyebb, a tartalom magasabb, ezért a sáv megmarad.
+  - Hogy melyik áll be, az előzménytől függ. A program úgy dönt, mintha nem lenne sáv.
+- **Egymásra csúszó szövegek (v0.6.5-hiba):** minimális ablakban, 15 px-en, hosszú állapotsornál az „Írási mód” kártya sorai átfedik egymást.
+- **A pillanatképek időzítése:** a régi pkexec-képeken a képmező törlőgombja animációval jelenik meg, terhelés alatt egy kép 160 képpontban eltért. A régi mátrix ezért sorban fut, az új megvárja az animációk végét.
+
+**Alapvonal a v0.6.5-ön.** A leghosszabb worker-állapotsor miatt egyik betűvel sincs olyan szélesség, ahol mind a 110 kombináció kétoszlopos.
+
+**A K-A3 alapja újramérve** (a T6 és a T7(a) közelítésével, valódi úton, két előzménnyel, 0 hiba):
+- a görgetősáv nélküli szabállyal 849×640;
+- a görgetősáv szélességével számolva **863×640**;
+- a tartalék mindkettőnél 12 px.
+- A görgetősáv nélküli szabály pontjai közül 113 a görgetés után beragad.
+
+**A gazda döntései (2026-12-05).**
+1. **N3, T8:** a robusztus szabály, a görgetősáv szélességével számolva (most 863×640). Teszt a T8-ban: az igény méretű ablakon a görgetősáv akkor sem ragad be, ha előtte kisebb méreten vagy hosszabb állapotnál megjelent.
+2. **A T5-őr: `compare --per-state`.** Egyetlen állapot magassága sem nőhet egyik mért szélességen és betűn sem. Ha a revízió mégis növelné, nincs commit: jelentés (állapot, szöveg, növekedés), a kivételről a gazda dönt.
+3. **A forrás/cél ütközés képe** a T11-gyel kerül a `gui_snapshot`-ba.
+4. **Kiegészítések:**
+   - A `worst_case_layout` átfedés-ellenőrzést kap: egyetlen mért állapotban és méretben sem metszheti egymást két látható szöveges elem. A v0.6.5-ön ez ma bukik (a T6 „előtte” bizonyítéka), a T6 után zöld kell legyen.
+   - A T8-ban az induló méret és a minimum független az előzményektől.
+   - A görgetősáv-csapda és az egymásra csúszás a T6/T8 CHANGELOG-sorában szerepel.
 
 ### T2 – a telepített fájlok térképe (2026-12-05, a `dev/0.7.0` állapotán; csak olvasva)
 
