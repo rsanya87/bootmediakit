@@ -130,6 +130,8 @@ def gui_text(msg_id: str) -> str:
             "ezért Windows módban nem írható ki; ehhez a „Lemezkép közvetlen kiírása” mód való."
         ),
         "gui.mode.windows_not_installer_title": tr("Nem Windows-telepítő ISO"),
+        "gui.source.on_target": tr("A lemezkép a célmeghajtón van, az írás törölné. Másold máshová, és onnan válaszd ki."),
+        "gui.source.on_target_title": tr("A lemezkép a célmeghajtón van"),
         "gui.mode.windows_unverified": tr("Az ISO tartalma előre nem ellenőrizhető; a program írás előtt ellenőrzi."),
         "gui.mode.windows_legacy_only": tr(
             "MBR, NTFS, GRUB; UEFI-s gépen CSM-mel indul."

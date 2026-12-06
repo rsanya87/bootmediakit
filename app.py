@@ -154,6 +154,9 @@ class MainWindow(QMainWindow):
         # certain "not a Windows installer" blocks the Windows mode.
         self._installer_state = ""
         self._installer_state_path: str | None = None
+        # The image is on the selected drive (T11, devices.source_on_target):
+        # only a certain collision blocks, the worker's own check stays.
+        self._source_conflict = False
         self._legacy_forced = False
         self._bios_grub_available = bios_grub_available()
 
@@ -1146,6 +1149,10 @@ class MainWindow(QMainWindow):
     def show_device_status(self, text: str, state: str) -> None:
         self.status_label.setText(text)
         self.set_status_state(state)
+        if self._source_conflict:
+            # The collision outranks the drive messages (a lost drive has no
+            # collision): its text comes back (T11).
+            self.update_source_conflict()
 
     def device_notice_layout_changed(self) -> None:
         """The notice changes the height the content needs: choose the
@@ -1161,9 +1168,42 @@ class MainWindow(QMainWindow):
         not certainly something else; while busy the button stays off."""
         if not hasattr(self, "start_button") or not hasattr(self, "_busy"):
             return  # still being built; the constructor calls this at its end
+        self.update_source_conflict()
         self.start_button.setEnabled(
-            not self._busy and self.device_controller.current_device is not None and not self.windows_mode_blocked()
+            not self._busy
+            and self.device_controller.current_device is not None
+            and not self.windows_mode_blocked()
+            and not self._source_conflict
         )
+
+    def source_on_target(self) -> bool:
+        """The image in the field is certainly on the selected drive (T11)."""
+        device = self.device_controller.current_device
+        image = self.iso_edit.text().strip()
+        if not device or not image:
+            return False
+        state = devices.source_on_target(image, device, self.device_controller.lsblk_devices)
+        return state == devices.SOURCE_ON_TARGET
+
+    def update_source_conflict(self) -> None:
+        """Evaluate the collision again (source or drive change, every drive
+        refresh, every Start state update) and keep its text in the status
+        line while it lasts; an overwritten text is restored here. Not while
+        an operation runs: the status line is the operation's then."""
+        if self._busy:
+            return
+        conflict = self.source_on_target()
+        text = texts.gui_text("gui.source.on_target")
+        if conflict:
+            if not self._source_conflict:
+                self.append_log(text)
+            if self.status_label.text() != text or self._status_state != "warning":
+                self.status_label.setText(text)
+                self.set_status_state("warning")
+        elif self._source_conflict and self.status_label.text() == text:
+            self.status_label.setText("Készen áll.")
+            self.set_status_state("idle")
+        self._source_conflict = conflict
 
     
     def select_mode(self, mode: str) -> None:
@@ -1390,6 +1430,14 @@ class MainWindow(QMainWindow):
         device = self.device_controller.current_device
         if device.get("unsafe_reason"):
             QMessageBox.critical(self, "Védett meghajtó", str(device["unsafe_reason"]))
+            return
+        if self.source_on_target():
+            # Checked again now, before the password prompt (T11); the
+            # worker's fail-closed check stays the final one.
+            self.update_start_enabled()
+            QMessageBox.warning(
+                self, texts.gui_text("gui.source.on_target_title"), texts.gui_text("gui.source.on_target")
+            )
             return
         if mode == "raw" and image.suffix.lower() == ".iso" and is_windows_install_iso(image):
             QMessageBox.warning(

@@ -289,5 +289,35 @@ class GuiIgnoresIdentifierTests(unittest.TestCase):
         self.assertNotIn("worker.", with_ids[2])
 
 
+
+class SourceOnTargetMessageTests(unittest.TestCase):
+    """The two GUI texts of the source/target collision (T11): documented in
+    the GUI texts table of docs/MESSAGES.md with their approved text, given by
+    gui_text() through tr(), and used by the GUI code."""
+
+    TEXTS = {
+        "gui.source.on_target": "A lemezkép a célmeghajtón van, az írás törölné. Másold máshová, és onnan válaszd ki.",
+        "gui.source.on_target_title": "A lemezkép a célmeghajtón van",
+    }
+
+    def test_documented_given_and_used(self):
+        from PySide6.QtWidgets import QApplication
+        from bmk_gui import texts
+        QApplication.instance() or QApplication([])
+        rows = {}
+        for line in MESSAGES.read_text(encoding="utf-8").splitlines():
+            match = re.match(r"^\| `(gui\.source\.[a-z_]+)` \| (.+?) \| (.+?) \|$", line)
+            if match:
+                rows[match.group(1)] = match.group(2)
+        self.assertEqual(rows, self.TEXTS)
+        source = (ROOT / "bmk_gui" / "texts.py").read_text(encoding="utf-8")
+        app_source = (ROOT / "app.py").read_text(encoding="utf-8")
+        for msg_id, text in self.TEXTS.items():
+            with self.subTest(msg_id=msg_id):
+                self.assertEqual(texts.gui_text(msg_id), text)
+                self.assertIn(f'"{msg_id}": tr("{text}")', source)
+                self.assertIn(f'"{msg_id}"', app_source)
+
+
 if __name__ == "__main__":
     unittest.main()

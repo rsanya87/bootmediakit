@@ -28,7 +28,7 @@ from shiboken6 import isValid
 import app as gui
 import ui_helpers
 from gui_sources import gui_code_text
-from bmk_gui import texts, widgets
+from bmk_gui import devices, texts, widgets
 
 # Logical work areas: 1366x768 at 100 %, and 1280x800 at 125 % (1024x640)
 # minus a 44 px panel. Window frames are not part of the offscreen platform.
@@ -767,10 +767,27 @@ class StatusLineTests(LayoutTestCase):
 
         paths.append(("worker exit 1", "A művelet nem fejeződött be.", not_finished))
         paths.append(("lost drive", texts.gui_text("gui.device.lost_status"), lambda w: apply_device_notice(w, "lost")))
+        paths.append(("source on target", texts.gui_text("gui.source.on_target"), self.source_on_target))
         for message in worker_status_messages():
             paths.append((message, message, lambda w, m=message: self.operation(w).handle_worker_line(
                 json.dumps({"message": m}, ensure_ascii=False))))
         return paths
+
+    def source_on_target(self, window):
+        """The collision text (T11) through the window's own evaluation and
+        the real detection: the drive's partition has the image file's own
+        device number (tests/test_source_target.py)."""
+        image = Path(_ISO_DIR) / "on_target.iso"
+        image.write_bytes(b"\0" * 4096)
+        info = os.stat(image)
+        window.device_controller.current_device = {
+            "path": "/dev/sdx", "maj_min": "8:16",
+            "partitions": [{"maj:min": f"{os.major(info.st_dev)}:{os.minor(info.st_dev)}"}],
+        }
+        window.iso_edit.setText(str(image))
+        window.update_start_enabled()
+        self.assertEqual(devices.source_on_target(str(image), window.device_controller.current_device, []),
+                         devices.SOURCE_ON_TARGET)
 
     def longest_path(self, window):
         """The path whose text is the widest with the window's font: each path
@@ -964,6 +981,35 @@ class StatusLineTests(LayoutTestCase):
                     controller.handle_worker_line(json.dumps({"message": message}, ensure_ascii=False))
                     self.assertEqual(QLabel.text(label), message)
                     self.assertEqual(label.accessibleName(), message)
+
+
+    def test_h_the_collision_text_is_never_taller_than_the_widest_worker_message(self):
+        """K-A3 (b) for T11: the collision state differs from the worst case of
+        its mode only in the status text, so at no status line width may its
+        text wrap to more lines than the widest worker message (the one
+        worst_case_layout measures). The text has no slack for a longer
+        wording (docs/progress.md, T11)."""
+        fonts = [(family, size, False) for family, size in FONT_MATRIX]
+        fonts += [(family, 15, True) for family in ("DejaVu Sans", "Noto Sans")]
+        collision = texts.gui_text("gui.source.on_target")
+        for family, size, pixels in fonts:
+            with self.subTest(font=(family, size, "px" if pixels else "pt")):
+                if pixels:
+                    font = self.qt_app.font()
+                    font.setFamily(family)
+                    font.setPixelSize(size)
+                    self.qt_app.setFont(font)
+                    window = self.make_window()
+                else:
+                    window = self.make_window(font_size=size, font_family=family)
+                label = window.status_label
+                metrics = label.fontMetrics()
+                widest = max(worker_status_messages(), key=metrics.horizontalAdvance)
+                for width in range(100, 1101, 2):
+                    label.setText(widest)
+                    worst = label.heightForWidth(width)
+                    label.setText(collision)
+                    self.assertLessEqual(label.heightForWidth(width), worst, msg=f"width {width}")
 
 
 class _LayoutRequestWatcher(QWidget):

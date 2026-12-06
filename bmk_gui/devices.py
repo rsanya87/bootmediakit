@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import stat
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -151,3 +153,137 @@ def mounted_paths(node: dict[str, Any]) -> list[str]:
     for child in node.get("children") or []:
         found.extend(mounted_paths(child))
     return found
+
+
+# -- source image on the target drive (T11) ---------------------------------
+# A convenience check before the password prompt, not the safety check: it
+# answers SOURCE_ON_TARGET only when the image's own filesystem is certainly
+# on the selected drive. Every other case, a failure included, is
+# SOURCE_UNDECIDED or SOURCE_NOT_ON_TARGET and does not block; the worker's
+# fail-closed ensure_source_not_on_target decides (it is not imported here).
+SOURCE_ON_TARGET = "on_target"
+SOURCE_NOT_ON_TARGET = "not_on_target"
+SOURCE_UNDECIDED = "undecided"
+MOUNTINFO = Path("/proc/self/mountinfo")
+# The kernel writes space, tab, newline and backslash in mountinfo paths as
+# a backslash and three octal digits; every other byte is the path's own.
+_MOUNTINFO_ESCAPE = re.compile(rb"\\([0-7]{3})")
+
+
+def read_mountinfo() -> bytes:
+    return MOUNTINFO.read_bytes()
+
+
+def _mountinfo_text(field: bytes) -> str:
+    """A mountinfo field as a path string, decoded like os.path.realpath's
+    result (the file system encoding)."""
+    return os.fsdecode(_MOUNTINFO_ESCAPE.sub(lambda match: bytes([int(match.group(1), 8)]), field))
+
+
+def parse_mountinfo(data: bytes) -> list[tuple[str, str, str, str]]:
+    """(MAJ:MIN, mount point, filesystem type, source) for every line.
+
+    A line has six fields, optional fields, a "-" and then the type and the
+    source (proc(5)). A malformed line raises ValueError.
+    """
+    entries = []
+    for line in data.splitlines():
+        if not line.strip():
+            continue
+        fields = line.split(b" ")
+        if b"-" not in fields[6:]:
+            raise ValueError("malformed mountinfo line")
+        separator = fields.index(b"-", 6)
+        if len(fields) < separator + 3:
+            raise ValueError("malformed mountinfo line")
+        entries.append((
+            fields[2].decode("ascii"),
+            _mountinfo_text(fields[4]),
+            _mountinfo_text(fields[separator + 1]),
+            _mountinfo_text(fields[separator + 2]),
+        ))
+    return entries
+
+
+def _contains(mountpoint: str, path: str) -> bool:
+    """The mount point holds the path: compared at a path component boundary,
+    so /mnt/a does not hold /mnt/ab."""
+    return mountpoint == "/" or path == mountpoint or path.startswith(mountpoint.rstrip("/") + "/")
+
+
+def _maj_min(device_number: int) -> str:
+    return f"{os.major(device_number)}:{os.minor(device_number)}"
+
+
+def _tree_maj_mins(nodes: list[dict[str, Any]]) -> set[str]:
+    found: set[str] = set()
+    for node in nodes:
+        if node.get("maj:min"):
+            found.add(str(node["maj:min"]))
+        found |= _tree_maj_mins(node.get("children") or [])
+    return found
+
+
+def source_on_target(
+    image: str,
+    target: dict[str, Any],
+    lsblk_tree: list[dict[str, Any]],
+    *,
+    read=None,
+    stat_path=None,
+) -> str:
+    """Whether the image file is on the selected target drive.
+
+    target is a drive record of the device list (its own maj_min and every
+    descendant in partitions: partitions and device-mapper layers on them);
+    lsblk_tree is the last lsblk answer, the whole forest. read and
+    stat_path replace the mountinfo reader and os.stat (tests).
+    """
+    try:
+        return _source_on_target(image, target, lsblk_tree, read or read_mountinfo, stat_path or os.stat)
+    except Exception:  # noqa: BLE001 - any failure leaves the decision to the worker
+        return SOURCE_UNDECIDED
+
+
+def _source_on_target(image, target, lsblk_tree, read, stat_path) -> str:
+    real = os.path.realpath(os.path.expanduser(image))
+    info = stat_path(real)
+    if not stat.S_ISREG(info.st_mode):
+        return SOURCE_UNDECIDED
+    disk = str(target.get("maj_min") or "")
+    if not disk:
+        return SOURCE_UNDECIDED
+    on_target = {disk} | {
+        str(item["maj:min"]) for item in target.get("partitions") or [] if item.get("maj:min")
+    }
+    # The file's own device: a filesystem on a partition, on the disk itself
+    # or on a device-mapper layer of the drive; a bind mount has it too.
+    if _maj_min(info.st_dev) in on_target:
+        return SOURCE_ON_TARGET
+    # Otherwise the mount holding the file (btrfs and FUSE report another
+    # device number for their files): its source device.
+    holding = [entry for entry in parse_mountinfo(read()) if _contains(entry[1], real)]
+    if not holding:
+        return SOURCE_UNDECIDED
+    deepest = max(len(entry[1]) for entry in holding)
+    layers = [entry for entry in holding if len(entry[1]) == deepest and entry[2] != "autofs"]
+    if len(layers) != 1:
+        return SOURCE_UNDECIDED      # stacked mounts: the worker checks every layer
+    maj_min, _mountpoint, filesystem, source = layers[0]
+    candidates = set()
+    if not maj_min.startswith("0:"):
+        candidates.add(maj_min)
+    if source.startswith("/dev/"):
+        try:
+            source_info = stat_path(source)
+        except OSError:
+            source_info = None
+        if source_info is not None and stat.S_ISBLK(source_info.st_mode):
+            candidates.add(_maj_min(source_info.st_rdev))
+    if candidates & on_target:
+        return SOURCE_ON_TARGET
+    # Not on the drive only for a device the lsblk tree knows (so its
+    # ancestry is known); a btrfs can have members on more devices.
+    if not candidates or filesystem == "btrfs" or not candidates <= _tree_maj_mins(lsblk_tree):
+        return SOURCE_UNDECIDED
+    return SOURCE_NOT_ON_TARGET
