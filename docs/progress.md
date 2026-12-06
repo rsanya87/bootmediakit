@@ -18,9 +18,8 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 
 ### Hol tartunk (2026-12-06)
 
-- Kész: T0–T4; a T5 kódja (`f92b396`), a gazda átnézte, a nyitott kérdéseiről döntött (lent, „Jóváhagyott és dokumentált eltérések”, 2. és 3. pont).
-- **Következő lépés:** a T5 CI-futásának eredménye, utána a T6. A T5 pipáját a T6 első commitja viszi, a CI-futás azonosítójával.
-- A T6 alapvonala az `f92b396` fája: `gui_snapshot` 118 kép és a `worst_case_layout` állapotonkénti mérése (munkaterület); a T6 eltéréseit ehhez mérjük, nem a v0.6.5-höz.
+- Kész: T0–T5 (a T5: `f92b396`, CI `47633840836` zöld).
+- **Folyamatban: a T6** (az állapotsor tördelése). Alapvonala az `f92b396` fája: `gui_snapshot` 118 kép és a `worst_case_layout` állapotonkénti mérése (munkaterület); a T6 eltéréseit ehhez mérjük, nem a v0.6.5-höz.
 
 ### Állapot
 
@@ -34,7 +33,7 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 **B szakasz – GUI-blokk, a végén GUI-fagyasztás és az egyetlen DE-mátrix**
 
 - [x] T4. A B szakasz mérőeszközei *(2026-12-05: munkaterület; lent, „T4 – a mérőeszközök és a döntések”; a gazda jóváhagyta)*
-- [ ] T5. A GUI saját szövegeinek revíziója (K-T5) *(a gazda döntése, 2026-12-05: a `LEGACY_LIMIT` a tényleges értékre csökken (142 → 118); a szövegtábla jóváhagyva 2026-12-05, lent, „T5 – a K-T5 döntései és a jóváhagyott szövegek”; megvalósítva 2026-12-06: `f92b396`, lent, „T5 – a megvalósítás”; a CI és a gazda jóváhagyása hátravan)*
+- [x] T5. A GUI saját szövegeinek revíziója (K-T5) *(a gazda döntése, 2026-12-05: a `LEGACY_LIMIT` a tényleges értékre csökken (142 → 118); a szövegtábla jóváhagyva 2026-12-05, lent, „T5 – a K-T5 döntései és a jóváhagyott szövegek”; megvalósítva 2026-12-06: `f92b396`, lent, „T5 – a megvalósítás”; a gazda jóváhagyta; CI `47633840836` zöld: 592 egység- és 15 integrációs teszt, kihagyás nélkül)*
 - [ ] T6. Az állapotsor tördelése *(a gazda, 2026-12-05, a T4 alapján: a T6 után a `worst_case_layout` átfedés-ellenőrzése zöld; a CHANGELOG-sor megnevezi a v0.6.5 javított hibáját: hosszú állapotsornál a szövegek egymásra csúsztak)*
 - [ ] T7. A napló minimuma (4 sor), a Wayland-tartalék (60 → 100 px), a legrosszabb eset mérése és az induló méret (K-T7)
 - [ ] T8. A dinamikus minimum *(a gazda, 2026-12-05, a T4 alapján: (1) az induló méret és a minimum a robusztus szabállyal, a görgetősáv szélességével számolva; teszt: az igény méretű ablakon a görgetősáv akkor sem ragad be, ha előtte kisebb méreten vagy hosszabb állapotnál megjelent; (2) az induló méret és a minimum független az előzményektől; teszt: legalább két különböző állapotsorrend után ugyanaz az eredmény; (3) a CHANGELOG-sor megnevezi a v0.6.5 javított hibáját, a beragadó görgetősávot)*
@@ -334,6 +333,8 @@ Rögzített útvonalak a kódban (a T16 egyezési tesztjének helyei): `worker.p
 1. *(H17, T6, T7(c); a gazda, 2026-12-05, a T3 alapján)* A munkaleírás szerint a worker `error` mezője az állapotsorban is megjelenik. A kód szerint az állapotsorba csak a `message` kerül, az `error` „HIBA: ” előtaggal a naplóba (`bmk_gui/operation_controller.py`, `handle_worker_line`). Az állapotsor-tesztek és a legrosszabbeset-lista ezért a worker leghosszabb `message`-szövegét mérik; az `error`-szövegek a naplóban maradnak (a napló görget, az elrendezést nem befolyásolja). A G12 a worker minden szövegét változatlanul őrzi.
 2. *(T5, D3; a gazda, 2026-12-06)* A munkaleírás szerint a `docs/MESSAGES.md` az R11 és az R12 sorát is megkapja. Az R11 és az R12 a `describe_privilege_failure` szövegei, azonosítójuk (`gui.…`) nincs; a `docs/MESSAGES.md` GUI-táblája azonosítónként sorol fel, és a táblát a `gui_text()` azonosítóival teszt (`test_target_state`) egyezteti. Ezért a két szöveghez nem kerül sor a `docs/MESSAGES.md`-be; a szövegek a kódban (`bmk_gui/texts.py`) és a jóváhagyott szövegtáblában (fent, „T5 – a K-T5 döntései és a jóváhagyott szövegek”) vannak.
 3. *(T5, D1; a gazda, 2026-12-06)* A munkaleírás szerint a README „Important”/„Fontos” sorának mért gépre vonatkozó mondata a `docs/TESTING` EN/HU-ba kerül. A mért gép viselkedése a `docs/TESTING` EN/HU 0.6.0-s fizikai jegyzőkönyvében már szerepel, és egy lezárt kiadás jegyzőkönyvét nem írjuk át; ezért a `docs/TESTING` EN/HU nem változik. A README EN/HU az általános szabályt tartja meg, és erre a jegyzőkönyvre hivatkozik; a „más firmware másképp viselkedhet” fél mondat kimarad.
+
+A 2. és a 3. pont a `CHANGELOG.md`-be nem kerül (a gazda döntése, 2026-12-06): a CLAUDE.md „eltérés a CHANGELOG-ba is” szabálya csak a felhasználót érintő eltérésekre vonatkozik; a belső dokumentációs eltérés csak ebbe a fájlba kerül.
 
 ### Fizikai és kézi tesztek (a gazda végzi, eldobható adathordozón; csak az ő visszajelzése alapján pipálva)
 
