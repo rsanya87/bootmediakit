@@ -67,12 +67,12 @@ DENSITY = {
     "normal": {
         "outer_margin": 12, "spacing": 7, "card_margin": (11, 7), "card_spacing": 5,
         "warning_margin": (10, 7), "line_edit": 32, "combo": 33, "mode_button": 34,
-        "boot_combo": 30, "action_button": 38, "log_min": 56,
+        "boot_combo": 30, "action_button": 38,
     },
     "compact": {
         "outer_margin": 6, "spacing": 4, "card_margin": (9, 4), "card_spacing": 2,
         "warning_margin": (8, 4), "line_edit": 29, "combo": 29, "mode_button": 30,
-        "boot_combo": 28, "action_button": 34, "log_min": 44,
+        "boot_combo": 28, "action_button": 34,
     },
 }
 

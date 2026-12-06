@@ -6,10 +6,11 @@ line among them, T6), and the process log view. They hold no application state.
 
 from __future__ import annotations
 
+import math
 import re
 
 from PySide6.QtCore import QEvent, QSize, Qt
-from PySide6.QtGui import QFont, QFontMetrics
+from PySide6.QtGui import QFont, QFontMetrics, QFontMetricsF
 from PySide6.QtWidgets import (
     QCheckBox,
     QHBoxLayout,
@@ -335,7 +336,41 @@ class WrappingButton(QPushButton):
 
 class LogView(QPlainTextEdit):
     """Process log: asks only for its minimum height and takes the spare
-    space; long logs scroll inside the box, never the window."""
+    space; long logs scroll inside the box, never the window.
+
+    The minimum is four whole lines of the current font (T7(a), E2), in every
+    layout profile, recomputed when the widget's or the application's font
+    or the style (frame and padding) changes."""
+
+    MIN_LINES = 4
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.update_line_minimum()
+
+    def line_minimum_height(self) -> int:
+        """MIN_LINES lines without a scroll bar, measured (Qt 6.12.1, offscreen,
+        DejaVu, Noto and Adwaita Sans at 13 and 15 px): the document lays a
+        line out at ceil(lineSpacing), adds its margin above and below, and the
+        scroll range counts a viewport exactly as tall as the text one line
+        short, hence the extra pixel; the frame and the style sheet's padding
+        are the contents margins."""
+        self.ensurePolished()
+        line = math.ceil(QFontMetricsF(self.font()).lineSpacing())
+        margins, viewport = self.contentsMargins(), self.viewportMargins()
+        frame = margins.top() + margins.bottom() + viewport.top() + viewport.bottom()
+        document = 2 * math.ceil(self.document().documentMargin())
+        return self.MIN_LINES * line + document + frame + 1
+
+    def update_line_minimum(self) -> None:
+        height = self.line_minimum_height()
+        if height != self.minimumHeight():
+            self.setMinimumHeight(height)
+
+    def changeEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.ApplicationFontChange, QEvent.Type.StyleChange):
+            self.update_line_minimum()
 
     def sizeHint(self):  # noqa: N802 - Qt naming
         hint = super().sizeHint()

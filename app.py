@@ -624,7 +624,6 @@ class MainWindow(QMainWindow):
         self.log.setReadOnly(True)
         self.log.setAccessibleName(tr("Folyamatnapló"))
         self.log.setMaximumBlockCount(500)
-        self.log.setMinimumHeight(56)
         self.log.setMinimumWidth(0)
         # The log takes the spare height; it scrolls inside, the window does not.
         self.log.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
@@ -864,7 +863,7 @@ class MainWindow(QMainWindow):
         self.boot_mode_combo.setMinimumHeight(metrics["boot_combo"])
         self.start_button.setMinimumHeight(metrics["action_button"])
         self.cancel_button.setMinimumHeight(metrics["action_button"])
-        self.log.setMinimumHeight(metrics["log_min"])
+        self.log.update_line_minimum()
 
         for card in (self.image_card, self.device_card, self.mode_card, self.progress_card):
             self.cards_grid.removeWidget(card)

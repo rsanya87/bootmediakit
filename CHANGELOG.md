@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- GUI: the process log is always at least four lines tall in the current font (it was a fixed 56 px, 44 px in the compact layout), in every layout, and follows a font change. The log, not the cards, takes the spare height of a taller window.
 - Fix: when the system font changed while the program was running, the interface did not take it over: below the window's style sheet the texts, fields, buttons and the log kept the old font until a restart (the window's own font did change). The window now applies the appearance again through its only path when the application font changes, so every widget gets the new font in every theme; a theme switch afterwards keeps it.
 - GUI: when the selected image is stored on the selected target drive, the program says so in the status line and does not offer the write, before asking for the password: the write would erase the image. Copy it elsewhere and select it from there. Only a certain case blocks; when the program cannot tell, the worker's own check decides as before.
 - Fix: the status line wraps instead of growing wider, so it no longer widens the right column; with a long status line (for example after a failed polkit authorization) the texts of the Write mode card were cut off and slid onto each other, a bug present since v0.6.5. The whole text is always shown, without an ellipsis; a long path in a status message can break at its slashes. The window chooses its layout again only when the status line's wrapped height changes, so the progress messages do not re-layout the window.

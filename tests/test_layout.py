@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from PySide6.QtCore import QEvent, QPoint, QProcess, QRect, Qt
-from PySide6.QtGui import QFontDatabase, QFontInfo
+from PySide6.QtGui import QFont, QFontDatabase, QFontInfo, QFontMetrics, QTextCursor
 from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QWidget
 from shiboken6 import isValid
 
@@ -429,7 +429,19 @@ class ResponsiveLayoutTests(LayoutTestCase):
                     self.assertGreater(need, 0)
                     self.assertLessEqual(window.geometry().height(), max(900, need), msg=self.font_context())
                     self.assertLess(window.geometry().height(), area[3] - 100, msg=self.font_context())
-                    self.assertEqual(window.layout_profile(), "normal", msg=self.font_context())
+                    # One column when the single-column need fits the chosen first
+                    # height, else two columns (T7(a): the four-line log made the
+                    # single column too tall for Noto Sans 9 and 10 pt); no page
+                    # scroll bar in either (H18, maintainer decision 2026-12-06).
+                    viewport = window.scroll_area.maximumViewportSize()
+                    chosen = window.layout_profile()
+                    window.apply_layout_profile("normal")
+                    need = window.content_requirement(viewport.width())
+                    window.apply_layout_profile(chosen)
+                    QApplication.processEvents()
+                    fits = need[0] <= viewport.width() and need[1] <= viewport.height()
+                    self.assertEqual(chosen, "normal" if fits else "wide",
+                                     msg=f"{need} {viewport.toTuple()} {self.font_context()}")
                     self.assert_no_page_scrollbar(window)
 
     def test_empty_selection_shows_the_placeholder(self):
@@ -713,6 +725,148 @@ def worker_status_messages():
         value = LONG_NUMBER if "bájt" in template else long_mountpoint
         filled.add(template.replace("{}", value))
     return sorted(filled)
+
+
+class LogMinimumTests(LayoutTestCase):
+    """T7(a), E2: the process log's minimum is four lines of the current font
+    (in every layout profile), it follows a font change while running, and
+    the log, not the cards, takes the spare height."""
+
+    FAMILIES = ("DejaVu Sans", "Noto Sans")
+    PIXEL_SIZES = (13, 15)
+
+    def set_px_font(self, family, pixels):
+        font = self.qt_app.font()
+        font.setFamily(family)
+        font.setPixelSize(pixels)
+        self.qt_app.setFont(font)
+        self.assertEqual(QFontInfo(font).family(), family, msg=FONT_HINT)
+
+    @staticmethod
+    def run_events():
+        for _ in range(6):
+            QApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)
+            QApplication.processEvents()
+
+    def fill(self, log, lines):
+        log.clear()
+        for number in range(1, lines + 1):
+            log.appendPlainText(f"{number}. sor: Írás és ellenőrzés")
+        log.moveCursor(QTextCursor.MoveOperation.Start)
+        self.run_events()
+
+    def lines_shown_whole(self, log):
+        """The number of blocks whose whole line box is inside the viewport."""
+        offset = log.contentOffset()
+        whole, block = 0, log.firstVisibleBlock()
+        while block.isValid():
+            box = log.blockBoundingGeometry(block).translated(offset)
+            if box.top() >= 0 and box.bottom() <= log.viewport().height():
+                whole += 1
+            block = block.next()
+        return whole
+
+    def assert_four_lines_at(self, log, height, context):
+        log.setFixedHeight(height)
+        self.run_events()
+        self.assertEqual(log.height(), height, msg=context)
+        self.fill(log, 4)
+        self.assertEqual(log.verticalScrollBar().maximum(), 0, msg=f"4 sor görget {context}")
+        self.assertFalse(log.verticalScrollBar().isVisible(), msg=f"4 sornál görgetősáv {context}")
+        self.assertEqual(self.lines_shown_whole(log), 4, msg=context)
+        self.fill(log, 5)
+        self.assertGreater(log.verticalScrollBar().maximum(), 0, msg=f"5 sor nem görget {context}")
+        self.assertTrue(log.verticalScrollBar().isVisible(), msg=f"5 sornál nincs görgetősáv {context}")
+
+    def test_a_the_minimum_is_exactly_four_lines_of_the_current_font(self):
+        for family in self.FAMILIES:
+            for pixels in self.PIXEL_SIZES:
+                with self.subTest(font=(family, pixels)):
+                    self.set_px_font(family, pixels)
+                    window = self.make_window()
+                    self.run_events()
+                    minima = set()
+                    for profile in ui_helpers.LAYOUT_PROFILES:
+                        window.apply_layout_profile(profile, force=True)
+                        self.run_events()
+                        minima.add(window.log.minimumHeight())
+                    # The same four lines in every density.
+                    self.assertEqual(len(minima), 1, msg=f"{minima} {self.font_context()}")
+                    minimum = minima.pop()
+                    context = f"{family} {pixels} px, minimum {minimum} {self.font_context()}"
+                    self.assertGreater(minimum, 4 * QFontMetrics(window.log.font()).lineSpacing(), msg=context)
+                    self.assert_four_lines_at(window.log, minimum, context)
+                    # Exactly four: one pixel less no longer shows four lines without scrolling.
+                    window.log.setFixedHeight(minimum - 1)
+                    self.fill(window.log, 4)
+                    self.assertGreater(window.log.verticalScrollBar().maximum(), 0, msg=context)
+
+    def test_b_a_font_change_while_running_updates_the_minimum(self):
+        expected = {}
+        for pixels in self.PIXEL_SIZES:
+            self.set_px_font("Noto Sans", pixels)
+            expected[pixels] = self.make_window().log.minimumHeight()
+        self.assertLess(expected[13], expected[15])
+        self.set_px_font("Noto Sans", 13)
+        window = self.make_window()
+        self.run_events()
+        self.assertEqual(window.log.minimumHeight(), expected[13])
+        # The system font changes while the program runs (QApplication.setFont,
+        # as the platform theme does: fontChanged, FontChange events).
+        self.set_px_font("Noto Sans", 15)
+        self.run_events()
+        self.assertEqual(window.log.minimumHeight(), expected[15], msg=self.font_context())
+        self.assert_four_lines_at(window.log, window.log.minimumHeight(), self.font_context())
+        window.log.setMinimumHeight(0)
+        window.log.setMaximumHeight(16777215)
+        self.set_px_font("Noto Sans", 13)
+        self.run_events()
+        self.assertEqual(window.log.minimumHeight(), expected[13], msg=self.font_context())
+        # The log's own font changes too.
+        own = QFont(window.log.font())
+        own.setPixelSize(15)
+        window.log.setFont(own)
+        self.run_events()
+        self.assertEqual(window.log.minimumHeight(), expected[15])
+
+    @staticmethod
+    def card_contents(card):
+        """The geometry of every visible widget inside a card, in card coordinates."""
+        return sorted((child.objectName() or type(child).__name__, child.mapTo(card, QPoint(0, 0)).toTuple(),
+                       child.size().toTuple()) for child in card.findChildren(QWidget) if child.isVisible())
+
+    def test_c_the_log_takes_the_spare_height_not_the_cards(self):
+        # Two columns share grid row 1 (the mode card next to the progress
+        # card), so the mode card's frame follows the row; its contents stay
+        # (the stretch below them, the fix before T6). In one column every
+        # card but the progress card keeps its height.
+        for family in self.FAMILIES:
+            for size, profile in (((1100, 640), "wide"), ((700, 1000), "normal")):
+                with self.subTest(font=family, size=size):
+                    self.set_px_font(family, 15)
+                    window = self.make_window()
+                    window.resize(*size)
+                    self.run_events()
+                    window.update_layout_profile()
+                    self.run_events()
+                    self.assertEqual(window._layout_profile, profile, msg=self.font_context())
+                    fixed = (window.image_card, window.device_card) + ((window.mode_card,) if profile == "normal" else ())
+                    contents = (window.image_card, window.device_card, window.mode_card)
+
+                    def snapshot():
+                        return ([card.height() for card in fixed], [self.card_contents(card) for card in contents],
+                                window.log.height())
+
+                    before = snapshot()
+                    window.resize(size[0], size[1] + 120)
+                    self.run_events()
+                    window.update_layout_profile()
+                    self.run_events()
+                    self.assertEqual(window._layout_profile, profile)
+                    after = snapshot()
+                    self.assertEqual(after[0], before[0], msg=f"a kártyák nőttek {self.font_context()}")
+                    self.assertEqual(after[1], before[1], msg=f"a kártyák tartalma változott {self.font_context()}")
+                    self.assertEqual(after[2] - before[2], 120, msg=f"{before[2]} {after[2]} {self.font_context()}")
 
 
 class StatusLineTests(LayoutTestCase):
