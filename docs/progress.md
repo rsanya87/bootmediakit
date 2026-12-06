@@ -16,14 +16,10 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 
 **Ág:** `dev/0.7.0`, a `main`-ből (`1a4700a` = `v0.6.5`), 2026-12-05. Az első commit a lezárt 0.6.5 szakasz áthelyezése a [history/0.6.5.md](history/0.6.5.md)-be.
 
-### Hol tartunk (2026-12-05, átadás a következő munkamenetnek)
+### Hol tartunk (2026-12-06)
 
-- Kész: T0–T4; a T5 első lépése (a K-T5 szövegtábla) jóváhagyva.
-- **Következő lépés: a T5 megvalósítása** a jóváhagyott szövegtábla (lent, „T5 – a K-T5 döntései és a jóváhagyott szövegek”) alapján:
-  - A forráscserék a munkaterületi, jóváhagyott `proposal.py`-ban vannak (az R11 a gazda javításával).
-  - Őr: `worst_case_layout compare --per-state` a v0.6.5 alapvonalával szemben; egyetlen állapot sem nőhet. Ha mégis nő: nincs commit, jelentés (állapot, szöveg, növekedés).
-  - Mellé: `docs/MESSAGES.md` és `tests/test_messages.py`, a `LEGACY_LIMIT` a tényleges értékre, a rögzített tesztszövegek az új szövegre igazítva (gyengítés nélkül), a README EN/HU és a `docs/TESTING` EN/HU (D1, D2) ugyanabban a commitban, CHANGELOG-sor.
-- A T5 kódolását a következő munkamenet kezdi; utána a T6.
+- Kész: T0–T4; a T5 kódja (`f92b396`, helyben zöld, a gazda jóváhagyására vár; CI még nem futott).
+- **Következő lépés:** a gazda átnézi a T5-öt és a nyitott kérdéseit (lent, „T5 – a megvalósítás”); jóváhagyás után push és CI, utána a T6.
 
 ### Állapot
 
@@ -37,7 +33,7 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 **B szakasz – GUI-blokk, a végén GUI-fagyasztás és az egyetlen DE-mátrix**
 
 - [x] T4. A B szakasz mérőeszközei *(2026-12-05: munkaterület; lent, „T4 – a mérőeszközök és a döntések”; a gazda jóváhagyta)*
-- [ ] T5. A GUI saját szövegeinek revíziója (K-T5) *(a gazda döntése, 2026-12-05: a `LEGACY_LIMIT` a tényleges értékre csökken (ma 142), nem csak 145 alá; a szövegtábla jóváhagyva 2026-12-05, lent, „T5 – a K-T5 döntései és a jóváhagyott szövegek”; a megvalósítás hátravan)*
+- [ ] T5. A GUI saját szövegeinek revíziója (K-T5) *(a gazda döntése, 2026-12-05: a `LEGACY_LIMIT` a tényleges értékre csökken (142 → 118); a szövegtábla jóváhagyva 2026-12-05, lent, „T5 – a K-T5 döntései és a jóváhagyott szövegek”; megvalósítva 2026-12-06: `f92b396`, lent, „T5 – a megvalósítás”; a CI és a gazda jóváhagyása hátravan)*
 - [ ] T6. Az állapotsor tördelése *(a gazda, 2026-12-05, a T4 alapján: a T6 után a `worst_case_layout` átfedés-ellenőrzése zöld; a CHANGELOG-sor megnevezi a v0.6.5 javított hibáját: hosszú állapotsornál a szövegek egymásra csúsztak)*
 - [ ] T7. A napló minimuma (4 sor), a Wayland-tartalék (60 → 100 px), a legrosszabb eset mérése és az induló méret (K-T7)
 - [ ] T8. A dinamikus minimum *(a gazda, 2026-12-05, a T4 alapján: (1) az induló méret és a minimum a robusztus szabállyal, a görgetősáv szélességével számolva; teszt: az igény méretű ablakon a görgetősáv akkor sem ragad be, ha előtte kisebb méreten vagy hosszabb állapotnál megjelent; (2) az induló méret és a minimum független az előzményektől; teszt: legalább két különböző állapotsorrend után ugyanaz az eredmény; (3) a CHANGELOG-sor megnevezi a v0.6.5 javított hibáját, a beragadó görgetősávot)*
@@ -247,6 +243,25 @@ Dokumentáció:
 - **D3:** `docs/MESSAGES.md`: az R6, R7, R8, R11, R12, R19, R21, R23, R24 sorai.
 
 A többi GUI-szöveg változatlan. A worker szövegeihez a T5 nem nyúl (A6).
+
+### T5 – a megvalósítás (2026-12-06, `f92b396`)
+
+**Mi készült.** A jóváhagyott szövegtábla (R1–R24) az `app.py`-ban, a `bmk_gui/texts.py`-ban és a `bmk_gui/operation_controller.py`-ban; a `docs/MESSAGES.md` GUI-sorai (R6, R7, R8, R19, R21, R23, R24); README EN/HU (D1, D2); CHANGELOG `Unreleased`-sor.
+- Minden átírt szöveg `tr()`-ben. A változó részt tartalmazó szövegek (végső és második megerősítés, hiányzó worker-indító) `tr("…{név}…").format(…)` alakban, hogy a kivonatoló literált lásson; a végső megerősítés sablonja a változatlan „Forrás:” és „Partíciók és kötetek:” részt is magával vitte.
+- A régi lista 142 → 118 elem (24 kikerült), `LEGACY_LIMIT` = 118. A `test_new_texts_are_found_in_tr` nyolc új szöveget ellenőriz.
+- Az elavult tesztszövegek az új szövegre igazítva, gyengítés nélkül: a Legacy-megerősítés tesztje a teljes új FIGYELEM-mondatot és a partícióleírás hiányát ellenőrzi; a megszakítás/bezárás szövegei az új töredékekkel; a két `FailedToStart`-állapotsor az új szöveggel.
+
+**Ellenőrzés (helyben, offscreen és egység/mock; D6).**
+- A megjelenő szövegek bájtra a jóváhagyottak: eldobható rögzítő (főablak-szövegek, végső és második megerősítés négy módban, indítás előtti figyelmeztetések, hiányzó indító, `FailedToStart`, a `gui_text` és a `describe_privilege_failure` szövegei) a `proposal.py` alkalmazása után és a `tr()`-átalakítás után azonos kimenetet adott.
+- G1: 592 OK, kihagyás nélkül (588 + 15 `def test_`, 592 + 15 gyűjtött). G2: a hat golden fájl változatlan; a `worker.py`, a wrapper és a policy diffje a v0.6.5-höz üres. G3: 46 `emit()`, 42 `msg_id`. G4: 223 szöveg (93 `tr()`-ben), 118 `tr()` nélkül = a régi lista = `LEGACY_LIMIT`. G12: változatlan (42/11/2/137/5, 544).
+- G5: 49/49 negatív menet az elvárt módon bukik; az alapvonalhoz képest nincs eltérés (az eszköz kilépési kódja az ismert két `UEFI_NTFS`-konstans miatt 1, ahogy a T1 alapvonalfutásán is).
+- G6: a 118 kép mindegyike eltér a v0.6.5-étől; az ok a T5: a veszélyjelző sor (R1) minden képen látszik, mellette a módleírások, a helykitöltő és az eltűnt meghajtó szövegei.
+- T5-őr: `worst_case_layout compare --per-state` a v0.6.5-tel és a jóváhagyott javaslat mérésével szemben: egyetlen állapot sem nő.
+
+**Nyitott kérdések a gazdának.**
+1. *(D3)* Az R11 és az R12 (`describe_privilege_failure`) szövegeinek nincs sora a `docs/MESSAGES.md`-ben (azonosító nélküli szövegek; a GUI-tábla és a `gui_text()` egyezését teszt őrzi, új sor azonosító nélkül nem vehető fel). Ezért nem került be sor.
+2. *(D1)* A mért gép (Lenovo G565) viselkedése a `docs/TESTING` EN/HU 0.6.0-s fizikai jegyzőkönyvében már szerepel („GRUB leftover on UEFI media” / „GRUB-maradvány UEFI adathordozón”); a README az általános szabályt tartja meg, és oda hivatkozik. A `docs/TESTING` nem változott (a lezárt kiadás jegyzőkönyve). A „más firmware másképp viselkedhet” fél mondat így kimaradt.
+3. A `docs/MESSAGES.md` két „Where” leírása igazítva: a `gui.confirm.windows_uefi_not_on_legacy` már nem a mért viselkedést írja le (a mérés helyére hivatkozik), a `gui.confirm.windows_bios_legacy_only` sortörés-leírása a kimaradt bekezdés miatt.
 
 ### T4 – a mérőeszközök és a döntések (2026-12-05)
 
