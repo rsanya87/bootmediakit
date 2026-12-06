@@ -582,9 +582,12 @@ class MainWindow(QMainWindow):
         self.status_icon = QLabel()
         self.status_icon.setObjectName("statusIcon")
         self.status_icon.setFixedSize(16, 16)
-        self.status_label = QLabel("Készen áll.")
+        # The status line wraps and its natural width never widens the
+        # column (T6); a change of its wrapped height chooses the layout again.
+        self.status_label = widgets.StatusLabel("Készen áll.")
         self.status_label.setObjectName("status")
         self.status_label.setProperty("state", "idle")
+        self.status_label.set_height_listener(self.request_relayout)
         status_row.addWidget(self.status_icon, 0, Qt.AlignmentFlag.AlignVCenter)
         status_row.addWidget(self.status_label, 1)
         progress_layout.addLayout(status_row)
@@ -639,7 +642,7 @@ class MainWindow(QMainWindow):
         # card and the progress/log card share one right column spanning both
         # rows, so the taller drive card (the wrapped notice) takes height from
         # the log, not from the left column. Otherwise the classic 2x2 grid.
-        self.right_column = QWidget(self.cards_widget)
+        self.right_column = widgets.SpanningColumn(self.cards_widget)
         self.right_column.setVisible(False)
         self.right_column_layout = QVBoxLayout(self.right_column)
         self.right_column_layout.setContentsMargins(0, 0, 0, 0)

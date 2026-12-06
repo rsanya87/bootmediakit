@@ -1,10 +1,12 @@
 """Qt widgets of the main window with their own size behaviour (T2, moved from app.py).
 
-Labels, check boxes and buttons that elide or wrap their text, and the
-process log view. They hold no application state.
+Labels, check boxes and buttons that elide or wrap their text (the status
+line among them, T6), and the process log view. They hold no application state.
 """
 
 from __future__ import annotations
+
+import re
 
 from PySide6.QtCore import QEvent, QSize, Qt
 from PySide6.QtGui import QFont, QFontMetrics
@@ -88,6 +90,84 @@ class WrappingLabel(QLabel):
         hint = super().sizeHint()
         width = self.contentsRect().width()
         if width > 0:
+            hint.setHeight(self.heightForWidth(self.width()))
+        return hint
+
+
+class StatusLabel(WrappingLabel):
+    """The status line: wraps, never truncates, never widens its column (T6).
+
+    A WrappingLabel (its height follows its real width, its minimum is one
+    line) with an ignored horizontal size hint, like the mode description:
+    the text's natural width does not decide the column widths or the
+    two-column threshold; its height counts through heightForWidth. A text
+    whose wrapped height differs from the previous one calls the height
+    listener (the window chooses its layout again); a text of the same height,
+    such as the next progress message, does not.
+    """
+
+    def __init__(self, text: str = "", parent=None) -> None:
+        self._height_listener = None
+        self._wrapped_height = None
+        super().__init__("", parent)
+        self.setMinimumWidth(0)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
+        self.setText(text)
+
+    def set_height_listener(self, listener) -> None:
+        self._height_listener = listener
+
+    # Qt wraps only between words: a long path (a mount point in the
+    # worker's unmount message) would run past the column. A word without
+    # spaces that contains "/" (a path) gets an invisible zero-width space
+    # after each "/" and "_" as break points; every other word is shown as
+    # given. text() and the accessible name are the text as given.
+    BREAK_AFTER = ("/", "_")
+    ZERO_WIDTH_SPACE = "\u200b"
+
+    @classmethod
+    def with_break_points(cls, text: str) -> str:
+        def word(match):
+            shown = match.group(0)
+            if len(shown) < 2 or "/" not in shown:
+                return shown
+            for mark in cls.BREAK_AFTER:
+                shown = shown.replace(mark, mark + cls.ZERO_WIDTH_SPACE)
+            return shown
+        return re.sub(r"\S+", word, text)
+
+    def text(self) -> str:
+        return super().text().replace(self.ZERO_WIDTH_SPACE, "")
+
+    def setText(self, text: str) -> None:  # noqa: N802 - Qt naming
+        super().setText(self.with_break_points(text))
+        self.setAccessibleName(text)
+        height = self.heightForWidth(max(1, self.width()))
+        changed = self._wrapped_height is not None and height != self._wrapped_height
+        self._wrapped_height = height
+        if changed and self._height_listener is not None:
+            self._height_listener()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().resizeEvent(event)
+        # The layout gave a new width: the next text compares with this one.
+        self._wrapped_height = self.heightForWidth(max(1, self.width()))
+
+
+class SpanningColumn(QWidget):
+    """A column of cards that spans two grid rows (the lost-drive layout).
+
+    QGridLayout sizes a multi-row item by its size hint, not by its
+    heightForWidth, and a widget's size hint takes the height at the hint
+    width. This Qt behaviour is established by measurement only (Qt 6.12.1,
+    no Qt source or documentation installed; docs/progress.md, T6). Once the column has a real width, the hint height is the height
+    at that width, so a wrapping text in it (the status line, T6) is not
+    counted as wrapped at a narrower width than it gets.
+    """
+
+    def sizeHint(self):  # noqa: N802 - Qt naming
+        hint = super().sizeHint()
+        if self.width() > 0 and self.hasHeightForWidth():
             hint.setHeight(self.heightForWidth(self.width()))
         return hint
 

@@ -4,6 +4,7 @@ Proof level: offscreen Qt (logical pixels, fonts of the test machine). It
 does not replace the maintainer's checks on real desktops and screens.
 """
 
+import json
 import os
 import re
 import subprocess
@@ -21,7 +22,7 @@ sys.path.insert(0, str(ROOT))
 
 from PySide6.QtCore import QEvent, QPoint, QProcess, QRect, Qt
 from PySide6.QtGui import QFontDatabase, QFontInfo
-from PySide6.QtWidgets import QApplication, QLabel, QWidget
+from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QWidget
 from shiboken6 import isValid
 
 import app as gui
@@ -153,7 +154,10 @@ def cut_off_texts(window):
 
     def wrapped_fits(name, text, font, width, height):
         metrics = QFontMetrics(font)
-        widest = max((metrics.horizontalAdvance(word) for word in text.split()), default=0)
+        # A zero-width space is a break point as well (the status line's
+        # long paths, T6).
+        words = re.split(r"[\s\u200b]+", text)
+        widest = max((metrics.horizontalAdvance(word) for word in words), default=0)
         if widest > width:
             problems.append(f"{name}: a leghosszabb szó nem fér el ({widest} > {width}): {text!r}")
         needed = metrics.boundingRect(0, 0, max(1, width), 100_000, int(Qt.TextFlag.TextWordWrap), text).height()
@@ -169,7 +173,7 @@ def cut_off_texts(window):
             wrapped_fits(name, widget.text(), widget.label_font(), label.contentsRect().width(),
                          label.contentsRect().height())
         elif isinstance(widget, QLabel):
-            text = widget.text()
+            text = QLabel.text(widget)  # the text as shown (StatusLabel adds break points)
             if not text or widget.parent() is not None and isinstance(widget.parent(), widgets.WrappingButton):
                 continue
             if widget.wordWrap():
@@ -690,6 +694,287 @@ class WrappedLabelHeightTests(LayoutTestCase):
                                          msg=f"{window.width()}x{window.height()} {window.layout_profile()} "
                                              f"{self.font_context()}")
         self.assertEqual(checked, 2 * 12 * 4)
+
+
+# --------------------------------------------------------------------------- status line (T6)
+LONG_NUMBER = "137,438,953,472"  # a 128 GiB drive, in the worker's {:,} format
+
+
+def worker_status_messages():
+    """Every message the worker can put on the status line, its arguments
+    filled with long values (the error field goes to the log, H17)."""
+    sys.path.insert(0, str(ROOT / "tests"))
+    from test_messages import emit_calls
+
+    long_mountpoint = "/run/media/user/BOOTMEDIAKIT_USB_DRIVE_32CHARS"
+    filled = set()
+    for _line, _msg_id, template, _names in emit_calls():
+        # Byte counts or the mount point being unmounted.
+        value = LONG_NUMBER if "bájt" in template else long_mountpoint
+        filled.add(template.replace("{}", value))
+    return sorted(filled)
+
+
+class StatusLineTests(LayoutTestCase):
+    """The status line wraps, is never cut and never widens its column (T6, D-7).
+
+    Every text is set through its real path (the operation controller's
+    handlers, the device controller), and the window chooses its layout by
+    itself: only the pending events run, update_layout_profile is not called
+    by the test (docs/LESSONS.md: a test that settles by hand hides the bug).
+    """
+
+    def setUp(self):
+        self.relayouts = 0
+        original = gui.MainWindow.request_relayout
+
+        def counting(window_self):
+            self.relayouts += 1
+            original(window_self)
+
+        for patcher in (
+            patch.object(gui.MainWindow, "request_relayout", counting),
+            patch.object(QMessageBox, "critical", staticmethod(lambda *a, **k: None)),
+            patch.object(QMessageBox, "information", staticmethod(lambda *a, **k: None)),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    @staticmethod
+    def run_events(window):
+        for _ in range(6):
+            QApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)
+            QApplication.processEvents()
+
+    def operation(self, window):
+        controller = window.operation_controller
+        controller.record_operation_start("raw", Path(_ISO_DIR) / "image.img", {"path": "/dev/null"})
+        return controller
+
+    def status_paths(self):
+        """(name, expected text, setter) for every status text of the GUI and the worker."""
+        paths = []
+        for code in (texts.PKEXEC_DISMISSED, texts.PKEXEC_NOT_AUTHORIZED, 1):
+            paths.append((f"pkexec {code}", texts.describe_privilege_failure(code)[0],
+                          lambda w, c=code: self.operation(w).operation_finished(c, QProcess.ExitStatus.NormalExit)))
+        paths.append(("FailedToStart", "A háttérfolyamat nem indult el; a célmeghajtóhoz nem nyúltunk.",
+                      lambda w: self.operation(w).process_error(QProcess.ProcessError.FailedToStart)))
+
+        def not_finished(window):
+            controller = self.operation(window)
+            controller.handle_worker_line(json.dumps({"worker_started": True}))
+            controller.operation_finished(1, QProcess.ExitStatus.NormalExit)
+
+        paths.append(("worker exit 1", "A művelet nem fejeződött be.", not_finished))
+        paths.append(("lost drive", texts.gui_text("gui.device.lost_status"), lambda w: apply_device_notice(w, "lost")))
+        for message in worker_status_messages():
+            paths.append((message, message, lambda w, m=message: self.operation(w).handle_worker_line(
+                json.dumps({"message": m}, ensure_ascii=False))))
+        return paths
+
+    def longest_path(self, window):
+        """The path whose text is the widest with the window's font: each path
+        runs on one probe window (only the text it leaves is read)."""
+        metrics = window.status_label.fontMetrics()
+        probe = self.make_window()
+        widest = None
+        for name, _expected, setter in self.status_paths():
+            setter(probe)
+            width = metrics.horizontalAdvance(probe.status_label.text())
+            if widest is None or width > widest[0]:
+                widest = (width, name, setter)
+        return widest[1], widest[2]
+
+    def columns(self, window):
+        return (window.layout_profile(), window.image_card.width(), window.progress_card.width(),
+                window.device_card.width(), window.mode_card.width())
+
+    def assert_status_whole(self, window, text):
+        """(c): the whole text, no elision, not cut, nothing overlaps."""
+        label = window.status_label
+        shown = QLabel.text(label)
+        self.assertEqual(shown.replace("\u200b", ""), text)
+        self.assertNotIn("…", shown.replace("\u200b", "").replace(text, ""))
+        self.assertEqual(cut_off_texts(window), [], msg=f"levágott felirat {self.font_context()}")
+        self.assert_controls_usable(window, must_be_in_viewport=False)
+        self.assertFalse(window.scroll_area.horizontalScrollBar().isVisible())
+        self.assertTrue(label.wordWrap())
+        self.assertGreaterEqual(label.height(), label.heightForWidth(label.width()),
+                                msg=f"levágott állapotsor {label.width()}x{label.height()} {self.font_context()}")
+
+    def test_a_the_longest_status_keeps_the_column_widths_of_an_empty_one(self):
+        for family, font_size in FONT_MATRIX:
+            for width, height in TESTED_SIZES:
+                with self.subTest(font=(family, font_size), size=(width, height)):
+                    window = self.make_window(font_size=font_size, font_family=family)
+                    window.status_label.setText("")
+                    self.settle(window, width, height)
+                    empty = self.columns(window)
+                    name, setter = self.longest_path(window)
+                    setter(window)
+                    self.run_events(window)
+                    self.assertEqual(self.columns(window), empty, msg=f"{name} {self.font_context()}")
+
+    def test_b_c_every_status_text_on_its_real_path_is_shown_whole(self):
+        for family, font_size in FONT_MATRIX:
+            for name, expected, setter in self.status_paths():
+                with self.subTest(font=(family, font_size), status=name):
+                    window = self.make_window(font_size=font_size, font_family=family)
+                    self.settle(window, gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT)
+                    setter(window)
+                    self.run_events(window)
+                    self.assert_status_whole(window, expected)
+
+    def test_d_long_short_long_requests_a_bounded_number_of_relayouts(self):
+        for family, font_size in FONT_MATRIX:
+            with self.subTest(font=(family, font_size)):
+                window = self.make_window(font_size=font_size, font_family=family)
+                self.settle(window, gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT)
+                _name, long_setter = self.longest_path(window)
+                self.relayouts = 0
+                for setter in (long_setter, lambda w: w.status_label.setText("Készen áll."), long_setter):
+                    setter(window)
+                    self.run_events(window)
+                # At most one request per text change and one per resulting
+                # width change: a loop would keep requesting.
+                self.assertLessEqual(self.relayouts, 6)
+                self.assertFalse(window._layout_timer.isActive())
+                pending = []
+                watcher = _LayoutRequestWatcher(pending)
+                window.scroll_area.widget().installEventFilter(watcher)
+                QApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)
+                window.scroll_area.widget().removeEventFilter(watcher)
+                self.assertEqual(pending, [], msg="függő LayoutRequest a hurok után")
+
+    def test_e_the_result_does_not_depend_on_the_history(self):
+        for family, font_size in FONT_MATRIX:
+            for width, height in TESTED_SIZES:
+                with self.subTest(font=(family, font_size), size=(width, height)):
+                    direct = self.make_window(font_size=font_size, font_family=family)
+                    name, setter = self.longest_path(direct)
+                    self.settle(direct, width, height)
+                    setter(direct)
+                    self.run_events(direct)
+                    results = {"közvetlen": self.columns(direct) + (direct.status_label.height(),)}
+                    for label, other, before in (("rövid, más méret", (1366, 700), "Készen áll."),
+                                                 ("üres, kisebb", (gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT), ""),
+                                                 ("hosszú, más méret", (1280, 720), None)):
+                        window = self.make_window(font_size=font_size, font_family=family)
+                        self.settle(window, *other)
+                        if before is None:
+                            setter(window)
+                        else:
+                            window.status_label.setText(before)
+                        self.run_events(window)
+                        window.resize(width, height)
+                        self.run_events(window)
+                        if before is not None:
+                            setter(window)
+                            self.run_events(window)
+                        results[label] = self.columns(window) + (window.status_label.height(),)
+                    self.assertEqual(len(set(results.values())), 1, msg=f"{name}: {results} {self.font_context()}")
+
+    def test_f_progress_messages_of_the_same_height_request_no_relayout(self):
+        # The worker sends a progress message per percentage point: one of the
+        # same wrapped height must not choose the layout again; a request is
+        # only allowed where the height did change.
+        total = 15_000_000_000
+        for family, font_size in FONT_MATRIX:
+            for start in (0, 10_000_000_000):
+                with self.subTest(font=(family, font_size), start=start):
+                    window = self.make_window(font_size=font_size, font_family=family)
+                    self.settle(window, gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT)
+                    controller = self.operation(window)
+
+                    def send(offset, percent):
+                        controller.handle_worker_line(json.dumps(
+                            {"message": f"Lemezkép kiírása… {offset:,} / {total:,} bájt", "percent": percent},
+                            ensure_ascii=False))
+                        self.run_events(window)
+                        return window.status_label.heightForWidth(window.status_label.width())
+
+                    height = send(start, 3)
+                    self.relayouts = 0
+                    changes = 0
+                    for step in range(1, 40):
+                        new_height = send(start + (total - start) * step // 40, 3 + step * 2)
+                        changes += new_height != height
+                        height = new_height
+                    self.assertEqual(self.relayouts, changes)
+                    if start:
+                        # Same number of digits throughout: no height change at all.
+                        self.assertEqual(changes, 0)
+
+
+    def test_e_lost_drive_notices_do_not_depend_on_the_history(self):
+        # The lost-drive layout (the right column spans two grid rows, its
+        # height comes from SpanningColumn at the real width): the same final
+        # size gives the same layout, whatever sizes and order came before.
+        orders = {
+            "közvetlen": (),
+            "nagyobbról": ((1366, 700),),
+            "kisebbről": ((gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT),),
+            "két lépésben": ((1366, 700), (gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT)),
+            "fordított sorrendben": ((gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT), (1280, 720)),
+        }
+        for family, font_size in FONT_MATRIX:
+            for notice in ("lost", "lost_no_id"):
+                for width, height in TESTED_SIZES:
+                    with self.subTest(font=(family, font_size), notice=notice, size=(width, height)):
+                        results = {}
+                        for name, before in orders.items():
+                            for notice_first in (False, True):
+                                window = self.make_window(font_size=font_size, font_family=family)
+                                if notice_first:
+                                    apply_device_notice(window, notice)
+                                for size in before:
+                                    window.resize(*size)
+                                    self.run_events(window)
+                                if not notice_first:
+                                    apply_device_notice(window, notice)
+                                window.resize(width, height)
+                                self.run_events(window)
+                                results[(name, notice_first)] = self.columns(window) + (
+                                    window.right_column.width(), window.status_label.height(),
+                                    window.device_notice.height(), window.scroll_area.verticalScrollBar().isVisible())
+                        self.assertEqual(len(set(results.values())), 1, msg=f"{results} {self.font_context()}")
+
+    def test_g_break_points_only_in_path_like_words(self):
+        unmount = next(m for m in worker_status_messages() if m.startswith("Meghajtó leválasztása: /"))
+        for family, font_size in FONT_MATRIX:
+            with self.subTest(font=(family, font_size)):
+                window = self.make_window(font_size=font_size, font_family=family)
+                self.settle(window, gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT)
+                controller = self.operation(window)
+                label = window.status_label
+                # The longest real filling of worker.disk.unmounting: not cut,
+                # and the text and the accessible name are the text as given.
+                controller.handle_worker_line(json.dumps({"message": unmount}, ensure_ascii=False))
+                self.run_events(window)
+                self.assert_status_whole(window, unmount)
+                self.assertEqual(label.text(), unmount)
+                self.assertEqual(label.accessibleName(), unmount)
+                self.assertNotIn("\u200b", label.text() + label.accessibleName())
+                self.assertIn("\u200b", QLabel.text(label))  # the break points are only drawn
+                # Texts without a path-like word are shown exactly as given,
+                # " / " between numbers and "BMK_EFI" included.
+                for message in worker_status_messages() + ["Lemezkép kiírása… 1,024 / 2,048 bájt"]:
+                    if any("/" in word and len(word) > 1 for word in message.split()):
+                        continue
+                    controller.handle_worker_line(json.dumps({"message": message}, ensure_ascii=False))
+                    self.assertEqual(QLabel.text(label), message)
+                    self.assertEqual(label.accessibleName(), message)
+
+
+class _LayoutRequestWatcher(QWidget):
+    def __init__(self, seen):
+        super().__init__()
+        self._seen = seen
+
+    def eventFilter(self, watched, event):  # noqa: N802 - Qt naming
+        if event.type() == QEvent.Type.LayoutRequest:
+            self._seen.append(watched)
+        return False
 
 
 class FontAndDpiTests(unittest.TestCase):
