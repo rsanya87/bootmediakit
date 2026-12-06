@@ -19,7 +19,7 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 ### Hol tartunk (2026-12-06)
 
 - Kész: T0–T5 (a T5: `f92b396`, CI `47633840836` zöld).
-- **Folyamatban: a T6** (az állapotsor tördelése). Alapvonala az `f92b396` fája: `gui_snapshot` 118 kép és a `worst_case_layout` állapotonkénti mérése (munkaterület); a T6 eltéréseit ehhez mérjük, nem a v0.6.5-höz.
+- **A T6 kódja kész, helyben** (2026-12-06): előtte a módkártya javítása (`7572210`, a gazda jóváhagyásával a T6 előtt), utána a T6 (`baec5a0`); lent, „T6 – a megvalósítás”. A pipa a CI-futás után kerül be; a feltöltés a gazda jóváhagyására vár.
 
 ### Állapot
 
@@ -34,9 +34,9 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 
 - [x] T4. A B szakasz mérőeszközei *(2026-12-05: munkaterület; lent, „T4 – a mérőeszközök és a döntések”; a gazda jóváhagyta)*
 - [x] T5. A GUI saját szövegeinek revíziója (K-T5) *(a gazda döntése, 2026-12-05: a `LEGACY_LIMIT` a tényleges értékre csökken (142 → 118); a szövegtábla jóváhagyva 2026-12-05, lent, „T5 – a K-T5 döntései és a jóváhagyott szövegek”; megvalósítva 2026-12-06: `f92b396`, lent, „T5 – a megvalósítás”; a gazda jóváhagyta; CI `47633840836` zöld: 592 egység- és 15 integrációs teszt, kihagyás nélkül)*
-- [ ] T6. Az állapotsor tördelése *(a gazda, 2026-12-05, a T4 alapján: a T6 után a `worst_case_layout` átfedés-ellenőrzése zöld; a CHANGELOG-sor megnevezi a v0.6.5 javított hibáját: hosszú állapotsornál a szövegek egymásra csúsztak)*
+- [ ] T6. Az állapotsor tördelése *(a gazda, 2026-12-05, a T4 alapján: a T6 után a `worst_case_layout` átfedés-ellenőrzése zöld; a CHANGELOG-sor megnevezi a v0.6.5 javított hibáját: hosszú állapotsornál a szövegek egymásra csúsztak; megvalósítva 2026-12-06: `7572210` (a módkártya javítása, a T6 előtt) és `baec5a0`, lent, „T6 – a megvalósítás”; CI még nincs)*
 - [ ] T7. A napló minimuma (4 sor), a Wayland-tartalék (60 → 100 px), a legrosszabb eset mérése és az induló méret (K-T7)
-- [ ] T8. A dinamikus minimum *(a gazda, 2026-12-05, a T4 alapján: (1) az induló méret és a minimum a robusztus szabállyal, a görgetősáv szélességével számolva; teszt: az igény méretű ablakon a görgetősáv akkor sem ragad be, ha előtte kisebb méreten vagy hosszabb állapotnál megjelent; (2) az induló méret és a minimum független az előzményektől; teszt: legalább két különböző állapotsorrend után ugyanaz az eredmény; (3) a CHANGELOG-sor megnevezi a v0.6.5 javított hibáját, a beragadó görgetősávot)*
+- [ ] T8. A dinamikus minimum *(a gazda, 2026-12-05, a T4 alapján: (1) az induló méret és a minimum a robusztus szabállyal, a görgetősáv szélességével számolva; teszt: az igény méretű ablakon a görgetősáv akkor sem ragad be, ha előtte kisebb méreten vagy hosszabb állapotnál megjelent; (2) az induló méret és a minimum független az előzményektől; teszt: legalább két különböző állapotsorrend után ugyanaz az eredmény; (3) a CHANGELOG-sor megnevezi a v0.6.5 javított hibáját, a beragadó görgetősávot; a gazda, 2026-12-06, a T6 alapján: (4) levágás-kapu: a `worst_case_layout` szövegellenőrzése (átfedés, levágott tördelt szöveg) a dinamikus minimumon és fölötte, valamint a görgetős tartalékban (a munkaterület kisebb a minimumnál) 0 találat; ha a T8 ezt nem éri el, a gazda dönt (külön `fix:` tétel). A módkártya javításával (`7572210`) ez már a T8 előtt teljesül (0 találat), de a T8-ban is kötelező marad)*
 - [ ] T9. A méret és a maximalizált állapot mentése
 - [ ] T10. A jelölőnégyzet kontrasztja
 - [ ] T11. Forrás/cél ütközés felismerése a GUI-ban, a jelszókérés előtt
@@ -62,7 +62,7 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 
 **D szakasz – lezárás**
 
-- [ ] T27. Dokumentáció *(LESSONS-javaslat, a gazda döntése, 2026-12-05: a `docs/LESSONS.md` 15 px-es tételének hivatkozása („a `docs/progress.md` »Későbbre halasztva« tétele, a 0.7.0 jelöltje”) a 0.7.0 T7–T8 tényleges helyére igazítva; LESSONS-javaslat, a gazda döntése, 2026-12-05, a T5 méréséből: a rövidebb szöveg is növelheti a magasságot, mert egy hosszú, kötőjeles összetett szó máshol töri a sort; szövegcserénél a magasságot mérni kell, nem a karakterszámból következtetni)*
+- [ ] T27. Dokumentáció *(LESSONS-javaslat, a gazda döntése, 2026-12-05: a `docs/LESSONS.md` 15 px-es tételének hivatkozása („a `docs/progress.md` »Későbbre halasztva« tétele, a 0.7.0 jelöltje”) a 0.7.0 T7–T8 tényleges helyére igazítva; LESSONS-javaslat, a gazda döntése, 2026-12-05, a T5 méréséből: a rövidebb szöveg is növelheti a magasságot, mert egy hosszú, kötőjeles összetett szó máshol töri a sort; szövegcserénél a magasságot mérni kell, nem a karakterszámból következtetni; LESSONS-javaslatok, a gazda, 2026-12-06, a T6-ból: (1) a kapu a mérőeszközök önellenőrző tesztjeit is futtassa, különben egy szövegváltozás csendben érvénytelenítheti az eszköz egy tesztjét; (2) egy kártya belső rétegének `AlignTop` igazítása a méretjavaslat magasságát adja a szélességhez tartozó helyett, és a tördelő címkék levágódnak; a tördelő címkék magasságát tesztnek kell őriznie)*
 - [ ] T28. Kiadási commit (csak „mehet a kiadás” után)
 
 A T3, a T5, a T15, a T16, a T17a és (O2 esetén) a T18 előtt a Claude Code a tervet kód nélkül bemutatja, és megvárja a gazda jóváhagyását. Ha egy mérés vagy egy új karakterizációs teszt a v0.6.5-ön elbukik, vagy a legrosszabb eset a rövidítés után sem fér el: megállás és jelentés, nem csendes javítás.
@@ -187,6 +187,30 @@ Minden kapuban a bizonyító erő címkézett (INVARIANTS D6): egység/mock, off
 6. **T10:** előbb ellenőrizni, hogy a Fusion palettaszerepeinek módosítása (stíluslap-szabály és új fájl nélkül) eléri-e a 3:1-et a keretre és a pipára, világos és sötét témában, fókuszban is. Ha igen, az a megoldás (C4); ha nem, `QProxyStyle`. Képfájl és futásidejű fájl nem.
 7. **T9:** a mentés a `normalGeometry()`-re épül, külön nyilvántartás nélkül; ha az R0 mást mutat, javítás.
 8. **T6:** az állapotsor a többi tördelő címke mechanizmusával tördel; a `setWordWrap(True)` önmagában nem elég (mérve: az oszlop így is szélesedik).
+
+### T6 – a megvalósítás (2026-12-06, `7572210`, `baec5a0`)
+
+**Mérés előtte.** A T4 pótolt szövegellenőrzése (fent, „Jóváhagyott és dokumentált eltérések”, 4. pont) az `f92b396` fáján piros: 856 levágás 350 betű–állapot párban; ebből 140 pár a hosszú állapotsorhoz köthető (a T4-hiba), 210 nem. A mérés alapú terv (munkaterület) megmutatta, hogy mind a 856 levágást a módkártya felülre igazítása okozza: egy igazított réteg a méretjavaslata magasságát kapja (a próbában 313 px a szélességhez tartozó 355 helyett). A Qt-forrás és -dokumentáció nincs telepítve, ezért ez csak méréssel megállapított (Qt 6.12.1).
+
+**`7572210` – a módkártya javítása** (`fix:`, a gazda jóváhagyásával a T6 előtt). `AlignTop` helyett a kártya alján nyújtható üres hely (`addStretch(1)`), a lemezkép-kártya mintájára; a tartalom felül marad. Teszt: `WrappedLabelHeightTests`, minden látható tördelő címke legalább a `heightForWidth` magasságát kapja két keskeny kétoszlopos szélességen, az induló méreten és 880×550-en, DejaVu és Noto Sans, 15 px, minden módállapot és mindkét eltűnt-pendrive állapot (96 eset). Előtte piros (a `0d08790` fáján 23 eset, a v0.6.5-ön is), utána zöld. Kapu: a szövegellenőrzés 0 találat; a `gui_snapshot` az `f92b396`-hoz képest 4 képen tér el (Noto 15 px, minimum és induló méret, hosszú állapotsor), mind a négyen az eddig levágott módleírások jelennek meg teljesen.
+
+**`baec5a0` – a T6.**
+- `StatusLabel` (`bmk_gui/widgets.py`): tördel, vízszintesen Ignored, a magassága a `heightForWidth`-en át számít; újraválasztást csak a tördelt magasság változásakor kér. Az `update_layout_profile` és a `setText`-hívások nem változtak.
+- Szóköz nélküli, „/”-t tartalmazó szóban (útvonal) a „/” és a „_” után láthatatlan törési pont (U+200B); a `text()` és az akadálymentes név az eredeti szöveg. A 42 worker-sablonból csak a `worker.disk.unmounting` érintett, a csatolási pont miatt.
+- `SpanningColumn`: az eltűnt pendrive elrendezésében a jobb oszlop két rácssort fog át; a `QGridLayout` az ilyen elemet a méretjavaslatával számolja (csak méréssel megállapított, Qt 6.12.1), ezért a méretjavaslat magassága a valódi szélességen számol. Nélküle 20 meglévő teszt bukik (880×550, eltűnt pendrive, görgetősáv).
+- Tesztek: (a) a leghosszabb állapotsor mellett az oszlopszélességek azonosak az üres állapotsoréval; (b)(c) minden állapotszöveg a valódi úton teljes, csonkítás és három pont nélkül; (d) hosszú–rövid–hosszú után korlátos számú újraválasztás, függő `LayoutRequest` nélkül; (e) az eredmény független az előzményektől, az eltűnt pendrive mindkét állapotára is, több szélességgel és átméretezési sorrenddel; (f) az azonos magasságú folyamatüzenetek nem kérnek újraválasztást; (g) törési pont csak útvonal jellegű szóban. A javítás utáni, T6 előtti fán (a), (b)(c), (e) és (g) piros; a (d), az (f) és az eltűnt pendrive előzmény-tesztje előtte is zöld (a régi kód sosem kért újraválasztást; az előzményfüggetlenség a `SpanningColumn` nélkül is fennáll, ezt a 880×550-es teszt őrzi).
+- G5: az `app.MainWindow.request_relayout` (a tesztek számláló kémfüggvénye) 2. osztály, K2 (a gazda jóváhagyta).
+
+**Kapu** (a javítás utáni fához): 600 egység- és 15 integrációs teszt definiálva; a mérőeszközök 60 önellenőrző tesztje zöld; G1–G4 és G12 az `f92b396`-alapvonalhoz képest eltérés nélkül; G5 az alapvonaltól eltérés nélkül; a writer-, worker- és golden-diff üres. A `gui_snapshot` csak a hosszú állapotsoros képeken tér el (34 kép: a 126-os, a 127-es és a „hosszú” képek). A `worst_case_layout` szövegellenőrzése minden szélességen és betűvel, az állapotsor-váltás előzményével együtt 0 találat; a robusztus pontokon 0 hiba.
+
+**Tájékoztatás a T7(c)-hez (a kód nem változik).** A T6 után mind a 110 állapot kétoszlopos a küszöbtől (Noto 15 px: 575, Adwaita 15 px: 574 px). A robusztus induló méret 688×639 (Noto 15 px, Windows-mód ellenőrizetlen ISO-val és a leghosszabb worker-állapotsorral), a tartalék 13 px; az Adwaita 15 px ugyanott 41 px. A K-A3 kb. 850 px-et hagyott jóvá, az N3 szabálya most kb. 688 px-et ad; az induló szélességről a gazda a T7(c)-nél dönt. A robusztus igény (px), 20 px-es lépéssel:
+
+| Szélesség | 680 | 700 | 720 | 740 | 760 | 780 | 800 | 820 | 840 | 860 | 880 | 900 | 920 | 940–1020 | 1040 | 1060–1100 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Noto 15 px | 660 | 626 | 626 | 626 | 626 | 626 | 605 | 605 | 605 | 605 | 584 | 584 | 563 | 559 | 559 | 548 |
+| Adwaita 15 px | 611 | 592 | 580 | 580 | 580 | 580 | 580 | 561 | 561 | 561 | 561 | 561 | 529 | 529 | 529 | 516 |
+
+A sima ponton (a görgetősáv szélessége nélkül mért igényen) 85 csapda van, 72 közülük 850 px fölött; ez a T4-ben ismert jelenség, ezért kapuz a T8 a robusztus szabállyal. Állapotonként a javítás utáni fához képest: az eltűnt pendrive állapotai 630–950 px között legfeljebb 42 px-et nőnek (az állapotsor a keskeny jobb oszlopban tördel), a 127-es állapotsor 880–1100 px között legfeljebb 21 px-et; a többi állapot nem nő.
 
 ### T5 – a K-T5 döntései és a jóváhagyott szövegek (2026-12-05)
 
@@ -333,6 +357,9 @@ Rögzített útvonalak a kódban (a T16 egyezési tesztjének helyei): `worker.p
 1. *(H17, T6, T7(c); a gazda, 2026-12-05, a T3 alapján)* A munkaleírás szerint a worker `error` mezője az állapotsorban is megjelenik. A kód szerint az állapotsorba csak a `message` kerül, az `error` „HIBA: ” előtaggal a naplóba (`bmk_gui/operation_controller.py`, `handle_worker_line`). Az állapotsor-tesztek és a legrosszabbeset-lista ezért a worker leghosszabb `message`-szövegét mérik; az `error`-szövegek a naplóban maradnak (a napló görget, az elrendezést nem befolyásolja). A G12 a worker minden szövegét változatlanul őrzi.
 2. *(T5, D3; a gazda, 2026-12-06)* A munkaleírás szerint a `docs/MESSAGES.md` az R11 és az R12 sorát is megkapja. Az R11 és az R12 a `describe_privilege_failure` szövegei, azonosítójuk (`gui.…`) nincs; a `docs/MESSAGES.md` GUI-táblája azonosítónként sorol fel, és a táblát a `gui_text()` azonosítóival teszt (`test_target_state`) egyezteti. Ezért a két szöveghez nem kerül sor a `docs/MESSAGES.md`-be; a szövegek a kódban (`bmk_gui/texts.py`) és a jóváhagyott szövegtáblában (fent, „T5 – a K-T5 döntései és a jóváhagyott szövegek”) vannak.
 3. *(T5, D1; a gazda, 2026-12-06)* A munkaleírás szerint a README „Important”/„Fontos” sorának mért gépre vonatkozó mondata a `docs/TESTING` EN/HU-ba kerül. A mért gép viselkedése a `docs/TESTING` EN/HU 0.6.0-s fizikai jegyzőkönyvében már szerepel, és egy lezárt kiadás jegyzőkönyvét nem írjuk át; ezért a `docs/TESTING` EN/HU nem változik. A README EN/HU az általános szabályt tartja meg, és erre a jegyzőkönyvre hivatkozik; a „más firmware másképp viselkedhet” fél mondat kimarad.
+
+4. *(T4, 4. döntés; a gazda, 2026-12-06)* A T4 4. döntése (átfedés-ellenőrzés a `worst_case_layout`-ban) a T4 pipájakor nem készült el. A T6 előtt, 2026-12-06-án pótolva (munkaterület): a látható szöveges elemek páronként nem fedhetik egymást, és a tördelő címke magassága legalább a `heightForWidth` a kapott szélességen; a valódi utat az állapotsor-váltás előzménye adja (a gazda jóváhagyta). Az `f92b396` fáján 856 levágás 350 betű–állapot párban, átfedés nélkül.
+5. *(T6; a gazda, 2026-12-06)* A munkaleírás sorrendjén kívül, a T6 előtt külön `fix:` commit (`7572210`): a módkártya felülre igazítása (`AlignTop`) a méretjavaslat magasságát adta a rétegnek, és keskeny kétoszlopos ablakban a tördelő szövegek levágódtak (a v0.6.5-ön is). A T5 → T6 → T7 → T8 → T9 sorrend nem változott.
 
 A 2. és a 3. pont a `CHANGELOG.md`-be nem kerül (a gazda döntése, 2026-12-06): a CLAUDE.md „eltérés a CHANGELOG-ba is” szabálya csak a felhasználót érintő eltérésekre vonatkozik; a belső dokumentációs eltérés csak ebbe a fájlba kerül.
 
