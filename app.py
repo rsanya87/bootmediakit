@@ -713,30 +713,32 @@ class MainWindow(QMainWindow):
             (width - frame_width, height - frame_height),
         )
 
+    def start_client_size(self) -> tuple[int, int]:
+        """The first client size (ui_helpers.initial_window_size, H14), never
+        below the window's minimum."""
+        _x, _y, width, height = self.available_area()
+        start_width, start_height = initial_window_size(
+            width, height, (self.minimumWidth(), self.minimumHeight()), self.frame_extra()
+        )
+        return max(start_width, self.minimumWidth()), max(start_height, self.minimumHeight())
+
     def setup_initial_geometry(self) -> None:
         x, y, width, height = self.available_area()
         self.setMinimumSize(*self.minimum_client_size())
-        initial_width, initial_height = initial_window_size(
-            width, height, self._single_column_height, (MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT)
-        )
-        self.resize_by_program(max(initial_width, self.minimumWidth()), max(initial_height, self.minimumHeight()))
+        self.resize_by_program(*self.start_client_size())
         self.move(
             x + max(0, (width - self.width()) // 2),
             y + max(0, (height - self.height()) // 2),
         )
 
     def fit_window_to_screen(self) -> None:
-        """Fit the outer window frame inside the active screen's work area."""
+        """Fit the outer window frame inside the active screen's work area.
+
+        Runs once after the first show, when the real window frame is known;
+        the size is the same start size as the constructor's."""
         x, y, width, height = self.available_area()
-        frame_width, frame_height = self.frame_extra()
         self.setMinimumSize(*self.minimum_client_size())
-        initial_width, initial_height = initial_window_size(
-            width, height, self._single_column_height, (MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT)
-        )
-        self.resize_by_program(
-            max(self.minimumWidth(), initial_width - frame_width),
-            max(self.minimumHeight(), initial_height - frame_height),
-        )
+        self.resize_by_program(*self.start_client_size())
         frame = self.frameGeometry()
         self.move(
             x + max(0, (width - frame.width()) // 2),
@@ -925,8 +927,9 @@ class MainWindow(QMainWindow):
     def measure_layout_profiles(self) -> None:
         """Measure the single-column height with the current fonts.
 
-        It is taken at the classic 740 px window width and decides the first
-        window size; the layout itself is chosen from live measurements.
+        It is taken at the classic 740 px window width and marks that the
+        layouts are measured; the layout itself is chosen from live
+        measurements, the first window size is fixed (initial_window_size).
         """
         self.setUpdatesEnabled(False)
         try:

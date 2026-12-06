@@ -20,7 +20,7 @@ os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp(prefix="bmk-test-config-")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from PySide6.QtCore import QEvent, QPoint, QProcess, QRect, Qt
+from PySide6.QtCore import QEvent, QPoint, QProcess, QRect, Qt, QTimer
 from PySide6.QtGui import QFont, QFontDatabase, QFontInfo, QFontMetrics, QTextCursor
 from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QWidget
 from shiboken6 import isValid
@@ -40,6 +40,10 @@ TESTED_FONT_SIZES = (9.0, 10.0)
 # must be installed; a missing one is an error, not a skip (CI installs
 # fonts-dejavu-core and fonts-noto-core; Arch: ttf-dejavu and noto-fonts).
 TESTED_FONT_FAMILIES = ("DejaVu Sans", "Noto Sans")
+# The start size test (T7(c)) also measures with the 15 px Adwaita Sans, the
+# second reference font of the start size; CI installs it (K-H23: Ubuntu
+# fonts-adwaita-sans, Arch adwaita-fonts), and its absence is an error.
+CI_FONT_FAMILIES = TESTED_FONT_FAMILIES + ("Adwaita Sans",)
 FONT_MATRIX = tuple((family, size) for family in TESTED_FONT_FAMILIES for size in TESTED_FONT_SIZES)
 FONT_HINT = (
     "Az offscreen elrendezési teszt betűtípusfüggő: a CI DejaVu Sanst használ, "
@@ -453,16 +457,18 @@ class ResponsiveLayoutTests(LayoutTestCase):
     def test_first_window_on_tall_screens_is_not_screen_high(self):
         # Since the T3 log header the single-column need passed 900 px with
         # Noto Sans 10 pt and the window opened at the full work area height
-        # (2560x1440 on Wayland, maintainer report; docs/history/).
+        # (2560x1440 on Wayland, maintainer report; docs/history/). Since
+        # T7(c) the first window is the fixed two-column start size (or the
+        # minimum where that is larger) on every screen, never screen high.
         for family, font_size in FONT_MATRIX:
             for area in ((0, 0, 2560, 1380), (0, 0, 1920, 1020)):
                 with self.subTest(font=(family, font_size), area=area):
                     window = self.make_window(font_size=font_size, font_family=family, work_area=area)
                     for _ in range(5):
                         QApplication.processEvents()
-                    need = window._single_column_height
-                    self.assertGreater(need, 0)
-                    self.assertLessEqual(window.geometry().height(), max(900, need), msg=self.font_context())
+                    expected = (max(ui_helpers.START_CLIENT_SIZE[0], window.minimumWidth()),
+                                max(ui_helpers.START_CLIENT_SIZE[1], window.minimumHeight()))
+                    self.assertEqual(window.size().toTuple(), expected, msg=self.font_context())
                     self.assertLess(window.geometry().height(), area[3] - 100, msg=self.font_context())
                     # One column when the single-column need fits the chosen first
                     # height, else two columns (T7(a): the four-line log made the
@@ -670,6 +676,149 @@ def clipped_wrapped_labels(window):
             name = label.objectName() or type(label).__name__
             problems.append(f"{name}: {label.height()} < {need} at {label.width()} px: {label.text()[:40]!r}")
     return problems
+
+
+class StartSizeTests(LayoutTestCase):
+    """T7(c): the fixed start size is the measured worst case (the most text
+    the window can show at once) at the 15 px reference fonts (docs/progress.md,
+    "T7(c) – a terv és a gazda döntései"), and the start-up sequence keeps it."""
+
+    FAMILIES = CI_FONT_FAMILIES
+    # The states that lead the worst case at every measured width (the
+    # measuring tool, 128 states), each with the longest worker status line:
+    # (UI state, GRUB i386-pc available).
+    LEADERS = (("windows-unverified", True), ("raw-ia32-only", True), ("raw-ia32-only", False),
+               ("windows-not-installer", True))
+    # The robust need at the start width, measured (the progress table).
+    MEASURED = {"Noto Sans": 605, "Adwaita Sans": 561, "DejaVu Sans": 560}
+    FRAME = (1270, 668)
+    RESERVE = 16
+    WIDTH_CAP = 1100
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        if "Adwaita Sans" not in QFontDatabase.families():
+            raise AssertionError("Hiányzó teszt-betűtípus: Adwaita Sans. Telepítsd (Ubuntu: fonts-adwaita-sans; "
+                                 "Arch: adwaita-fonts). " + FONT_HINT)
+
+    def set_px_font(self, family):
+        font = self.qt_app.font()
+        font.setFamily(family)
+        font.setPixelSize(15)
+        self.qt_app.setFont(font)
+        self.assertEqual(QFontInfo(font).family(), family, msg=FONT_HINT)
+
+    @staticmethod
+    def run_events():
+        for _ in range(6):
+            QApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)
+            QApplication.processEvents()
+
+    def leader_window(self, state, grub):
+        window = self.make_window(work_area=(0, 0, 2000, 1500))
+        apply_ui_state(window, state)
+        window._bios_grub_available = grub
+        window.apply_grub_availability()
+        window.update_boot_mode_controls()
+        metrics = window.status_label.fontMetrics()
+        message = max(worker_status_messages(), key=metrics.horizontalAdvance)
+        controller = window.operation_controller
+        controller.record_operation_start("raw", Path(_ISO_DIR) / "image.img", {"path": "/dev/null"})
+        controller.handle_worker_line(json.dumps({"message": message}, ensure_ascii=False))
+        window.setMinimumSize(0, 0)
+        self.run_events()
+        return window
+
+    def robust_need(self, window, width):
+        """The two-column need at this window width with the vertical scroll
+        bar's width taken off (the robust rule, T4), as the measuring tool
+        and update_layout_profile measure it."""
+        bar = window.scroll_area.verticalScrollBar().sizeHint().width()
+        window.resize(width - bar, 1400)
+        self.run_events()
+        viewport = window.scroll_area.maximumViewportSize()
+        window.apply_layout_profile("normal")
+        window.apply_layout_profile("wide")
+        minimum_width, need = window.content_requirement(viewport.width())
+        window._last_viewport = None
+        self.assertLessEqual(minimum_width, viewport.width(), msg=f"nincs két oszlop {self.font_context()}")
+        return need + window.height() - viewport.height()
+
+    def test_a_the_start_size_fits_the_frame(self):
+        width, height = ui_helpers.START_CLIENT_SIZE
+        self.assertLessEqual(width, self.WIDTH_CAP)
+        self.assertLessEqual(width, self.FRAME[0])
+        self.assertLessEqual(height + self.RESERVE, self.FRAME[1])
+
+    def test_b_the_start_size_is_the_measured_worst_case(self):
+        width, height = ui_helpers.START_CLIENT_SIZE
+        for family in self.FAMILIES:
+            with self.subTest(font=family):
+                self.set_px_font(family)
+                needs = {}
+                for state, grub in self.LEADERS:
+                    window = self.leader_window(state, grub)
+                    needs[(state, grub)] = self.robust_need(window, width)
+                    window.close()
+                worst = max(needs.values())
+                self.assertEqual(worst, self.MEASURED[family], msg=f"{needs} {self.font_context()}")
+                self.assertLessEqual(worst, height, msg=self.font_context())
+        # The start height is the reference font's need, not a guess.
+        self.assertEqual(height, self.MEASURED["Noto Sans"])
+
+    def test_c_the_worst_case_at_the_start_size_has_two_columns_and_no_scroll_bar(self):
+        size = ui_helpers.START_CLIENT_SIZE
+        for family in self.FAMILIES:
+            self.set_px_font(family)
+            for state, grub in self.LEADERS:
+                for history in ("directly", "after scrolling"):
+                    with self.subTest(font=family, state=state, grub=grub, history=history):
+                        window = self.leader_window(state, grub)
+                        if history == "after scrolling":
+                            window.resize(size[0], 420)
+                            self.run_events()
+                            bar = window.scroll_area.verticalScrollBar()
+                            self.assertGreater(bar.maximum(), 0, msg=self.font_context())
+                            bar.setValue(bar.maximum())
+                            self.run_events()
+                        window.resize(*size)
+                        self.run_events()
+                        context = f"{state} grub={grub} {history} {self.font_context()}"
+                        self.assertEqual(window.size().toTuple(), size, msg=context)
+                        self.assertEqual(window.layout_profile(), "wide", msg=context)
+                        self.assertEqual(window.scroll_area.verticalScrollBar().maximum(), 0, msg=context)
+                        self.assert_no_page_scrollbar(window)
+                        self.assertEqual(cut_off_texts(window), [], msg=context)
+                        self.assertEqual(overlapping_or_clipped_texts(window), [], msg=context)
+                        self.assert_controls_usable(window, must_be_in_viewport=True)
+                        window.close()
+
+    def test_d_the_deferred_fit_keeps_the_start_size(self):
+        # H14: main() shows the window, then fits it once the frame is known;
+        # both use the same start size, so the fit never overrides it.
+        start = ui_helpers.START_CLIENT_SIZE
+        margin = ui_helpers.WORK_AREA_MARGIN
+        for area in ((0, 0, 2560, 1440), (0, 0, 1270, 668), (0, 0, 1366, 668), (0, 0, 1024, 600),
+                     (0, 0, 800, 480)):
+            with self.subTest(area=area):
+                window = self.make_window(font_size=10.0, font_family="Noto Sans", work_area=area)
+                shown = window.size().toTuple()
+                QTimer.singleShot(0, window.fit_window_to_screen)
+                for _ in range(5):
+                    QApplication.processEvents()
+                minimum = (window.minimumWidth(), window.minimumHeight())
+                frame = window.frame_extra()
+                wanted = tuple(max(start[i], minimum[i]) for i in (0, 1))
+                room = tuple(area[2 + i] - margin - frame[i] for i in (0, 1))
+                expected = tuple(max(minimum[i], min(wanted[i], room[i])) for i in (0, 1))
+                self.assertEqual(window.size().toTuple(), expected)
+                if all(wanted[i] <= room[i] for i in (0, 1)):
+                    # Room for it: the fit does not change the first size. On a
+                    # smaller area it only takes the real frame off.
+                    self.assertEqual(shown, expected)
+                self.assertTrue(QRect(*area).contains(window.frameGeometry()), msg=f"{window.frameGeometry()}")
+                window.close()
 
 
 class WrappedLabelHeightTests(LayoutTestCase):
@@ -1283,9 +1432,9 @@ class MeasuredMinimumTests(unittest.TestCase):
 class TestFontRequirementTests(unittest.TestCase):
     def test_ci_installs_and_checks_both_fonts(self):
         workflow = (ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8")
-        for package in ("fontconfig", "fonts-dejavu-core", "fonts-noto-core"):
+        for package in ("fontconfig", "fonts-dejavu-core", "fonts-noto-core", "fonts-adwaita-sans"):
             self.assertIn(package, workflow)
-        quoted = " ".join(f'"{family}"' for family in TESTED_FONT_FAMILIES)
+        quoted = " ".join(f'"{family}"' for family in CI_FONT_FAMILIES)
         self.assertIn(f"for family in {quoted}; do", workflow)
         self.assertIn('echo "::error::Missing layout test font: $family"', workflow)
 
@@ -1510,9 +1659,19 @@ class CompositorRestoresSizeTests(LayoutTestCase):
         for _ in range(5):
             QApplication.processEvents()
 
+    # The window's size on the large output in the maintainer's log. The
+    # program used to start at a size that tall there; since T7(c) it starts
+    # at the fixed two-column size, lower than every target, so the user's
+    # enlarged window stands for the old size the compositor sends back.
+    OLD_SIZE = (880, 900)
+
     def changed_window(self, target, *, wayland=True, family="DejaVu Sans"):
-        """A window started at 2560x1440, then the output changes to target."""
+        """A window started at 2560x1440 and enlarged there by the user, then
+        the output changes to target."""
         window = WaylandScaleChangeTests.screen_window(self, self.START, wayland=wayland, family=family)
+        window.resize(*self.OLD_SIZE)  # by the user, not through resize_by_program
+        self.pump()
+        self.assertEqual(window.size().toTuple(), self.OLD_SIZE)
         self.old_size = window.size().toTuple()
         WaylandScaleChangeTests.change_scale(self, window, target)
         self.program_resizes.clear()
@@ -1704,22 +1863,26 @@ class LayoutHelperTests(unittest.TestCase):
             ui_helpers.density_for("tiny")
 
     def test_initial_window_size(self):
+        # T7(c), H14: the fixed start size, or the minimum where that is
+        # larger, inside the work area minus the 24 px margin and the frame.
         size = ui_helpers.initial_window_size
-        self.assertEqual(size(2560, 1400, 860, (880, 540)), (740, 900))
-        self.assertEqual(size(1366, 728, 860, (880, 540)), (960, 704))
-        self.assertEqual(size(1024, 596, 860, (880, 540)), (960, 572))
-        self.assertEqual(size(800, 480, 860, (880, 540)), (776, 456))
+        start = ui_helpers.START_CLIENT_SIZE
+        self.assertEqual(size(1270, 668, (1, 1)), start)
+        self.assertEqual(size(2560, 1400, (1, 1)), start)
+        self.assertEqual(size(3840, 2100, (1, 1)), start)
+        self.assertEqual(size(1270, 668, (880, 550)), (880, start[1]))
+        self.assertEqual(size(1270, 668, (900, 640)), (900, 640))
+        self.assertEqual(size(800, 480, (1, 1)), (776, 456))
+        self.assertEqual(size(1366, 668, (1, 1), (0, 40)), (start[0], 604))
+        self.assertEqual(size(1366, 668, (1, 1), (10, 30)), start)
 
-    def test_tall_work_area_grows_to_the_single_column_need_not_to_the_screen(self):
-        # A single-column need above the 900 px profile height on a tall work
-        # area: the window takes the need, not the whole screen height.
+    def test_tall_work_area_does_not_change_the_start_size(self):
+        # The single-column start of earlier versions grew with the work
+        # area; the fixed start size does not (T7(c)).
         size = ui_helpers.initial_window_size
-        self.assertEqual(size(2560, 1380, 909, (880, 550)), (740, 909))
-        self.assertEqual(size(1920, 1020, 909, (880, 550)), (740, 909))
-        self.assertEqual(size(1920, 1020, 868, (880, 550)), (740, 900))
-        # Only a work area too short for one column gets two columns and its full height.
-        self.assertEqual(size(1920, 930, 909, (880, 550)), (960, 906))
-        self.assertEqual(size(1366, 708, 909, (880, 550)), (960, 684))
+        for area in ((1920, 1020), (2560, 1380), (1366, 708), (1280, 776)):
+            with self.subTest(area=area):
+                self.assertEqual(size(*area, (880, 550)), (880, ui_helpers.START_CLIENT_SIZE[1]))
 
     def test_clamp_minimum_size(self):
         self.assertEqual(ui_helpers.clamp_minimum_size((880, 540), (1366, 700)), (880, 540))

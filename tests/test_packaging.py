@@ -480,7 +480,7 @@ class GuiTestCoverageTests(unittest.TestCase):
         "test_theme": ("ContrastTests", "ClassificationTests", "ThemeControllerTests", "WindowThemeTests",
                        "FixedColourTests"),
         "test_layout": ("ResponsiveLayoutTests", "FontAndDpiTests", "MeasuredMinimumTests",
-                        "TestFontRequirementTests"),
+                        "TestFontRequirementTests", "StartSizeTests"),
         "test_i18n": ("TrSourceTests", "PseudoHelperTests", "PseudoLocaleLayoutTests"),
         "test_messages": ("MessageSourceTests", "EmitTests", "WriterMessageTests", "GuiIgnoresIdentifierTests"),
         "test_writer_fingerprint": ("WriterFingerprintTests", "CancellationBoundaryTests", "RawByteExactnessTests"),

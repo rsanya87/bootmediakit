@@ -34,7 +34,7 @@ jobs:
       - name: Install system and Python test dependencies
         timeout-minutes: 20
         run: |
-          packages="libegl1 libgl1 ntfs-3g dosfstools shellcheck fdisk parted e2fsprogs p7zip-full grub-pc-bin grub2-common qemu-system-x86 ovmf desktop-file-utils fontconfig fonts-dejavu-core fonts-noto-core"
+          packages="libegl1 libgl1 ntfs-3g dosfstools shellcheck fdisk parted e2fsprogs p7zip-full grub-pc-bin grub2-common qemu-system-x86 ovmf desktop-file-utils fontconfig fonts-dejavu-core fonts-noto-core fonts-adwaita-sans"
           for attempt in 1 2 3; do
             if sudo apt-get update && sudo apt-get install -y $packages; then
               break
@@ -61,11 +61,12 @@ jobs:
           LC_ALL=C dpkg -S $chosen
           owner="$(LC_ALL=C dpkg -S "$(printf '%s\n' "$chosen" | sed -n 2p)" | cut -d: -f1)"
           LC_ALL=C dpkg -L "$owner" | grep -E '\.(fd|json)$'
-      # The offscreen layout tests run with both fonts; a missing font is an
-      # error, never a silent skip (tests/test_layout.py fails as well).
+      # The offscreen layout tests run with these fonts (Adwaita Sans: the
+      # start size test, K-H23); a missing font is an error, never a silent
+      # skip (tests/test_layout.py fails as well).
       - name: Check layout test fonts
         run: |
-          for family in "DejaVu Sans" "Noto Sans"; do
+          for family in "DejaVu Sans" "Noto Sans" "Adwaita Sans"; do
             if [ -z "$(LC_ALL=C fc-list "$family" family)" ]; then
               echo "::error::Missing layout test font: $family"
               exit 1

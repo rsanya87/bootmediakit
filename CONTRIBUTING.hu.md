@@ -26,7 +26,7 @@ A felhasználóknak és a közreműködőknek szóló dokumentumok angolul (ered
 
 ## Fejlesztői környezet
 
-A jelenlegi alap Arch-alapú Linuxot céloz. A futási függőségek azok az Arch-csomagok, amelyeket az `install.sh` telepít, és mindkét README felsorol: `pyside6`, `util-linux`, `parted`, `ntfs-3g`, `ntfsprogs`, `dosfstools`, `polkit`, `7zip` és `grub` (csak a `grub-install` és az i386-pc modulok, a Windows Legacy BIOS módhoz). A `wimlib` a 0.1.2 óta nincs használatban (nincs WIM-darabolás). A tesztekhez ezen felül a DejaVu Sans és a Noto Sans betűtípus kell (Arch: `ttf-dejavu`, `noto-fonts`), a `shellcheck`, a `desktop-file-utils`, az integrációs tesztekhez a `mkfs.ext4` (Arch: `e2fsprogs`), és azok QEMU-s indítási próbáihoz a `qemu-system-x86_64` (Arch: `qemu-system-x86`). A futásidejű, a teszt- és a CI-függőségek teljes táblázata: [docs/TESTING.hu.md](docs/TESTING.hu.md#függőségek).
+A jelenlegi alap Arch-alapú Linuxot céloz. A futási függőségek azok az Arch-csomagok, amelyeket az `install.sh` telepít, és mindkét README felsorol: `pyside6`, `util-linux`, `parted`, `ntfs-3g`, `ntfsprogs`, `dosfstools`, `polkit`, `7zip` és `grub` (csak a `grub-install` és az i386-pc modulok, a Windows Legacy BIOS módhoz). A `wimlib` a 0.1.2 óta nincs használatban (nincs WIM-darabolás). A tesztekhez ezen felül a DejaVu Sans, a Noto Sans és az Adwaita Sans betűtípus kell (Arch: `ttf-dejavu`, `noto-fonts`, `adwaita-fonts`), a `shellcheck`, a `desktop-file-utils`, az integrációs tesztekhez a `mkfs.ext4` (Arch: `e2fsprogs`), és azok QEMU-s indítási próbáihoz a `qemu-system-x86_64` (Arch: `qemu-system-x86`). A futásidejű, a teszt- és a CI-függőségek teljes táblázata: [docs/TESTING.hu.md](docs/TESTING.hu.md#függőségek).
 
 ## A kód felépítése
 

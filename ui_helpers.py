@@ -22,19 +22,6 @@ def format_elapsed_time(elapsed_milliseconds: int) -> str:
     return f"{minutes:02d}:{seconds:02d}"
 
 
-def calculate_window_profile(available_width: int, available_height: int) -> tuple[int, int, bool]:
-    """Return an outer window size and density mode from Qt logical screen geometry.
-
-    The returned dimensions include a 24 px work-area margin. At show time,
-    MainWindow.fit_window_to_screen subtracts the actual native window-frame
-    dimensions before calling QWidget.resize().
-    """
-    width = max(560, min(740, int(available_width) - 24))
-    height = max(520, min(900, int(available_height) - 24))
-    compact = int(available_height) < 850
-    return width, height, compact
-
-
 def bios_grub_available(
     which: Callable[[str], str | None] = shutil.which,
     directory: Path = GRUB_PC_DIRECTORY,
@@ -105,29 +92,32 @@ def choose_layout_profile(
     return "narrow"
 
 
+# The first client size, logical pixels: the measured worst case (the most
+# text the window can show at once) fits it in two columns without a scroll
+# bar with the 15 px reference fonts; the maintainer's choice of the measured
+# curve's points, T7(c) (docs/progress.md, approved deviations).
+START_CLIENT_SIZE = (812, 605)
+# Kept free around the first window inside the work area.
+WORK_AREA_MARGIN = 24
+
+
 def initial_window_size(
     available_width: int,
     available_height: int,
-    single_column_height: int,
     minimum: tuple[int, int],
+    frame: tuple[int, int] = (0, 0),
 ) -> tuple[int, int]:
-    """First window size (outer frame estimate) inside the work area.
+    """The first client size: the fixed start size, or the minimum where that
+    is larger, inside the work area minus a 24 px margin and the window frame.
 
-    A work area tall enough for the single-column layout keeps the window of
-    earlier versions (calculate_window_profile), grown to the single-column
-    need if that is more than the profile's 900 px; a shorter one gets a
-    window wide enough for the two-column layout and the whole usable
-    height. The choice depends on the work area, not on the profile height:
-    a need just above 900 px on a tall screen once opened the window at the
-    full screen height (docs/history/). Never larger than the work area
-    minus a 24 px margin.
+    The only start-size rule (H14): the constructor and the deferred fit after
+    the first show both use it, so the second never overrides the first.
     """
-    usable_width = max(1, int(available_width) - 24)
-    usable_height = max(1, int(available_height) - 24)
-    width, height, _ = calculate_window_profile(available_width, available_height)
-    if usable_height >= single_column_height:
-        return min(width, usable_width), min(max(height, int(single_column_height)), usable_height)
-    return min(max(minimum[0], 960), usable_width), usable_height
+    usable_width = max(1, int(available_width) - WORK_AREA_MARGIN - int(frame[0]))
+    usable_height = max(1, int(available_height) - WORK_AREA_MARGIN - int(frame[1]))
+    width = max(START_CLIENT_SIZE[0], int(minimum[0]))
+    height = max(START_CLIENT_SIZE[1], int(minimum[1]))
+    return min(width, usable_width), min(height, usable_height)
 
 
 def clamp_minimum_size(minimum: tuple[int, int], available: tuple[int, int]) -> tuple[int, int]:

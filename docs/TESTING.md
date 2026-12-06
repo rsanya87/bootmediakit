@@ -288,7 +288,7 @@ The `7z` command comes from a different package in CI: the workflow asks for `p7
 | Purpose | Arch package | Ubuntu CI package |
 |---|---|---|
 | GUI tests | `pyside6` | `PySide6` (pip), `libegl1`, `libgl1` |
-| Layout tests: fonts | `ttf-dejavu`, `noto-fonts` | `fonts-dejavu-core`, `fonts-noto-core`, `fontconfig` |
+| Layout tests: fonts | `ttf-dejavu`, `noto-fonts`, `adwaita-fonts` | `fonts-dejavu-core`, `fonts-noto-core`, `fonts-adwaita-sans`, `fontconfig` |
 | Shell script checks | `shellcheck` | `shellcheck` |
 | `.desktop` check | `desktop-file-utils` | `desktop-file-utils` |
 | Integration tests: `losetup`, `sfdisk`, `wipefs` | `util-linux` | `fdisk` (and the runner's `util-linux`) |
@@ -305,7 +305,7 @@ Not dependencies: `mtools` and `sbsigntools`, which only served manual checks du
 The packages the CI workflow (`.github/workflows/tests.yml`) installs with apt, then PySide6 with pip:
 
 ```text
-libegl1 libgl1 ntfs-3g dosfstools shellcheck fdisk parted e2fsprogs p7zip-full grub-pc-bin grub2-common qemu-system-x86 ovmf desktop-file-utils fontconfig fonts-dejavu-core fonts-noto-core
+libegl1 libgl1 ntfs-3g dosfstools shellcheck fdisk parted e2fsprogs p7zip-full grub-pc-bin grub2-common qemu-system-x86 ovmf desktop-file-utils fontconfig fonts-dejavu-core fonts-noto-core fonts-adwaita-sans
 ```
 
 ### Static checks, unit tests and offscreen GUI tests
@@ -316,13 +316,13 @@ bash -n install.sh uninstall.sh bootmediakit-worker
 QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests -v
 ```
 
-Runtime dependencies (the Arch packages `install.sh` installs, also listed in both READMEs and `CONTRIBUTING.md`): `pyside6`, `util-linux`, `parted`, `ntfs-3g`, `ntfsprogs`, `dosfstools`, `polkit`, `7zip`, `grub`. Test-only: the fonts DejaVu Sans and Noto Sans (Arch: `ttf-dejavu`, `noto-fonts`; Ubuntu CI: `fonts-dejavu-core`, `fonts-noto-core`, `fontconfig`), `shellcheck`, `desktop-file-utils`, and QEMU for the integration boot checks.
+Runtime dependencies (the Arch packages `install.sh` installs, also listed in both READMEs and `CONTRIBUTING.md`): `pyside6`, `util-linux`, `parted`, `ntfs-3g`, `ntfsprogs`, `dosfstools`, `polkit`, `7zip`, `grub`. Test-only: the fonts DejaVu Sans, Noto Sans and Adwaita Sans (Arch: `ttf-dejavu`, `noto-fonts`, `adwaita-fonts`; Ubuntu CI: `fonts-dejavu-core`, `fonts-noto-core`, `fonts-adwaita-sans`, `fontconfig`), `shellcheck`, `desktop-file-utils`, and QEMU for the integration boot checks.
 
 The GUI tests (`tests/test_app.py`) need `PySide6`. The modules of `tests/`, all run by this command without root:
 
 - `test_worker.py`: unit tests of the privileged worker with mocked commands (target and source safety checks, Btrfs multi-device members, ISO labels, the UEFI GPT and Legacy MBR layouts, GRUB chainloader arguments and checks, RAW write and read-back, copy and SHA-256 verification, NTFS mounting, cancel and a broken GUI pipe, the worker modes). Proof level: unit/mock.
 - `test_app.py`: offscreen GUI tests (start-up and shutdown stability, the GRUB availability check, the boot mode selector and the worker arguments it produces, the verification check box and the mode buttons, the diagnostics button and its read-only window: disabled while an operation runs, the copy puts exactly the shown text on the clipboard, and a report built from the GUI's own state holds no canary value; the target selection with fake lsblk answers: exactly one writable drive at start or after an empty list is selected, several select nothing (placeholder, start button disabled), a selected drive that disappears is never replaced by another one (also when one other drive remains, the list empties or a reused device name appears), a returning drive is reselected only by its stable key (serial number or WWN, size, model, vendor) and only if exactly one present drive has it, a drive without serial number and WWN or with a duplicate key is not reselected, a manual choice ends the notice, the Refresh button keeps the selection, and a drive that disappears behind the confirmation dialog stops the write before pkexec). `test_layout.py` and `test_i18n.py` also check the lost/reselected notices in every mode state at the tested sizes and with the pseudo-locale: the lost notice wraps in its own label (not elided, so the cut-off check covers it) in place of the detail and partition lines, and in the two-column layout the drive card then shares the right column with the progress card, so the log gives up the height; the first window on 2560x1380 and 1920x1020 work areas is not screen high.
-- `test_ui_helpers.py`: the pure GUI helper functions (elapsed time, window profiles).
+- `test_ui_helpers.py`: the pure GUI helper functions (elapsed time).
 - `test_desktop_polkit.py`: the GUI's handling of pkexec exit codes 126/127 without starting any process other than `pkexec` with the fixed wrapper and `lsblk`, the unchanged polkit action and wrapper (pinned hashes), and the `.desktop` file (standard keys, `desktop-file-validate`).
 - `test_packaging.py`: the installer, the polkit action scope and the root wrapper, the single version source, the documented test commands against CI, that CI cannot pass the integration step or the unit step by skipping, that the GUI quality suites below are discovered, that every test module is described here, and that the installer installs every local module the GUI needs and no test helper. It also checks the project documents: the public `ROADMAP.md`, the internal `docs/progress.md` and the closed release sections in `docs/history/` exist, `ROADMAP.md` and `docs/progress.md` name no file outside the repository (`roadmap/`), and every relative link and anchor in the Markdown files of the repository root and `docs/` resolves (external `http`/`https` links are not checked, no network is needed; fenced code blocks are skipped). The bilingual documents (`BilingualDocumentTests`): README, CONTRIBUTING, ROADMAP and `docs/TESTING` exist in English and in Hungarian (`.hu.md`), each version starts with its language line, both versions have the same heading levels, identical code blocks and the same relative link targets (the `.hu` marker ignored), and the Hungarian versions link the Hungarian pairs; the test commands, the runtime packages, every test module, the minimum window size, the read-only manual QEMU check and the version are checked in both language versions where the English one is checked.
 - `test_messages.py`: the worker message identifiers (`docs/MESSAGES.md`): an AST scan of every `emit()` call, `emit()` output with and without the new fields, the identifiers and arguments of every event in the six writer runs and on cancel and failure, and that the GUI ignores the new fields.
