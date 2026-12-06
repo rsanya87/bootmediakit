@@ -19,8 +19,9 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 ### Hol tartunk (2026-12-06)
 
 - Kész: T0–T6 és T11 (a T6: `7572210` és `baec5a0`, CI `47647222457` zöld; a T11: `258a99c`, CI `47659293733` zöld).
-- A T7(a) előtt: a `patch_audit` javítása és a G5 megbízhatóságának ellenőrzése (a T11 kapuja kétszer leállt memóriahiány miatt a G5 lépésben). A vizsgálat szerint a mérőeszköz negatív futásában a félig felépült ablakok halmozódtak fel; a javítás a munkaterületi eszközben történik, a repó nem változik.
-- A sorrend (a gazda, 2026-12-06): T11, utána T7(a)–(c). A munkaleírás javaslata szerint a T11 a T7 előtt jön, így a T7(c) mérése már az új tiltó szöveggel készül; ha a T11 később jönne és nőne az igény, a T7 mérését és az induló méretet újra kellene számolni.
+- A T7(a) és a T7(b) kódja kész (2026-12-06): `bf4d521` (`fix:`, a futás közbeni betűváltás, a T7(a) előtt), `87804cd` (T7(a)), `7605aea` (T7(b)); lent, „T7(a)–(b) – a megvalósítás”. A CI a következő docs-commit után; a pipák a CI-vel kerülnek be.
+- A `patch_audit` javítva (munkaterület, a repó nem változott): a futtató a pozitív és negatív futásban minden teszt után bezárja a hátrahagyott ablakokat; a kapu `patch_audit` lépése 8 GiB-os memóriakorláttal fut. A G5 a v0.6.5-ön két teljes futással 49/49, eltérés nélkül, a két futás azonos.
+- **Következik: a T7(c) terve** (kód nélkül): az induló szélesség és a T8 minimum-szabályának nyitott kérdése (lent, a T8 sorában).
 
 ### Állapot
 
@@ -36,7 +37,7 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 - [x] T4. A B szakasz mérőeszközei *(2026-12-05: munkaterület; lent, „T4 – a mérőeszközök és a döntések”; a gazda jóváhagyta)*
 - [x] T5. A GUI saját szövegeinek revíziója (K-T5) *(a gazda döntése, 2026-12-05: a `LEGACY_LIMIT` a tényleges értékre csökken (142 → 118); a szövegtábla jóváhagyva 2026-12-05, lent, „T5 – a K-T5 döntései és a jóváhagyott szövegek”; megvalósítva 2026-12-06: `f92b396`, lent, „T5 – a megvalósítás”; a gazda jóváhagyta; CI `47633840836` zöld: 592 egység- és 15 integrációs teszt, kihagyás nélkül)*
 - [x] T6. Az állapotsor tördelése *(a gazda, 2026-12-05, a T4 alapján: a T6 után a `worst_case_layout` átfedés-ellenőrzése zöld; a CHANGELOG-sor megnevezi a v0.6.5 javított hibáját: hosszú állapotsornál a szövegek egymásra csúsztak; megvalósítva 2026-12-06: `7572210` (a módkártya javítása, a T6 előtt) és `baec5a0`, lent, „T6 – a megvalósítás”; a gazda jóváhagyta; CI `47647222457` zöld: 600 egység- és 15 integrációs teszt, kihagyás nélkül)*
-- [ ] T7. A napló minimuma (4 sor), a Wayland-tartalék (60 → 100 px), a legrosszabb eset mérése és az induló méret (K-T7)
+- [ ] T7. A napló minimuma (4 sor), a Wayland-tartalék (60 → 100 px), a legrosszabb eset mérése és az induló méret (K-T7) *(a T7(a) és a T7(b) megvalósítva 2026-12-06: `87804cd`, `7605aea`, előttük a `bf4d521` javítás; lent, „T7(a)–(b) – a megvalósítás”; CI még nincs; a T7(c) hátravan)*
 - [ ] T8. A dinamikus minimum *(a gazda, 2026-12-05, a T4 alapján: (1) az induló méret és a minimum a robusztus szabállyal, a görgetősáv szélességével számolva; teszt: az igény méretű ablakon a görgetősáv akkor sem ragad be, ha előtte kisebb méreten vagy hosszabb állapotnál megjelent; (2) az induló méret és a minimum független az előzményektől; teszt: legalább két különböző állapotsorrend után ugyanaz az eredmény; (3) a CHANGELOG-sor megnevezi a v0.6.5 javított hibáját, a beragadó görgetősávot; a gazda, 2026-12-06, a T6 alapján: (4) levágás-kapu: a `worst_case_layout` szövegellenőrzése (átfedés, levágott tördelt szöveg) a dinamikus minimumon és fölötte, valamint a görgetős tartalékban (a munkaterület kisebb a minimumnál) 0 találat; ha a T8 ezt nem éri el, a gazda dönt (külön `fix:` tétel). A módkártya javításával (`7572210`) ez már a T8 előtt teljesül (0 találat), de a T8-ban is kötelező marad. **Nyitott kérdés a T7(c)-hez és a T8-hoz** (2026-12-06): a „minimum szélessége = ahonnan a legrosszabb eset magassága már nem csökken” szabály a T6 utáni görbén kb. 1047 px-es minimumot adna (Noto 15 px; Adwaita 15 px-en 1057, Noto 13 px-en 923, DejaVu 15 px-en 938, a robusztus igénnyel), és az „induló méret = max(rögzített induló méret, dinamikus minimum)” szabállyal ugyanekkora induló szélességet. Ez ellentmond a robusztus 688 px-es induló szélességnek és a K-A3 kb. 850 px-ének. A szabály újrafogalmazását a T7(c) terve javasolja, a gazda dönt)*
 - [ ] T9. A méret és a maximalizált állapot mentése
 - [ ] T10. A jelölőnégyzet kontrasztja
@@ -188,6 +189,36 @@ Minden kapuban a bizonyító erő címkézett (INVARIANTS D6): egység/mock, off
 6. **T10:** előbb ellenőrizni, hogy a Fusion palettaszerepeinek módosítása (stíluslap-szabály és új fájl nélkül) eléri-e a 3:1-et a keretre és a pipára, világos és sötét témában, fókuszban is. Ha igen, az a megoldás (C4); ha nem, `QProxyStyle`. Képfájl és futásidejű fájl nem.
 7. **T9:** a mentés a `normalGeometry()`-re épül, külön nyilvántartás nélkül; ha az R0 mást mutat, javítás.
 8. **T6:** az állapotsor a többi tördelő címke mechanizmusával tördel; a `setWordWrap(True)` önmagában nem elég (mérve: az oszlop így is szélesedik).
+
+### T7(a)–(b) – a megvalósítás (2026-12-06, `bf4d521`, `87804cd`, `7605aea`)
+
+**`bf4d521` – a futás közbeni betűváltás** (`fix:`, a gazda döntése a T7(a) előtt). Mérve (Qt 6.12.1): stíluslapos ablak alatt a `QApplication.setFont` után a gyerek-widgetek a régi betűn maradnak, amíg a stíluslap újra be nem áll; csak az ablak maga kapja meg az újat. Az állapotsor, a beviteli mezők, a gombok és a napló újraindításig a régi méretben maradt. Az ablak betűváltáskor egyszer újra lefuttatja a témakezelő egyetlen útját (`ThemeController.apply()`, C4), utána újramér; a `changeEvent` a `FontChange`-et kapja, az `ApplicationFontChange`-et nem (mérve). Tesztek (`test_theme.RuntimeFontChangeTests`): az új betű a rendszer, a világos és a sötét módban is megérkezik; egyetlen újraalkalmazás, hurok nélkül, ugyanaz a betű újra semmit sem indít; témaváltás után a betű megmarad. Előtte piros (`d721028`).
+
+**`87804cd` – T7(a), a napló 4 soros minimuma** (E2). A minimum 4 × `ceil(lineSpacingF)` + a dokumentum-margó fent és lent + a keret és a stíluslap belső margója + 1 px, minden profilban; újraszámolás betű- és stílusváltáskor. A képlet mérésből (Qt 6.12.1, DejaVu, Noto és Adwaita Sans, 13 és 15 px): a dokumentum a sort `ceil(lineSpacing)` magasra rakja, és a görgetési tartomány a szöveggel pontosan egyező magasságú nézetet egy sorral rövidebbnek számolja. A T3 közelítése (4 × egész `lineSpacing` + 2 × `frameWidth` + 8) betűnként −3…+1 px-szel tért el. Tesztek (`LogMinimumTests`): 13 és 15 px-en a minimumon négy sor egészben, görgetősáv nélkül, az ötödik görget, 1 px-szel kevesebben már négy is; betűváltás futás közben; a többletet a napló kapja (két oszlopban a módkártya kerete a sorral nő, a tartalma nem; a gazda döntése). Elavuló elvárás (H18, a commitüzenetben): magas képernyőn egy oszlop, ha az egyoszlopos igény belefér, különben kettő (Noto 9 és 10 pt-on most kettő), görgetősáv egyikben sincs.
+
+**`7605aea` – T7(b), a Wayland-tartalék 60 → 100 px** (E1). Tesztek: az érték, és 1366×768-on Waylandon 668 px marad, az ablak és a minimuma belefér; X11 változatlan. **A 125%-os szétválasztás** (H18, D2; a gazda döntése: 125% felett a görgetősáv elfogadott): a `CompositorRestoresSizeTests` szigorú elvárása (görgetősáv nélkül, minden gomb látszik) a 100%-os eseteken marad (1280×720, és újként 1280×800 és 1366×768); az 1067×600-as eset (1600×900, 150%; a tartalékkal 500 px marad, kevesebb, mint az ablak igénye) a saját tesztjébe került (`test_above_125_percent_the_page_scrolls_as_the_fallback`): függőleges görgetés megengedett, vízszintes nincs, levágott és egymásra csúszó szöveg nincs (a mérőeszköz szövegellenőrzésével egyenértékű tesztsegéd), az ablak a munkaterületen belül, egy korrekció, a Start és a Megszakítás gomb görgetéssel elérhető.
+
+**K-A3 (a): a `worst_case_layout` a valódi kóddal** (a `7605aea` kapuja; a tartalék 668 − igény − 16):
+
+| Betű | Igény 688 px-en | Tartalék | Előtte (56 px-es napló) |
+|---|---|---|---|
+| Noto 15 px | 639 | 13 | 639 / 13 |
+| Adwaita 15 px | 611 | 41 | 611 / 41 |
+| DejaVu 15 px | 590 | 62 | 590 / 62 |
+| Noto 13 px | 574 | 78 | 574 / 78 |
+
+A robusztus induló méret változatlanul 688×639: 688 px-en a bal oszlop dönt (Windows-mód ellenőrizetlen ISO-val, a leghosszabb worker-állapotsorral), a 4 soros napló a jobb oszlopban elfér. A „688×639” a T6 óta a valódi kódon mért érték (56 px-es naplóval); közelítés csak a T6 előtti K-A3 mérésben volt (863×640). A szélesebb pontokon a 4 soros napló emeli az igényt (robusztus igény, px):
+
+| Szélesség | 680–900 | 920 | 940–1040 | 1060–1100 |
+|---|---|---|---|---|
+| Noto 15 px | változatlan | 580 (+17) | 580 (+21) | 559 (+11) |
+| Adwaita 15 px | változatlan | 542 (+13) | 542 (+13) | 523 (+7) |
+
+1 px-es lépéssel Noto 15 px-en 888 px-től nő, legfeljebb +21 px; Adwaita 15 px-en 894-től +13; DejaVu 15 px-en 742-től +4; Noto 13 px-en 596-tól +9; csökkenés nincs. A szövegellenőrzés 0 találat, a robusztus pontokon 0 hiba.
+
+**Kapuk** (munkaterület, `patch_audit` 8 GiB-os korláttal): mindhárom commit előtt zöld. G1 (630, 633, 635 egységteszt), G2–G4 és G12 eltérés nélkül, G5 49/49 és eltérés nélkül (az audit csúcsa kb. 5,8 GiB), a writer-, worker- és golden-diff üres, 0 szövegtalálat. A `gui_snapshot`: a javítás és a T7(b) után pixelre azonos; a T7(a) után 4 kép tér el, mind a régi, rögzített 880×550-es minimumon, Noto 15 px-szel, hosszú állapotsorral (`hosszu`, `pkexec127`, világos és sötét): a lap ott már előtte is görgetett, a görgetési tartomány 13 → 23 px, illetve a napló területe változott.
+
+**Megfigyelés.** A javítás egyik kapufutásában a `worst_case_layout` egy mérő részfolyamata egyszer SIGSEGV-vel elhalt (Adwaita 15 px, egy eltűnt-pendrive állapot; a veremben csak a Python-értelmező keretei). Három ismételt mérés és a későbbi kapuk hibátlanok; a javítás kódja abban a folyamatban nem fut. Ha újra előjön: megállás és vizsgálat.
 
 ### T11 – a megvalósítás (2026-12-06, `258a99c`)
 
@@ -376,6 +407,8 @@ Rögzített útvonalak a kódban (a T16 egyezési tesztjének helyei): `worker.p
 4. *(T4, 4. döntés; a gazda, 2026-12-06)* A T4 4. döntése (átfedés-ellenőrzés a `worst_case_layout`-ban) a T4 pipájakor nem készült el. A T6 előtt, 2026-12-06-án pótolva (munkaterület): a látható szöveges elemek páronként nem fedhetik egymást, és a tördelő címke magassága legalább a `heightForWidth` a kapott szélességen; a valódi utat az állapotsor-váltás előzménye adja (a gazda jóváhagyta). Az `f92b396` fáján 856 levágás 350 betű–állapot párban, átfedés nélkül.
 5. *(T6; a gazda, 2026-12-06)* A munkaleírás sorrendjén kívül, a T6 előtt külön `fix:` commit (`7572210`): a módkártya felülre igazítása (`AlignTop`) a méretjavaslat magasságát adta a rétegnek, és keskeny kétoszlopos ablakban a tördelő szövegek levágódtak (a v0.6.5-ön is). A T5 → T6 → T7 → T8 → T9 sorrend nem változott.
 6. *(T11; a gazda, 2026-12-06)* A T11 terve 132 kombinációt (+22 ütközés-állapot) adott meg; mérve 128 (+18): a RAW induláskor és a Windows ISO nélkül állapotnak nincs képe, így ütközése sem lehet. A gazda elfogadta.
+7. *(T7(a); a gazda, 2026-12-06)* A munkaleírás sorrendjén kívül, a T7(a) előtt külön `fix:` commit (`bf4d521`): a futás közben megváltozott rendszerbetűt a felület nem vette át (a T3 mérése stíluslap nélküli címkén készült). A T7(a) betűváltási tesztje erre épül; a T8 rendszerbetű-váltási újraszámolása is.
+8. *(T7(b), H18; a gazda, 2026-12-06)* A `CompositorRestoresSizeTests` 1067×600-as esete (150%) a 100 px-es tartalékkal nem teljesítheti a görgetősáv nélküli elvárást; a munkaleírás szerint 125% felett a görgetősáv elfogadott. Az eset saját, görgetéses tartalékos tesztbe került (C3), a szigorú elvárás a 100%-os eseteken maradt, két új esettel.
 
 A 2. és a 3. pont a `CHANGELOG.md`-be nem kerül (a gazda döntése, 2026-12-06): a CLAUDE.md „eltérés a CHANGELOG-ba is” szabálya csak a felhasználót érintő eltérésekre vonatkozik; a belső dokumentációs eltérés csak ebbe a fájlba kerül.
 
