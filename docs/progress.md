@@ -18,8 +18,9 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 
 ### Hol tartunk (2026-12-06)
 
-- Kész: T0–T4; a T5 kódja (`f92b396`, helyben zöld, a gazda jóváhagyására vár; CI még nem futott).
-- **Következő lépés:** a gazda átnézi a T5-öt és a nyitott kérdéseit (lent, „T5 – a megvalósítás”); jóváhagyás után push és CI, utána a T6.
+- Kész: T0–T4; a T5 kódja (`f92b396`), a gazda átnézte, a nyitott kérdéseiről döntött (lent, „Jóváhagyott és dokumentált eltérések”, 2. és 3. pont).
+- **Következő lépés:** a T5 CI-futásának eredménye, utána a T6. A T5 pipáját a T6 első commitja viszi, a CI-futás azonosítójával.
+- A T6 alapvonala az `f92b396` fája: `gui_snapshot` 118 kép és a `worst_case_layout` állapotonkénti mérése (munkaterület); a T6 eltéréseit ehhez mérjük, nem a v0.6.5-höz.
 
 ### Állapot
 
@@ -258,7 +259,7 @@ A többi GUI-szöveg változatlan. A worker szövegeihez a T5 nem nyúl (A6).
 - G6: a 118 kép mindegyike eltér a v0.6.5-étől; az ok a T5: a veszélyjelző sor (R1) minden képen látszik, mellette a módleírások, a helykitöltő és az eltűnt meghajtó szövegei.
 - T5-őr: `worst_case_layout compare --per-state` a v0.6.5-tel és a jóváhagyott javaslat mérésével szemben: egyetlen állapot sem nő.
 
-**Nyitott kérdések a gazdának.**
+**A gazda kérdései és döntései (2026-12-06).** Az 1. és a 2. pont jóváhagyott eltérés (lent, „Jóváhagyott és dokumentált eltérések”, 2. és 3. pont); a 3. pont elfogadva.
 1. *(D3)* Az R11 és az R12 (`describe_privilege_failure`) szövegeinek nincs sora a `docs/MESSAGES.md`-ben (azonosító nélküli szövegek; a GUI-tábla és a `gui_text()` egyezését teszt őrzi, új sor azonosító nélkül nem vehető fel). Ezért nem került be sor.
 2. *(D1)* A mért gép (Lenovo G565) viselkedése a `docs/TESTING` EN/HU 0.6.0-s fizikai jegyzőkönyvében már szerepel („GRUB leftover on UEFI media” / „GRUB-maradvány UEFI adathordozón”); a README az általános szabályt tartja meg, és oda hivatkozik. A `docs/TESTING` nem változott (a lezárt kiadás jegyzőkönyve). A „más firmware másképp viselkedhet” fél mondat így kimaradt.
 3. A `docs/MESSAGES.md` két „Where” leírása igazítva: a `gui.confirm.windows_uefi_not_on_legacy` már nem a mért viselkedést írja le (a mérés helyére hivatkozik), a `gui.confirm.windows_bios_legacy_only` sortörés-leírása a kimaradt bekezdés miatt.
@@ -331,6 +332,8 @@ Rögzített útvonalak a kódban (a T16 egyezési tesztjének helyei): `worker.p
 ### Jóváhagyott és dokumentált eltérések a munkaleírástól
 
 1. *(H17, T6, T7(c); a gazda, 2026-12-05, a T3 alapján)* A munkaleírás szerint a worker `error` mezője az állapotsorban is megjelenik. A kód szerint az állapotsorba csak a `message` kerül, az `error` „HIBA: ” előtaggal a naplóba (`bmk_gui/operation_controller.py`, `handle_worker_line`). Az állapotsor-tesztek és a legrosszabbeset-lista ezért a worker leghosszabb `message`-szövegét mérik; az `error`-szövegek a naplóban maradnak (a napló görget, az elrendezést nem befolyásolja). A G12 a worker minden szövegét változatlanul őrzi.
+2. *(T5, D3; a gazda, 2026-12-06)* A munkaleírás szerint a `docs/MESSAGES.md` az R11 és az R12 sorát is megkapja. Az R11 és az R12 a `describe_privilege_failure` szövegei, azonosítójuk (`gui.…`) nincs; a `docs/MESSAGES.md` GUI-táblája azonosítónként sorol fel, és a táblát a `gui_text()` azonosítóival teszt (`test_target_state`) egyezteti. Ezért a két szöveghez nem kerül sor a `docs/MESSAGES.md`-be; a szövegek a kódban (`bmk_gui/texts.py`) és a jóváhagyott szövegtáblában (fent, „T5 – a K-T5 döntései és a jóváhagyott szövegek”) vannak.
+3. *(T5, D1; a gazda, 2026-12-06)* A munkaleírás szerint a README „Important”/„Fontos” sorának mért gépre vonatkozó mondata a `docs/TESTING` EN/HU-ba kerül. A mért gép viselkedése a `docs/TESTING` EN/HU 0.6.0-s fizikai jegyzőkönyvében már szerepel, és egy lezárt kiadás jegyzőkönyvét nem írjuk át; ezért a `docs/TESTING` EN/HU nem változik. A README EN/HU az általános szabályt tartja meg, és erre a jegyzőkönyvre hivatkozik; a „más firmware másképp viselkedhet” fél mondat kimarad.
 
 ### Fizikai és kézi tesztek (a gazda végzi, eldobható adathordozón; csak az ő visszajelzése alapján pipálva)
 
