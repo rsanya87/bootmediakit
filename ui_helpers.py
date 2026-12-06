@@ -141,9 +141,11 @@ def clamp_minimum_size(minimum: tuple[int, int], available: tuple[int, int]) -> 
 # panels (measured on GNOME 51.1 and on KDE Plasma). Measured on the
 # maintainer's KDE Plasma: KWin's configure_bounds keep 58 logical px free
 # (panel and title bar), sent only at start-up; 60 px covers that and GNOME's
-# top bar (about 32 px in the maintainer's log). Still an estimate for other
-# desktops and panel sizes (docs/TESTING.md).
-WAYLAND_PANEL_RESERVE = 60
+# top bar (about 32 px in the maintainer's log). Raised to 100 px (E1,
+# maintainer decision, T7(b)): room for a taller panel than the measured one;
+# the maintainer reads the KDE panel height in R0. Still an estimate for
+# other desktops and panel sizes (docs/TESTING.md).
+WAYLAND_PANEL_RESERVE = 100
 
 
 def usable_work_area(

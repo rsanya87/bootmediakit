@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- GUI: on Wayland, where the desktop does not tell the program the size of its panels, the window keeps 100 logical pixels of the screen height free instead of 60, to leave room for a taller panel than the one measured. On a 1366x768 screen at 100 % this leaves 668 pixels. Above 125 % scaling (for example 1600x900 at 150 %) the remaining height can be less than the window needs; the page then scrolls vertically, which is accepted above 125 %.
 - GUI: the process log is always at least four lines tall in the current font (it was a fixed 56 px, 44 px in the compact layout), in every layout, and follows a font change. The log, not the cards, takes the spare height of a taller window.
 - Fix: when the system font changed while the program was running, the interface did not take it over: below the window's style sheet the texts, fields, buttons and the log kept the old font until a restart (the window's own font did change). The window now applies the appearance again through its only path when the application font changes, so every widget gets the new font in every theme; a theme switch afterwards keeps it.
 - GUI: when the selected image is stored on the selected target drive, the program says so in the status line and does not offer the write, before asking for the password: the write would erase the image. Copy it elsewhere and select it from there. Only a certain case blocks; when the program cannot tell, the worker's own check decides as before.

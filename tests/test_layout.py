@@ -116,6 +116,41 @@ DEVICE_NOTICES = ("lost", "lost_no_id", "reselected")
 LONG_DEVICE_LABEL = "Very Long Vendor Model Name USB 3.2 Flash Drive, 14.5 GiB"
 
 
+def overlapping_or_clipped_texts(root):
+    """The measuring tool's text check (worst_case_layout text_layout_issues),
+    in the tests: visible text elements (QLabel with text, buttons, line
+    edits, combo boxes, plain text edits) that overlap in window coordinates
+    (a pair where one is the other's ancestor is not checked), and
+    word-wrapping labels shorter than their height for their width."""
+    from PySide6.QtWidgets import QAbstractButton, QComboBox, QLineEdit, QPlainTextEdit
+
+    def is_text(widget):
+        if isinstance(widget, QLabel):
+            return bool(widget.text())
+        return isinstance(widget, (QAbstractButton, QLineEdit, QComboBox, QPlainTextEdit))
+
+    items = []
+    for kind in (QLabel, QAbstractButton, QLineEdit, QComboBox, QPlainTextEdit):
+        for widget in root.findChildren(kind):
+            if not widget.isVisible() or widget.width() <= 0 or widget.height() <= 0 or not is_text(widget):
+                continue
+            if any(widget is other for other, _rect in items):
+                continue
+            items.append((widget, QRect(widget.mapTo(root, widget.rect().topLeft()), widget.size())))
+    issues = []
+    for index, (first, first_rect) in enumerate(items):
+        for second, second_rect in items[index + 1:]:
+            if first.isAncestorOf(second) or second.isAncestorOf(first):
+                continue
+            if first_rect.intersects(second_rect):
+                issues.append(f"átfedés: {first.objectName() or type(first).__name__} <-> "
+                              f"{second.objectName() or type(second).__name__}")
+    for widget, _rect in items:
+        if isinstance(widget, QLabel) and widget.wordWrap() and widget.heightForWidth(widget.width()) > widget.height():
+            issues.append(f"levágva: {widget.objectName() or type(widget).__name__}: {widget.text()[:40]!r}")
+    return sorted(issues)
+
+
 def apply_device_notice(window, notice):
     """Show a target-selection notice without any device (the combo stays
     empty, so its placeholder is shown as well)."""
@@ -1398,6 +1433,21 @@ class WaylandScaleChangeTests(LayoutTestCase):
                         mapped = QRect(button.mapTo(viewport, QPoint(0, 0)), button.size())
                         self.assertTrue(viewport.rect().contains(mapped), msg=f"{button.text()} {context}")
 
+    def test_the_reserve_on_a_1366x768_wayland_output(self):
+        # T7(b), E1: 1366x768 at 100 % on Wayland (no work area reported):
+        # 100 px stay free, 668 px remain; the window and its minimum fit.
+        for family in TESTED_FONT_FAMILIES:
+            with self.subTest(font=family):
+                window = self.screen_window((0, 0, 1366, 768), wayland=True, family=family)
+                self.assertEqual(window.available_area(), (0, 0, 1366, 668))
+                self.assertTrue(QRect(0, 0, 1366, 668).contains(window.frameGeometry()),
+                                msg=f"{window.frameGeometry()} {self.font_context()}")
+                self.assertLessEqual(window.minimumHeight(), 668, msg=self.font_context())
+                self.assertLessEqual(window.minimumWidth(), 1366, msg=self.font_context())
+                # X11 reports the panels itself: the whole available area is used.
+                x11 = self.screen_window((0, 0, 1366, 768), wayland=False, family=family)
+                self.assertEqual(x11.available_area(), (0, 0, 1366, 768))
+
     def test_restart_at_the_new_scale_uses_the_same_area(self):
         window = self.screen_window((0, 0, 1020, 576), wayland=True)
         self.assertEqual(window.available_area(), (0, 0, 1020, 576 - ui_helpers.WAYLAND_PANEL_RESERVE))
@@ -1436,7 +1486,13 @@ class CompositorRestoresSizeTests(LayoutTestCase):
     our code (window.resize), after the real screen signals."""
 
     START = (0, 0, 2560, 1440)
-    TARGETS = ((0, 0, 1280, 720), (0, 0, 1067, 600))
+    # 100 % outputs: strict (no page scroll bar, every button in view), with
+    # the Wayland reserve (T7(b), E1: 100 px). 1280x800 and 1366x768 are the
+    # frame's screens (N2); 1280x720 is the maintainer's measured case.
+    TARGETS = ((0, 0, 1280, 720), (0, 0, 1280, 800), (0, 0, 1366, 768))
+    # 1600x900 at 150 %: above 125 % the page may scroll (C3; the work
+    # description, section 1); its own test below.
+    SCALED_TARGET = (0, 0, 1067, 600)
 
     def setUp(self):
         self.program_resizes = []
@@ -1495,6 +1551,38 @@ class CompositorRestoresSizeTests(LayoutTestCase):
                             self.assertTrue(viewport.rect().contains(mapped), msg=f"{button.text()} {context}")
                     window.close()
 
+    def test_above_125_percent_the_page_scrolls_as_the_fallback(self):
+        """1600x900 at 150 % (1067x600 logical, 500 px left with the Wayland
+        reserve): the scrolling fallback of C3, accepted above 125 % (the
+        work description, section 1). The page may scroll vertically; never
+        horizontally; no text is cut or overlaps (the measuring tool's text
+        check); the window stays inside the work area; Start and Cancel are
+        in view after scrolling to them."""
+        target = self.SCALED_TARGET
+        for family in TESTED_FONT_FAMILIES:
+            with self.subTest(font=family):
+                window = self.changed_window(target, family=family)
+                self.assertGreater(self.old_size[1], target[3])
+                self.compositor_sends(window, self.old_size)
+                self.assert_inside(window, self.usable(target))
+                self.assertEqual(len(self.program_resizes), 1)
+                for state in UI_STATES:
+                    apply_ui_state(window, state)
+                    window.update_layout_profile()
+                    self.pump()
+                    context = f"{state} {self.font_context()}"
+                    self.assert_inside(window, self.usable(target))
+                    self.assertFalse(window.scroll_area.horizontalScrollBar().isVisible(), msg=context)
+                    self.assertEqual(cut_off_texts(window), [], msg=context)
+                    self.assertEqual(overlapping_or_clipped_texts(window), [], msg=context)
+                    viewport = window.scroll_area.viewport()
+                    for button in (window.start_button, window.cancel_button):
+                        window.scroll_area.ensureWidgetVisible(button, 0, 0)
+                        self.pump()
+                        mapped = QRect(button.mapTo(viewport, QPoint(0, 0)), button.size())
+                        self.assertTrue(viewport.rect().contains(mapped), msg=f"{button.text()} {context}")
+                window.close()
+
     def test_at_most_two_corrections_per_change(self):
         target = self.TARGETS[0]
         window = self.changed_window(target)
@@ -1508,7 +1596,7 @@ class CompositorRestoresSizeTests(LayoutTestCase):
     def test_late_resize_within_the_limit(self):
         from PySide6.QtTest import QTest
 
-        target = self.TARGETS[1]
+        target = self.SCALED_TARGET
         window = self.changed_window(target)
         QTest.qWait(300)
         self.compositor_sends(window, self.old_size)
@@ -1532,7 +1620,7 @@ class CompositorRestoresSizeTests(LayoutTestCase):
         from PySide6.QtTest import QTest
 
         with patch.object(gui, "COMPOSITOR_RESIZE_GUARD_MS", 100):
-            for target in self.TARGETS:
+            for target in self.TARGETS + (self.SCALED_TARGET,):
                 with self.subTest(target=target):
                     window = self.changed_window(target)
                     fitted = window.size().toTuple()
@@ -1572,7 +1660,8 @@ class UsableWorkAreaTests(unittest.TestCase):
     def test_usable_work_area(self):
         usable = ui_helpers.usable_work_area
         reserve = ui_helpers.WAYLAND_PANEL_RESERVE
-        self.assertEqual(reserve, 60)
+        # E1 (T7(b)): 100 px, was 60 (H18: the old value is obsolete).
+        self.assertEqual(reserve, 100)
         cases = [
             # (geometry, available, wayland) -> expected
             (((0, 0, 1020, 576), (0, 0, 1020, 576), True), (0, 0, 1020, 576 - reserve)),  # GNOME 133 %
