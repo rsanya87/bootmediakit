@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Docs: `docs/progress.md` records the start size of 812×605 instead of the narrowest width at which the worst case fits the test frame (688×639) as an approved deviation: at 688 px the reserve was 13 px and the drive's detail line was shortened; 812×605 gives the height of the approved 850 px variant 38 px narrower.
 - GUI: the window starts in two columns at a fixed size measured from the worst case (the most text the window can show at once) with a 15 px system font: 812×605 logical pixels, or the minimum window size where that is larger. It fits a 1280×800 or 1366×768 screen at 100 % with the panel and the title bar; a smaller work area makes it smaller. It used to start in one column on tall screens and 960 px wide on shorter ones. The layout tests now also run with Adwaita Sans 15 px (a test-only font, `fonts-adwaita-sans` in CI).
 - GUI: on Wayland, where the desktop does not tell the program the size of its panels, the window keeps 100 logical pixels of the screen height free instead of 60, to leave room for a taller panel than the one measured. On a 1366x768 screen at 100 % this leaves 668 pixels. Above 125 % scaling (for example 1600x900 at 150 %) the remaining height can be less than the window needs; the page then scrolls vertically, which is accepted above 125 %.
 - GUI: the process log is always at least four lines tall in the current font (it was a fixed 56 px, 44 px in the compact layout), in every layout, and follows a font change. The log, not the cards, takes the spare height of a taller window.
