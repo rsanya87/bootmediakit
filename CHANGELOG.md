@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- GUI: the interface's own texts are revised and shorter: the warning line, the mode descriptions, the lost-drive notice, the image field placeholder, the status line when the worker does not start, the confirmations and the error dialogs. The final confirmation no longer lists the disk sequence and by-id lines (the target identity check before writing is unchanged), and no text names a measured computer. The measured heights of the main window states do not grow. The rewritten texts use `tr()`; the worker's texts are unchanged. `docs/MESSAGES.md` follows the new texts; `README.md`/`README.hu.md` keep the general Legacy BIOS rule and point to `docs/TESTING.md` for the one measured computer.
+
 ## 0.6.5 — 2026-12-05
 
 0.6.5 is a maintenance release. The graphical interface's code is split by responsibility into the `bmk_gui` package with no change in behaviour, and one deliberate safety fix: while a write runs, the Start button can no longer become active again and the Diagnostics button is disabled. The writers, the worker, the root wrapper, the polkit action and the writer fingerprint golden files are unchanged. The interface was checked physically on KDE Plasma, GNOME, Xfce, LXQt, MATE and Cinnamon. The split of the privileged worker moved to 0.7.0, where it is planned together with the installation manifest and the privilege contract.

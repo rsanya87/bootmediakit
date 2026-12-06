@@ -303,8 +303,7 @@ class MainWindow(QMainWindow):
         warning_icon = QLabel("⚠")
         warning_icon.setObjectName("warningIcon")
         warning_text = QLabel(
-            "A kiválasztott USB-meghajtó teljes tartalma törlődik. "
-            "A művelet előtt ellenőrizd a meghajtó típusát és kapacitását."
+            tr("A kiválasztott meghajtó minden adata törlődik; írás előtt ellenőrizd a típusát és a méretét.")
         )
         warning_text.setWordWrap(True)
         warning_layout.addWidget(warning_icon)
@@ -330,7 +329,7 @@ class MainWindow(QMainWindow):
         image_layout.addWidget(image_label)
         image_row = QHBoxLayout()
         self.iso_edit = QLineEdit()
-        self.iso_edit.setPlaceholderText("Válassz ISO / IMG / BIN fájlt…")
+        self.iso_edit.setPlaceholderText(tr("Válassz ISO, IMG, BIN vagy RAW fájlt…"))
         self.iso_edit.setClearButtonEnabled(True)
         self.iso_edit.setAccessibleName(tr("Forrás lemezkép"))
         self.iso_edit.setMinimumHeight(32)
@@ -507,8 +506,10 @@ class MainWindow(QMainWindow):
         hint_row.addWidget(self.grub_hint, 1)
         mode_layout.addLayout(hint_row)
         self.boot_mode_note = QLabel(
-            "A Legacy BIOS mód régebbi gépekhez készült. Az újabb Windows telepítők "
-            "a hardverkövetelményeik miatt régi gépen megtagadhatják a telepítést."
+            tr(
+                "A Legacy BIOS mód régebbi gépekhez való; az újabb Windows telepítők "
+                "régi gépen megtagadhatják a telepítést."
+            )
         )
         self.boot_mode_note.setObjectName("muted")
         self.boot_mode_note.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
@@ -518,8 +519,10 @@ class MainWindow(QMainWindow):
         mode_layout.addWidget(self.boot_mode_note)
         self.apply_grub_availability()
         self.mode_description = QLabel(
-            "ISOHybrid Linux- és egyéb lemezképekhez. A teljes lemezkép közvetlenül "
-            "az USB-re kerül; minden meglévő adat felülíródik."
+            tr(
+                "ISOHybrid Linux- és egyéb lemezképekhez: a lemezkép változatlanul a pendrive-ra kerül, "
+                "a meglévő adatok elvesznek."
+            )
         )
         self.mode_description.setObjectName("muted")
         self.mode_description.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
@@ -1303,8 +1306,10 @@ class MainWindow(QMainWindow):
     def update_raw_description(self) -> None:
         """RAW mode text; the 32-bit UEFI hint is shown under the image."""
         self.mode_description.setText(
-            "ISOHybrid Linux- és egyéb lemezképekhez. A teljes lemezkép közvetlenül "
-            "az USB-re kerül; minden meglévő adat felülíródik. Opcionális visszaolvasás ellenőrzi a kiírást."
+            tr(
+                "ISOHybrid Linux- és egyéb lemezképekhez: a lemezkép változatlanul a pendrive-ra kerül, "
+                "a meglévő adatok elvesznek."
+            )
         )
         self.update_image_warning()
 
@@ -1334,13 +1339,12 @@ class MainWindow(QMainWindow):
             )
         elif self.selected_boot_mode() == "bios":
             self.mode_description.setText(
-                "Windows Legacy BIOS: MBR, egy aktív NTFS partíció, GRUB láncbetöltő a /grub "
-                "könyvtárban. Legacy BIOS / CSM indításhoz; UEFI-s géphez az UEFI (GPT) mód kell."
+                tr("Legacy BIOS / CSM indításhoz: MBR, NTFS, GRUB. UEFI-s géphez az UEFI (GPT) mód való.")
             )
         else:
-            text = (
-                "Windows x64 UEFI: nagy NTFS adatpartíció és BMK_EFI UEFI:NTFS segédpartíció. "
-                "A nagy install.esd / install.wim fájlok változatlanul másolódnak."
+            text = tr(
+                "64 bites UEFI-s gépekhez: GPT, NTFS adatpartíció és UEFI:NTFS segédpartíció; "
+                "a nagy install.wim/.esd is változatlanul másolódik."
             )
             if self.installer_state() == INSTALLER_UNKNOWN:
                 text += " " + texts.gui_text("gui.mode.windows_unverified")
@@ -1366,10 +1370,10 @@ class MainWindow(QMainWindow):
     def start_operation(self) -> None:
         image = Path(self.iso_edit.text().strip()).expanduser()
         if not image.is_file():
-            QMessageBox.warning(self, "Hiányzó lemezkép", "Válassz ki egy létező ISO / IMG / BIN fájlt.")
+            QMessageBox.warning(self, "Hiányzó lemezkép", tr("Válassz ki egy létező ISO, IMG, BIN vagy RAW fájlt."))
             return
         if image.suffix.lower() not in {".iso", ".img", ".bin", ".raw"}:
-            QMessageBox.warning(self, "Nem támogatott formátum", "Ebben a változatban ISO, IMG, BIN és RAW fájl használható.")
+            QMessageBox.warning(self, "Nem támogatott formátum", tr("Csak ISO, IMG, BIN és RAW fájl használható."))
             return
         if not self.device_controller.current_device:
             QMessageBox.warning(self, "Nincs USB-meghajtó", "Csatlakoztass és válassz ki egy USB-meghajtót.")
@@ -1448,35 +1452,28 @@ class MainWindow(QMainWindow):
         identity_text = (
             f"Modell: {device.get('model') or 'ismeretlen'}\n"
             f"Sorozatszám/WWN: {device.get('serial') or device.get('wwn') or 'nincs'}\n"
-            f"Disk sequence: {device.get('diskseq') or 'nincs'}\n"
-            f"By-id: {device.get('by_id') or 'nincs'}\n"
             f"Kapacitás: {devices.human_size(device['size'])}\n"
             f"Eszköz: {device['path']}"
         )
-        details = (
-            f"Forrás: {image} ({devices.human_size(image_size)})\n\n"
-            f"Cél fizikai meghajtó:\n{identity_text}\n\n"
-            f"Partíciók és kötetek:\n{partition_text}\n\n"
-            "A célmeghajtó MINDEN partíciója, fájlrendszere és adata törlődni fog."
+        details = tr(
+            "Forrás: {image} ({size})\n\n"
+            "Célmeghajtó:\n{identity}\n\n"
+            "Partíciók és kötetek:\n{partitions}\n\n"
+            "A célmeghajtón MINDEN partíció és adat törlődik."
+        ).format(
+            image=image, size=devices.human_size(image_size), identity=identity_text, partitions=partition_text
         )
         if mounts:
             details += "\n\nCsatolt útvonalak, amelyeket leválasztunk:\n" + "\n".join(mounts)
         if worker_mode == "windows":
-            details += (
-                "\n\nÍrási mód: Windows telepítő, indítási mód: UEFI (GPT).\n"
-                "A Windows mód GPT-t hoz létre: nagy NTFS telepítőpartíció és "
-                "1 MiB BMK_EFI FAT UEFI:NTFS segédpartíció. A Windows ISO eredeti fájljai másolódnak."
-            )
+            details += "\n\n" + tr("Írási mód: Windows telepítő, indítási mód: UEFI (GPT).")
             details += "\n\n" + texts.gui_text("gui.confirm.windows_uefi_not_on_legacy")
         elif worker_mode == "windows-bios" and uefi_block:
             details += "\n\n" + texts.gui_text("gui.confirm.windows_bios_legacy_only")
         elif worker_mode == "windows-bios":
-            details += (
-                "\n\nÍrási mód: Windows telepítő, indítási mód: Legacy BIOS (MBR).\n"
-                "MBR-t hoz létre egy aktív NTFS partícióval, és a GRUB láncbetöltőt a pendrive "
-                "/grub könyvtárába telepíti. A Windows ISO eredeti fájljai másolódnak.\n\n"
-                "FIGYELEM: ez a pendrive Legacy BIOS / CSM indításhoz készül. UEFI módban csak "
-                "NTFS-t olvasó firmware-en indulhat, erre ne számíts: UEFI-s géphez az "
+            details += "\n\n" + tr(
+                "Írási mód: Windows telepítő, indítási mód: Legacy BIOS (MBR).\n\n"
+                "FIGYELEM: ez a pendrive Legacy BIOS / CSM indításhoz készül; UEFI-s géphez az "
                 "UEFI (GPT) indítási módot használd."
             )
         if not self.confirm(
@@ -1489,10 +1486,16 @@ class MainWindow(QMainWindow):
 
         if large_or_nonremovable:
             if not self.confirm(
-                "Második megerősítés – nagy vagy nem-removable meghajtó",
-                f"Ez egy {devices.human_size(device['size'])} méretű vagy nem-removable USB-eszköz.\n\n"
-                f"Valóban ezt a teljes fizikai meghajtót akarod törölni?\n\n{device['path']} — "
-                f"{device.get('model') or 'ismeretlen modell'}",
+                tr("Második megerősítés – nagy vagy nem eltávolítható meghajtó"),
+                tr(
+                    "Ez a {size} méretű meghajtó nagy (legalább 128 GiB), "
+                    "vagy a rendszer nem eltávolíthatóként jelenti.\n\n"
+                    "Biztosan ezt a teljes meghajtót törlöd?\n\n{path} — {model}"
+                ).format(
+                    size=devices.human_size(device["size"]),
+                    path=device["path"],
+                    model=device.get("model") or "ismeretlen modell",
+                ),
                 texts.gui_text("gui.button.erase_this_drive"),
                 texts.gui_text("gui.button.cancel"),
             ):

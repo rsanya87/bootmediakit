@@ -668,7 +668,11 @@ class BootModeSelectorTests(unittest.TestCase):
         details = warning.call_args_list[0].args[1]
         self.assertIn("indítási mód: Legacy BIOS (MBR)", details)
         self.assertIn("Legacy BIOS / CSM indításhoz készül", details)
-        self.assertIn("csak NTFS-t olvasó firmware-en indulhat", details)
+        # The GUI text revision (K-T5) keeps the warning in one sentence and
+        # drops the partition description and the NTFS firmware remark.
+        self.assertIn("\n\nFIGYELEM: ez a pendrive Legacy BIOS / CSM indításhoz készül; UEFI-s géphez az "
+                      "UEFI (GPT) indítási módot használd.", details)
+        self.assertNotIn("MBR-t hoz létre", details)
         self.assertIn("UEFI (GPT) indítási módot használd", details)
         self.assertNotIn("UEFI módban NEM", details)
 
@@ -871,12 +875,12 @@ class ConfirmationTextByStateTests(unittest.TestCase):
         self.assertEqual(cancel, texts.gui_text("gui.cancel.confirm_before_start"))
         self.assertEqual(close, texts.gui_text("gui.close.before_start"))
         for text in (cancel, close):
-            self.assertIn("a pendrive írása még nem kezdődött el", text)
+            self.assertIn("az írás nem kezdődött el", text)
             # Certain only for the Mégse of the authentication dialog.
             self.assertIn("Mégse gombjával a művelet nem indul el, és a lemezhez nem nyúlunk", text)
             # The cancel itself: expected, not promised (worker reader thread).
             self.assertIn("várhatóan a lemez módosítása előtt", text)
-            self.assertIn("nem garantáljuk szigorúan", text)
+            self.assertIn("ez nem garantált", text)
             self.assertNotIn("azonnal", text)
         self.assertTrue(close.endswith("Megszakítod és bezárod?"))
         self.assertTrue(cancel.endswith("Biztosan megszakítod?"))

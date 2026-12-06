@@ -37,12 +37,12 @@ def gui_text(msg_id: str) -> str:
         ),
         "gui.device.choose": tr("Válassz céleszközt"),
         "gui.device.lost": tr(
-            "A kiválasztott pendrive ({device}) eltűnt. Az írás le van tiltva; válassz céleszközt a listából. "
-            "Ha ugyanezt a pendrive-ot csatlakoztatod újra, a program visszaválasztja, ha egyértelműen felismeri."
+            "A kiválasztott pendrive ({device}) eltűnt; válassz céleszközt. "
+            "Ha újra csatlakoztatod, a program visszaválasztja, ha egyértelműen felismeri."
         ),
         "gui.device.lost_no_id": tr(
-            "A kiválasztott pendrive ({device}) eltűnt. Az írás le van tiltva; válassz céleszközt a listából. "
-            "A program ezt a pendrive-ot nem ismeri fel biztosan, ezért nem választja vissza."
+            "A kiválasztott pendrive ({device}) eltűnt; válassz céleszközt. "
+            "A program nem ismeri fel biztosan, ezért nem választja vissza."
         ),
         "gui.device.lost_status": tr("A kiválasztott pendrive eltűnt; válassz céleszközt."),
         "gui.device.reselected": tr("A korábbi pendrive ismét ki van választva."),
@@ -85,17 +85,17 @@ def gui_text(msg_id: str) -> str:
             "és a lemezhez nem nyúlunk."
         ),
         "gui.close.before_start": tr(
-            "A jelszókérés még folyamatban van, a pendrive írása még nem kezdődött el. "
+            "A jelszókérés még tart, az írás nem kezdődött el. "
             "A hitelesítő ablak Mégse gombjával a művelet nem indul el, és a lemezhez nem nyúlunk. "
-            "Ha itt szakítod meg, a megszakítás a hitelesítés után érvényesül, várhatóan a lemez módosítása előtt; "
-            "ezt nem garantáljuk szigorúan, a célmeghajtó részleges állapotban maradhat.\n\n"
+            "Az itteni megszakítás a hitelesítés után érvényesül, várhatóan a lemez módosítása előtt; "
+            "ez nem garantált, a célmeghajtó részleges állapotban maradhat.\n\n"
             "Megszakítod és bezárod?"
         ),
         "gui.cancel.confirm_before_start": tr(
-            "A jelszókérés még folyamatban van, a pendrive írása még nem kezdődött el. "
+            "A jelszókérés még tart, az írás nem kezdődött el. "
             "A hitelesítő ablak Mégse gombjával a művelet nem indul el, és a lemezhez nem nyúlunk. "
-            "Ha itt szakítod meg, a megszakítás a hitelesítés után érvényesül, várhatóan a lemez módosítása előtt; "
-            "ezt nem garantáljuk szigorúan, a célmeghajtó részleges állapotban maradhat.\n\n"
+            "Az itteni megszakítás a hitelesítés után érvényesül, várhatóan a lemez módosítása előtt; "
+            "ez nem garantált, a célmeghajtó részleges állapotban maradhat.\n\n"
             "Biztosan megszakítod?"
         ),
         "gui.interrupt.untouched": tr(
@@ -132,17 +132,14 @@ def gui_text(msg_id: str) -> str:
         "gui.mode.windows_not_installer_title": tr("Nem Windows-telepítő ISO"),
         "gui.mode.windows_unverified": tr("Az ISO tartalma előre nem ellenőrizhető; a program írás előtt ellenőrzi."),
         "gui.mode.windows_legacy_only": tr(
-            "MBR, aktív NTFS partíció, GRUB a /grub könyvtárban; UEFI-s gépen CSM-mel indul."
+            "MBR, NTFS, GRUB; UEFI-s gépen CSM-mel indul."
         ),
         "gui.confirm.windows_uefi_not_on_legacy": tr(
-            "Legacy BIOS (CSM) módban induló gépen ez a pendrive nem indul, mert nincs rajta BIOS-os boot-kód: "
-            "a mért gépen (Lenovo G565) néhány másodperc után, üzenet nélkül a következő indítóeszköz indult; "
-            "más firmware másképp viselkedhet. Legacy BIOS-os géphez a Legacy BIOS (MBR) mód való."
+            "Legacy BIOS (CSM) módban induló gépen ez a pendrive nem indul, mert nincs rajta BIOS-os boot-kód. "
+            "Legacy BIOS-os géphez a Legacy BIOS (MBR) mód való."
         ),
         "gui.confirm.windows_bios_legacy_only": tr(
-            "Írási mód: Windows telepítő, indítási mód: Legacy BIOS (MBR).\n"
-            "MBR-t hoz létre egy aktív NTFS partícióval, és a GRUB láncbetöltőt a pendrive "
-            "/grub könyvtárába telepíti. A Windows ISO eredeti fájljai másolódnak.\n\n"
+            "Írási mód: Windows telepítő, indítási mód: Legacy BIOS (MBR).\n\n"
             "FIGYELEM: ez a pendrive Legacy BIOS / CSM indításhoz készül. Ehhez az ISO-hoz az "
             "UEFI (GPT) mód nem használható; UEFI-s gépen a CSM (Legacy) indítást kell bekapcsolni."
         ),
@@ -175,14 +172,11 @@ def describe_privilege_failure(exit_code: int) -> tuple[str, str, str]:
                 "A rendszer nem adott jogosultságot a lemezíráshoz (pkexec kilépési kód: 127), "
                 "ezért a művelet nem indult el. A célmeghajtóhoz nem nyúltunk.\n\n"
                 "Lehetséges okok:\n"
-                "• Ebben a munkamenetben nem fut polkit hitelesítési ügynök, ezért nem jelent meg "
-                "jelszókérő ablak. A legtöbb asztali környezet indít ilyet; minimális ablakkezelő "
-                "vagy távoli munkamenet esetén külön kell elindítani.\n"
+                "• Ebben a munkamenetben nem fut polkit hitelesítési ügynök (minimális ablakkezelőnél "
+                "vagy távoli munkamenetben külön kell elindítani).\n"
                 "• A jelszó hibás volt, vagy a felhasználód nem jogosult rendszergazdai műveletre.\n"
                 "• A polkit szolgáltatás nem fut.\n\n"
-                "Mit tegyél: indítsd el a munkamenetedhez tartozó polkit hitelesítési ügynököt, vagy "
-                "jelentkezz be egy olyan grafikus munkamenetbe, amely elindítja; ellenőrizd, hogy a "
-                "felhasználód rendszergazdai jogosultságú; majd próbáld újra. "
+                "Mit tegyél: indíts polkit hitelesítési ügynököt, ellenőrizd a jogosultságodat, majd próbáld újra. "
                 "A BootMediaKit nem indít saját ügynököt, és nem használ sudo-t."
             ),
         )
@@ -190,7 +184,7 @@ def describe_privilege_failure(exit_code: int) -> tuple[str, str, str]:
         tr("A jogosultságkérés vagy a worker indítása nem sikerült."),
         tr("A művelet nem indult el"),
         tr(
-            "A rendszergazdai jogosultságkérés megszakadt/megtagadásra került, "
-            "vagy a biztonságos worker nem indult el. A célmeghajtóhoz nem nyúltunk."
+            "A jogosultságkérést megszakították vagy elutasították, vagy a worker nem indult el. "
+            "A célmeghajtóhoz nem nyúltunk."
         ),
     )

@@ -377,7 +377,7 @@ class OperationCharacterizationTests(OperationHarness):
         proc = self.children[-1]
         before, after = self.late(proc, lambda: proc.errorOccurred.emit(QProcess.ProcessError.FailedToStart))
         self.assertEqual(before["status"], "A művelet biztonságosan megszakítva.")
-        self.assertEqual(after["status"], "A privilegizált háttérfolyamat nem indult el; a céllemezt nem módosítottam.")
+        self.assertEqual(after["status"], "A háttérfolyamat nem indult el; a célmeghajtóhoz nem nyúltunk.")
         self.assertEqual(after["last"], "modified")
 
     def test_operation_finished_twice(self):
@@ -435,7 +435,7 @@ class OperationCharacterizationTests(OperationHarness):
         self.spin_until(self.finished, "process = None")
         self.spin_queue()
         self.assertEqual(self.window.status_label.text(),
-                         "A privilegizált háttérfolyamat nem indult el; a céllemezt nem módosítottam.")
+                         "A háttérfolyamat nem indult el; a célmeghajtóhoz nem nyúltunk.")
         self.assertEqual(self.refreshes, [])
         self.assertEqual(operation(self.window)._last_target_state, "")
         self.assertTrue(self.window.isVisible())

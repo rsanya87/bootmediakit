@@ -17,7 +17,7 @@ Copyright (C) 2026 rsanya87
 - Biztonságos megszakítási kérés a GUI-ból; a worker írási egységek között áll le, nem kényszerített folyamatkilövéssel.
 - A forrás és a cél fizikai meghajtójának ütközésvizsgálata; a cél meghajtóazonosságának ismételt ellenőrzése közvetlenül a törlés előtt.
 - A rendszer- és swap-meghajtók védelme, valamint LUKS/LVM/RAID/swap kötetek elutasítása.
-- Partíciók és címkék részletes megjelenítése a megerősítés előtt; dupla megerősítés nagy vagy nem-removable USB-meghajtóknál.
+- Partíciók és címkék részletes megjelenítése a megerősítés előtt; dupla megerősítés nagy vagy nem eltávolítható USB-meghajtóknál.
 
 
 - Reszponzív PySide6 felület, amely a rendszer betűtípusát és a Qt saját nagy DPI-s méretezését használja: magas képernyőn egy oszlop, alacsonyon két oszlop tömörebb térközökkel. A legkisebb ablakméret 880×550 logikai képpont (XFCE alatt elfér 1024×640 logikai képponton – ennyi egy 1280×800-as kijelző 125%-on – ablakkerettel és panellel, KDE Plasma alatt 1280×720-on 125%-on; valódi laptopkijelzőn nincs ellenőrizve); ekkora vagy nagyobb ablakban a felületen nincs görgetősáv, csak a napló görgethető a saját dobozában. Ennél kisebb méretnél (például nagyon nagy rendszer-betűméretnél) a felület görgethető, de egyetlen vezérlő sem tűnik el. Ezt offscreen tesztek ellenőrzik két betűtípussal. Valódi asztali környezetben KDE Plasma alatt (Wayland, CachyOS), virtuális gépben GNOME (Wayland), XFCE, Cinnamon és MATE (X11), valamint LXQt alatt ellenőriztük (lásd [docs/history/0.4.0.md](docs/history/0.4.0.md) és [docs/TESTING.hu.md](docs/TESTING.hu.md)).
@@ -55,7 +55,7 @@ A tiszta UEFI:NTFS segédképet a telepítő a Rufus hivatalos GitHub-forrásáb
 
 A Windows ISO fájljai eredeti formában kerülnek az NTFS partícióra. Így a FAT32 4 GiB-os fájlkorlátja nem érvényesül, és az ESD/WIM képfájlt sem kell módosítani. CachyOS-on a program először a Linux kernel NTFS3 driverét használja; ha az nem érhető el vagy nem tudja csatolni a kötetet, az ntfs-3g a kompatibilitási tartalék. A fájlok kiírása után csak a cél USB fájlrendszerét szinkronizálja. Kikapcsolt SHA-256 módban először kernel-assisted `copy_file_range`, majd szükség esetén `sendfile` másolást próbál használni. Csak akkor vált a biztonságos streamelt másolásra, ha egyik gyors útvonal sem támogatott. A teljes SHA-256 visszaolvasás a teljes adatmennyiséget újra elolvassa, ezért lassabb USB 2.0 pendrive-oknál jelentős időt adhat hozzá; emiatt alapértelmezésben kikapcsolt, de opcionálisan kérhető.
 
-**Fontos:** a Windows UEFI (GPT) módban készült pendrive csak UEFI módban indul; az a gép, amely Legacy BIOS/CSM módban indítja, nem indul róla. Az UEFI mód törli a pendrive első szektorának BIOS-os boot-kód területét, azt is, amit egy korábbi Legacy-írás ott hagyott. Az egyetlen mért gépen (Lenovo G565, BIOS mód, 2026-11-29) a gép néhány másodpercig várt, üzenet nélkül, majd a belső lemezéről indult; más firmware másképp viselkedhet (például megállhat vagy újraindulhat). Legacy BIOS-os géphez a Legacy BIOS (MBR) mód való.
+**Fontos:** a Windows UEFI (GPT) módban készült pendrive csak UEFI módban indul; az a gép, amely Legacy BIOS/CSM módban indítja, nem indul róla. Az UEFI mód törli a pendrive első szektorának BIOS-os boot-kód területét, azt is, amit egy korábbi Legacy-írás ott hagyott. Legacy BIOS-os géphez a Legacy BIOS (MBR) mód való. Egy mért gép viselkedése: [docs/TESTING.hu.md](docs/TESTING.hu.md#a-060-megerősített-fizikai-ellenőrzése) (GRUB-maradvány UEFI adathordozón).
 
 ### Secure Boot
 

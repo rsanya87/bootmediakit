@@ -29,6 +29,7 @@ from PySide6.QtWidgets import QComboBox, QLabel, QLineEdit, QMessageBox, QProgre
 
 import diagnostics
 from bmk_gui import texts, widgets
+from theme import tr
 from ui_helpers import format_elapsed_time
 
 PRIVILEGED_WRAPPER = Path("/usr/libexec/bootmediakit/bootmediakit-worker")
@@ -175,9 +176,10 @@ class OperationController(QObject):
         if not PRIVILEGED_WRAPPER.is_file():
             QMessageBox.critical(
                 self.host,
-                "Hiányzó biztonságos worker",
-                f"Nem található a telepített root wrapper:\n{PRIVILEGED_WRAPPER}\n\n"
-                "Telepítsd újra a BootMediaKit biztonsági kiadását.",
+                tr("Hiányzó worker-indító"),
+                tr("Nem található a telepített worker-indító:\n{path}\n\nTelepítsd újra a BootMediaKitet.").format(
+                    path=PRIVILEGED_WRAPPER
+                ),
             )
             return
         if not shutil.which("pkexec"):
@@ -389,7 +391,7 @@ class OperationController(QObject):
         if error == QProcess.ProcessError.FailedToStart:
             self.stop_operation_clock()
             self.host.set_busy(False)
-            self.status_label.setText("A privilegizált háttérfolyamat nem indult el; a céllemezt nem módosítottam.")
+            self.status_label.setText(tr("A háttérfolyamat nem indult el; a célmeghajtóhoz nem nyúltunk."))
             self.host.set_status_state("error")
             self.process = None
             if self._close_after_operation:

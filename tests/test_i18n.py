@@ -36,9 +36,10 @@ GUI_SOURCES = ("app.py", "theme.py", "ui_helpers.py")
 # package (T2), so moved code stays in the scanner's scope (G4).
 SCANNED_SOURCES = GUI_SOURCES + tuple(gui_package_files())
 LEGACY_FILE = TESTS / "fixtures" / "legacy_untranslated_texts.json"
-# Number of older texts without tr() when the list was made (T5).
-# The list may only shrink; a later release converts them (ROADMAP.md).
-LEGACY_LIMIT = 145
+# Number of older texts without tr(): the actual size of the list, lowered
+# by the GUI text revision (K-T5, docs/progress.md). The list may only
+# shrink; a later release converts the rest (ROADMAP.md).
+LEGACY_LIMIT = 118
 
 
 def legacy_texts():
@@ -84,7 +85,16 @@ class TrSourceTests(unittest.TestCase):
         for text in ("Rendszer / Automatikus", "Megjelenés váltása", "A hitelesítés nem sikerült",
                      "Állapot: készen áll", "Forrás lemezkép",
                      # Fallback of describe_privilege_failure (review finding).
-                     "A jogosultságkérés vagy a worker indítása nem sikerült.", "A művelet nem indult el"):
+                     "A jogosultságkérés vagy a worker indítása nem sikerült.", "A művelet nem indult el",
+                     # Texts rewritten by the GUI text revision (K-T5) are translatable.
+                     "A kiválasztott meghajtó minden adata törlődik; írás előtt ellenőrizd a típusát és a méretét.",
+                     "Válassz ISO, IMG, BIN vagy RAW fájlt…",
+                     "Legacy BIOS / CSM indításhoz: MBR, NTFS, GRUB. UEFI-s géphez az UEFI (GPT) mód való.",
+                     "Csak ISO, IMG, BIN és RAW fájl használható.",
+                     "Hiányzó worker-indító",
+                     "A háttérfolyamat nem indult el; a célmeghajtóhoz nem nyúltunk.",
+                     "Írási mód: Windows telepítő, indítási mód: UEFI (GPT).",
+                     "Második megerősítés – nagy vagy nem eltávolítható meghajtó"):
             with self.subTest(text=text):
                 self.assertIs(literals.get(text), True)
 
