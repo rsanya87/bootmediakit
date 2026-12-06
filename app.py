@@ -538,9 +538,12 @@ class MainWindow(QMainWindow):
         verify_row.addWidget(self.verify_checkbox.label, 1)
         mode_layout.addLayout(verify_row)
         # In the two-column layout this card shares its row with the
-        # progress card and gets its height; the contents stay at the top
-        # instead of spreading the buttons and texts apart.
-        mode_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+        # progress card and gets its height; the stretch keeps the contents
+        # at the top instead of spreading the buttons and texts apart. Not
+        # an AlignTop layout: that gives the contents only the size hint's
+        # height, and the wrapped texts were cut in narrow two-column
+        # windows (docs/progress.md, the fix before T6).
+        mode_layout.addStretch(1)
         self.mode_card = mode_card
         self.update_boot_mode_controls()
         return mode_layout

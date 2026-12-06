@@ -607,6 +607,91 @@ class ResponsiveLayoutTests(LayoutTestCase):
         self.assertEqual(window.boot_mode_label.buddy(), window.boot_mode_combo)
 
 
+def clipped_wrapped_labels(window):
+    """Visible word-wrapping labels shorter than their heightForWidth at the
+    width they got (the text is cut at the bottom), anywhere in the window."""
+    problems = []
+    for label in window.findChildren(QLabel):
+        if not (label.isVisible() and label.wordWrap() and label.text() and label.width() > 0):
+            continue
+        need = label.heightForWidth(label.width())
+        if label.height() < need:
+            name = label.objectName() or type(label).__name__
+            problems.append(f"{name}: {label.height()} < {need} at {label.width()} px: {label.text()[:40]!r}")
+    return problems
+
+
+class WrappedLabelHeightTests(LayoutTestCase):
+    """Every visible word-wrapping label gets the height its text needs at
+    the width it got: at narrow two-column widths, at the start size and at
+    880x550. An AlignTop card layout gave its labels only the size hint's
+    height, so they were cut in narrow two-column windows (docs/progress.md,
+    the fix before T6)."""
+
+    NARROW_BAND = (574, 673)   # measured with 15 px fonts (worst_case_layout, T6 plan)
+    FAMILIES = ("DejaVu Sans", "Noto Sans")
+
+    def make_px_window(self, family):
+        font = self.qt_app.font()
+        font.setFamily(family)
+        font.setPixelSize(15)
+        self.qt_app.setFont(font)
+        self.assertEqual(QFontInfo(font).family(), family, msg=FONT_HINT)
+        return self.make_window()
+
+    def narrow_points(self, window):
+        """Two narrow two-column widths: the narrowest one and the top of the
+        measured band; a state whose two columns start above the band (the
+        lost-drive notice) gets its narrowest width and 40 px more."""
+        window.setMinimumSize(0, 0)
+        window.apply_layout_profile("wide")
+        minimum = window.content_requirement(self.NARROW_BAND[1])[0] + 2 * window.scroll_area.frameWidth()
+        window._last_viewport = None
+        if minimum < self.NARROW_BAND[1]:
+            return [max(minimum, self.NARROW_BAND[0]), self.NARROW_BAND[1]]
+        return [minimum, minimum + 40]
+
+    def place(self, window, width):
+        """The window at this width and at the two-column need: the height the
+        program itself would accept for two columns."""
+        window.resize(width, 1400)
+        for _ in range(3):
+            QApplication.processEvents()
+        window.apply_layout_profile("wide")
+        height = window.content_requirement(window.scroll_area.maximumViewportSize().width())[1]
+        window._last_viewport = None
+        self.settle(window, width, height)
+        return height
+
+    def test_wrapped_labels_are_never_cut(self):
+        checked = 0
+        for family in self.FAMILIES:
+            for state in UI_STATES + tuple(f"raw+{notice}" for notice in ("lost", "lost_no_id")):
+                window = self.make_px_window(family)
+                start = (window.width(), window.height())
+                base, _sep, notice = state.partition("+")
+                apply_ui_state(window, base)
+                if notice:
+                    apply_device_notice(window, notice)
+                QApplication.processEvents()
+                sizes = [("induló", start), ("minimum", (gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT))]
+                for width in self.narrow_points(window):
+                    sizes.append((f"keskeny {width}", (width, None)))
+                for label, (width, height) in sizes:
+                    with self.subTest(font=family, state=state, size=label):
+                        checked += 1
+                        if height is None:
+                            height = self.place(window, width)
+                            self.assertEqual(window.layout_profile(), "wide", msg=f"{width}x{height}")
+                        else:
+                            window.setMinimumSize(0, 0)
+                            self.settle(window, width, height)
+                        self.assertEqual(clipped_wrapped_labels(window), [],
+                                         msg=f"{window.width()}x{window.height()} {window.layout_profile()} "
+                                             f"{self.font_context()}")
+        self.assertEqual(checked, 2 * 12 * 4)
+
+
 class FontAndDpiTests(unittest.TestCase):
     def test_no_fixed_application_font(self):
         source = gui_code_text()  # app.py and the bmk_gui package (T2)

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: in a narrow two-column window the texts of the Write mode card (the mode buttons and the mode descriptions) were cut off at the bottom, a bug present since v0.6.5; the card now gives every wrapped text the height it needs and still keeps its contents at the top. A test checks every wrapped label's height at narrow two-column widths, at the start size and at 880x550, with DejaVu Sans and Noto Sans.
 - GUI: the interface's own texts are revised and shorter: the warning line, the mode descriptions, the lost-drive notice, the image field placeholder, the status line when the worker does not start, the confirmations and the error dialogs. The final confirmation no longer lists the disk sequence and by-id lines (the target identity check before writing is unchanged), and no text names a measured computer. The measured heights of the main window states do not grow. The rewritten texts use `tr()`; the worker's texts are unchanged. `docs/MESSAGES.md` follows the new texts; `README.md`/`README.hu.md` keep the general Legacy BIOS rule and point to `docs/TESTING.md` for the one measured computer.
 
 ## 0.6.5 — 2026-12-05
