@@ -19,7 +19,8 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 ### Hol tartunk (2026-12-06)
 
 - Kész: T0–T6 (a T6: `7572210` és `baec5a0`, CI `47647222457` zöld).
-- **Folyamatban: a T11** (forrás/cél ütközés a GUI-ban, a jelszókérés előtt), előbb a terv, kód nélkül.
+- **A T11 kódja kész** (2026-12-06, `258a99c`): a forrás/cél ütközés a GUI-ban, a jelszókérés előtt; lent, „T11 – a megvalósítás”. Következik a CI; a pipa a következő tétel első docs-commitjával kerül be.
+- A T7(a) előtt: a `patch_audit` memóriavizsgálata (a T11 kapuja kétszer leállt memóriahiány miatt a G5 lépésben), kód- és repóváltozás nélkül.
 - A sorrend (a gazda, 2026-12-06): T11, utána T7(a)–(c). A munkaleírás javaslata szerint a T11 a T7 előtt jön, így a T7(c) mérése már az új tiltó szöveggel készül; ha a T11 később jönne és nőne az igény, a T7 mérését és az induló méretet újra kellene számolni.
 
 ### Állapot
@@ -40,7 +41,7 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 - [ ] T8. A dinamikus minimum *(a gazda, 2026-12-05, a T4 alapján: (1) az induló méret és a minimum a robusztus szabállyal, a görgetősáv szélességével számolva; teszt: az igény méretű ablakon a görgetősáv akkor sem ragad be, ha előtte kisebb méreten vagy hosszabb állapotnál megjelent; (2) az induló méret és a minimum független az előzményektől; teszt: legalább két különböző állapotsorrend után ugyanaz az eredmény; (3) a CHANGELOG-sor megnevezi a v0.6.5 javított hibáját, a beragadó görgetősávot; a gazda, 2026-12-06, a T6 alapján: (4) levágás-kapu: a `worst_case_layout` szövegellenőrzése (átfedés, levágott tördelt szöveg) a dinamikus minimumon és fölötte, valamint a görgetős tartalékban (a munkaterület kisebb a minimumnál) 0 találat; ha a T8 ezt nem éri el, a gazda dönt (külön `fix:` tétel). A módkártya javításával (`7572210`) ez már a T8 előtt teljesül (0 találat), de a T8-ban is kötelező marad. **Nyitott kérdés a T7(c)-hez és a T8-hoz** (2026-12-06): a „minimum szélessége = ahonnan a legrosszabb eset magassága már nem csökken” szabály a T6 utáni görbén kb. 1047 px-es minimumot adna (Noto 15 px; Adwaita 15 px-en 1057, Noto 13 px-en 923, DejaVu 15 px-en 938, a robusztus igénnyel), és az „induló méret = max(rögzített induló méret, dinamikus minimum)” szabállyal ugyanekkora induló szélességet. Ez ellentmond a robusztus 688 px-es induló szélességnek és a K-A3 kb. 850 px-ének. A szabály újrafogalmazását a T7(c) terve javasolja, a gazda dönt)*
 - [ ] T9. A méret és a maximalizált állapot mentése
 - [ ] T10. A jelölőnégyzet kontrasztja
-- [ ] T11. Forrás/cél ütközés felismerése a GUI-ban, a jelszókérés előtt
+- [ ] T11. Forrás/cél ütközés felismerése a GUI-ban, a jelszókérés előtt *(megvalósítva 2026-12-06: `258a99c`, lent, „T11 – a megvalósítás”; CI még nincs. A tiltó szöveg (`gui.source.on_target`) néhány szélességen pontosan a legrosszabb eset magasságát adja, tartaléka nincs: **módosítása csak `worst_case_layout`-újraméréssel lehetséges**, a `test_layout` `test_h` tesztje is őrzi)*
 - [ ] T12. A B5 hiba és a bezáráskori lsblk-figyelmeztetés javítása
 - [ ] T13. (Opcionális) R0: rövid KDE/Wayland-próba
 - [ ] T14. GUI-szakaszkapu és GUI-fagyasztás: R1–R3, az egyetlen teljes DE-mátrix (K-T14)
@@ -139,8 +140,8 @@ Minden kapuban a bizonyító erő címkézett (INVARIANTS D6): egység/mock, off
 - A módleírás egyszerre egy: RAW induláskor és ISO-val; Windows ISO nélkül, UEFI, UEFI ellenőrizetlen telepítővel, Legacy; a Win7-, x86- és x64-betöltő-blokk; nem Windows-telepítő.
 - A GRUB-tipp a Legacy-megjegyzést helyettesíti.
 - Az állapotsor egyszerre egy szöveget mutat. Az eltűnt meghajtó jelzése és egy művelet állapotszövege nem látszhat egyszerre: művelet alatt nincs meghajtófrissítés, a jelzés idején a Start tiltott, és a jelzés saját állapotszöveget ír.
-- A T11 új szövege a T11 után kerül a listába.
-- Mérve 110 megjeleníthető kombináció (11 mód és kép × GRUB van/nincs × 5: meghajtó rendben három állapotszöveggel, valamint a két eltűnt változat a saját állapotszövegével).
+- A forrás/cél ütközés (T11) saját állapotszöveg (`gui.source.on_target`): csak képpel (a RAW induláskor és a Windows ISO nélkül állapotnak nincs képe) és rendben lévő meghajtóval jelenik meg; eltűnt meghajtónál nincs cél, így ütközés sem, művelet alatt nem jelenik meg.
+- Mérve 110 megjeleníthető kombináció (11 mód és kép × GRUB van/nincs × 5: meghajtó rendben három állapotszöveggel, valamint a két eltűnt változat a saját állapotszövegével); a T11 óta 128 (+ 9 képes mód × GRUB van/nincs az ütközés szövegével).
 
 **A korai mérés (15 px).**
 
@@ -188,6 +189,20 @@ Minden kapuban a bizonyító erő címkézett (INVARIANTS D6): egység/mock, off
 6. **T10:** előbb ellenőrizni, hogy a Fusion palettaszerepeinek módosítása (stíluslap-szabály és új fájl nélkül) eléri-e a 3:1-et a keretre és a pipára, világos és sötét témában, fókuszban is. Ha igen, az a megoldás (C4); ha nem, `QProxyStyle`. Képfájl és futásidejű fájl nem.
 7. **T9:** a mentés a `normalGeometry()`-re épül, külön nyilvántartás nélkül; ha az R0 mást mutat, javítás.
 8. **T6:** az állapotsor a többi tördelő címke mechanizmusával tördel; a `setWordWrap(True)` önmagában nem elég (mérve: az oszlop így is szélesedik).
+
+### T11 – a megvalósítás (2026-12-06, `258a99c`)
+
+**A felismerés** (`bmk_gui/devices.source_on_target`). A GUI saját lsblk-adatából (a cél és minden leszármazottja), `os.stat`-ból és a `/proc/self/mountinfo`-ból dönt, külső program és a worker importja nélkül. „A célon” csak akkor, ha a kép saját fájlrendszere biztosan a célmeghajtón van:
+- a fájl eszközszáma a lemezé, egy partícióé vagy egy rá épülő device-mapper (LUKS, LVM) rétegé; a bind csatolás is ide tartozik;
+- vagy a fájlt tartó egyetlen csatolás forrás-eszköze ilyen (btrfs, `fuseblk`).
+
+Mérve a fejlesztői gépen: ext4 és vfat esetén az `st_dev` a partícióé; btrfs-nél a fájlé és a mountinfo-bejegyzésé eltér (névtelen), ezért ott a forrás-eszköz dönt. `fuseblk` nem volt mérhető; a módszer ettől független, a teszt mindkét változatot fedi. A halmozott csatolás, a `UUID=` forrás, a hálózati fájlrendszer, az lsblk-fában ismeretlen eszköz, minden olvasási hiba és kivétel „nem eldönthető”: nem tilt, a worker `ensure_source_not_on_target` ellenőrzése dönt (a worker nem változott).
+
+**A bekötés.** Minden Start-állapotfrissítéskor (forrás- és célváltás, minden meghajtófrissítés) újraértékelődik: ütközésnél a Start gomb tiltott, az állapotsorban a tiltó szöveg („warning”), egy naplósor; ha más szöveg felülírná, visszaáll. Az eltűnt meghajtó jelzése elsőbbséget kap. A `start_operation` újra ellenőriz, és a megerősítés előtt figyelmeztet (`gui.source.on_target_title`): a pkexec nem indul.
+
+**A szöveg és a mérés.** „A lemezkép a célmeghajtón van, az írás törölné. Másold máshová, és onnan válaszd ki.” (a V2; a hosszabb V1 11–13 px-szel növelte volna a legrosszabb esetet). A kapu (munkaterület) a `baec5a0` fájához: egyetlen állapot sem nő, az ütközés-állapotok egyik betű legrosszabb esetét sem emelik, a szövegellenőrzés 0 találat, a robusztus induló méret változatlanul 688×639 (tartalék 13 px); a `gui_snapshot` 12 új „utkozes” képet ad, minden más kép pixelre azonos; G1–G5 és G12 eltérés nélkül (a G4-ben a két új `tr()`-es szöveg); a writer-, worker- és golden-diff üres.
+
+**Tesztek.** `tests/test_source_target.py` (a felismerés hamis mountinfóval és `os.stat`-tal; ablaktesztek a valódi úton, a felismerés cseréje nélkül), a `test_layout` állapotsor-útvonalai és `test_h`-ja (a tiltó szöveg sosem tördelődik magasabbra a legszélesebb worker-üzenetnél; a V1-gyel bukik), `test_messages.SourceOnTargetMessageTests`. Előtte piros (`1d110a1`): az ablaktesztekből 6 bukik (ütközésnél is engedélyezett a Start gomb), 2 a hiányzó azonosító miatt hibás; a többi importhibával bukik.
 
 ### T6 – a megvalósítás (2026-12-06, `7572210`, `baec5a0`)
 
@@ -361,6 +376,7 @@ Rögzített útvonalak a kódban (a T16 egyezési tesztjének helyei): `worker.p
 
 4. *(T4, 4. döntés; a gazda, 2026-12-06)* A T4 4. döntése (átfedés-ellenőrzés a `worst_case_layout`-ban) a T4 pipájakor nem készült el. A T6 előtt, 2026-12-06-án pótolva (munkaterület): a látható szöveges elemek páronként nem fedhetik egymást, és a tördelő címke magassága legalább a `heightForWidth` a kapott szélességen; a valódi utat az állapotsor-váltás előzménye adja (a gazda jóváhagyta). Az `f92b396` fáján 856 levágás 350 betű–állapot párban, átfedés nélkül.
 5. *(T6; a gazda, 2026-12-06)* A munkaleírás sorrendjén kívül, a T6 előtt külön `fix:` commit (`7572210`): a módkártya felülre igazítása (`AlignTop`) a méretjavaslat magasságát adta a rétegnek, és keskeny kétoszlopos ablakban a tördelő szövegek levágódtak (a v0.6.5-ön is). A T5 → T6 → T7 → T8 → T9 sorrend nem változott.
+6. *(T11; a gazda, 2026-12-06)* A T11 terve 132 kombinációt (+22 ütközés-állapot) adott meg; mérve 128 (+18): a RAW induláskor és a Windows ISO nélkül állapotnak nincs képe, így ütközése sem lehet. A gazda elfogadta.
 
 A 2. és a 3. pont a `CHANGELOG.md`-be nem kerül (a gazda döntése, 2026-12-06): a CLAUDE.md „eltérés a CHANGELOG-ba is” szabálya csak a felhasználót érintő eltérésekre vonatkozik; a belső dokumentációs eltérés csak ebbe a fájlba kerül.
 
