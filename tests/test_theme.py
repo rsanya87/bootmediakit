@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from PySide6.QtCore import QEvent, QProcess, QSettings, Qt
-from PySide6.QtGui import QColor, QPalette
+from PySide6.QtGui import QColor, QFont, QFontInfo, QPalette
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
 from shiboken6 import isValid
@@ -824,6 +824,100 @@ class WindowThemeTests(QtAppMixin, unittest.TestCase):
         self.assertIsNone(window.operation_controller.process)
         window.close()
         self.assertFalse(window.status_spin_timer.isActive())
+
+
+class RuntimeFontChangeTests(QtAppMixin, unittest.TestCase):
+    """A system font changed while the program runs (QApplication.setFont, as
+    the platform theme does) reaches the widgets under the window's style
+    sheet. Measured with Qt 6.12.1: below a widget with a style sheet the
+    children kept the old font until the style sheet was set again; the
+    window sets it again through the theme controller's only path (C4)."""
+
+    make_window = WindowThemeTests.make_window
+    controller = WindowThemeTests.controller
+
+    def setUp(self):
+        super().setUp()
+        original = QFont(self.qt_app.font())
+        self.addCleanup(self.qt_app.setFont, original)
+        # The platform's colour scheme stays the same for the whole test (every
+        # apply() asks it again: the font restyle, the theme switches).
+        scheme = patch.object(theme, "qt_color_scheme", return_value="light")
+        scheme.start()
+        self.addCleanup(scheme.stop)
+
+    def set_px_font(self, pixels):
+        font = QFont("DejaVu Sans")
+        font.setPixelSize(pixels)
+        self.qt_app.setFont(font)
+
+    @staticmethod
+    def run_events():
+        for _ in range(5):
+            QApplication.processEvents()
+
+    @staticmethod
+    def widgets(window):
+        return {"napló": window.log, "állapotsor": window.status_label, "beviteli mező": window.iso_edit,
+                "tallózás": window.browse_button, "indítás": window.start_button, "megszakítás": window.cancel_button}
+
+    def assert_font(self, window, pixels, context):
+        for name, widget in self.widgets(window).items():
+            self.assertEqual(widget.font().pixelSize(), pixels, msg=f"{name} {context}")
+            self.assertEqual(QFontInfo(widget.font()).pixelSize(), pixels, msg=f"{name} {context}")
+
+    def start(self, mode):
+        self.set_px_font(13)
+        controller = self.controller("light")
+        if mode != "system":
+            controller.set_mode(mode)
+        window = self.make_window(controller)
+        window.show()
+        self.run_events()
+        self.assert_font(window, 13, f"{mode} induláskor")
+        return window, controller
+
+    def test_a_the_widgets_get_the_new_font_in_light_and_dark(self):
+        for mode in ("system", "light", "dark"):
+            with self.subTest(mode=mode):
+                window, controller = self.start(mode)
+                scheme = controller.scheme
+                self.set_px_font(15)
+                self.run_events()
+                self.assert_font(window, 15, mode)
+                # The appearance is the same as before (the controller decided again, C4).
+                self.assertEqual(controller.scheme, scheme)
+
+    def test_b_setting_the_style_sheet_again_does_not_loop(self):
+        window, controller = self.start("dark")
+        # Every complete apply() ends with changed (C4); count those.
+        calls = []
+        controller.changed.connect(lambda: calls.append(1))
+        self.set_px_font(15)
+        self.run_events()
+        self.assertEqual(len(calls), 1)
+        # Its own StyleChange/FontChange events do not start it again.
+        for _ in range(5):
+            self.run_events()
+        self.assertEqual(len(calls), 1)
+        # The same font again: nothing to do.
+        self.set_px_font(15)
+        self.run_events()
+        self.assertEqual(len(calls), 1)
+        self.assert_font(window, 15, "hurokpróba után")
+
+    def test_c_the_font_stays_after_a_theme_switch(self):
+        window, controller = self.start("light")
+        self.set_px_font(15)
+        self.run_events()
+        self.assert_font(window, 15, "váltás előtt")
+        for mode in ("dark", "light", "system", "dark"):
+            controller.set_mode(mode)
+            self.run_events()
+            self.assert_font(window, 15, f"váltás után: {mode}")
+        controller.toggle()
+        self.run_events()
+        self.assert_font(window, 15, "gyorsváltás után")
 
 
 class FixedColourTests(unittest.TestCase):

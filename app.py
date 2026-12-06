@@ -229,6 +229,13 @@ class MainWindow(QMainWindow):
         self._measure_timer.setSingleShot(True)
         self._measure_timer.setInterval(0)
         self._measure_timer.timeout.connect(self.measure_layout_profiles)
+        # A system font changed while running: the style sheet is set again
+        # through the theme controller, then the layouts are measured again.
+        self._styled_font = QApplication.font()
+        self._font_restyle_timer = QTimer(self)
+        self._font_restyle_timer.setSingleShot(True)
+        self._font_restyle_timer.setInterval(0)
+        self._font_restyle_timer.timeout.connect(self.restyle_for_application_font)
         self.measure_layout_profiles()
         self._own_resize = False
         self._diagnostics_dialog: dialogs.DiagnosticsDialog | None = None
@@ -978,6 +985,16 @@ class MainWindow(QMainWindow):
         if hasattr(self, "_layout_timer"):
             self._layout_timer.start()
 
+    def restyle_for_application_font(self) -> None:
+        """The application font changed while running: the appearance is
+        applied again through its only path (the theme controller, C4), which
+        sets the style sheet and polishes every widget, so they get the new
+        font. Once per font: the restyle's own events do not start it again."""
+        if QApplication.font() != self._styled_font:
+            self.theme.apply()
+        if self._single_column_height:
+            self._measure_timer.start()
+
     def apply_style(self) -> None:
         """Style sheet from palette-derived tokens (theme.py); no fixed colours here.
 
@@ -988,6 +1005,7 @@ class MainWindow(QMainWindow):
         colours when this step was skipped)."""
         tokens = self.theme.tokens()
         stylesheet = build_stylesheet(tokens)
+        self._styled_font = QApplication.font()
         self.setStyleSheet(stylesheet)
         for widget in (self, *self.findChildren(QWidget)):
             style = widget.style()
@@ -1049,9 +1067,17 @@ class MainWindow(QMainWindow):
             self.status_label.style().polish(self.status_label)
 
     def changeEvent(self, event) -> None:
-        if event.type() in (QEvent.Type.FontChange, QEvent.Type.ApplicationFontChange) and self._single_column_height:
+        if (event.type() in (QEvent.Type.FontChange, QEvent.Type.ApplicationFontChange)
+                and hasattr(self, "_font_restyle_timer") and QApplication.font() != self._styled_font):
+            # Measured (Qt 6.12.1): below a widget with a style sheet the
+            # children keep the old font after QApplication.setFont until the
+            # style sheet is set again; the window itself gets FontChange
+            # (changeEvent never sees ApplicationFontChange). The timer belongs
+            # to the window, so it dies with it; it measures the layouts again
+            # after the restyle.
+            self._font_restyle_timer.start()
+        elif event.type() in (QEvent.Type.FontChange, QEvent.Type.ApplicationFontChange) and self._single_column_height:
             # A different system font size changes every layout's minimum.
-            # The timer belongs to the window, so it dies with it.
             self._measure_timer.start()
         if event.type() in (QEvent.Type.PaletteChange, QEvent.Type.ApplicationPaletteChange):
             # A system theme switch while running. The controller applies
