@@ -18,10 +18,16 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 
 ### Hol tartunk (2026-12-06)
 
-- Kész: T0–T6 és T11 (a T6: `7572210` és `baec5a0`, CI `47647222457` zöld; a T11: `258a99c`, CI `47659293733` zöld).
-- A T7(a) és a T7(b) kódja kész (2026-12-06): `bf4d521` (`fix:`, a futás közbeni betűváltás, a T7(a) előtt), `87804cd` (T7(a)), `7605aea` (T7(b)); lent, „T7(a)–(b) – a megvalósítás”. A CI a következő docs-commit után; a pipák a CI-vel kerülnek be.
-- A `patch_audit` javítva (munkaterület, a repó nem változott): a futtató a pozitív és negatív futásban minden teszt után bezárja a hátrahagyott ablakokat; a kapu `patch_audit` lépése 8 GiB-os memóriakorláttal fut. A G5 a v0.6.5-ön két teljes futással 49/49, eltérés nélkül, a két futás azonos.
-- **Következik: a T7(c) terve** (kód nélkül): az induló szélesség és a T8 minimum-szabályának nyitott kérdése (lent, a T8 sorában).
+- Kész: T0–T6, T7(a), T7(b) és T11.
+  - T6: `7572210` és `baec5a0`, CI `47647222457` zöld.
+  - T11: `258a99c`, CI `47659293733` zöld.
+  - T7(a) és T7(b): `bf4d521` (`fix:`, a futás közbeni betűváltás, a T7(a) előtt), `87804cd` (T7(a)), `7605aea` (T7(b)), `b694021` (docs); CI `47676515212` zöld: 635 egység- és 15 integrációs teszt, kihagyás nélkül. Lent: „T7(a)–(b) – a megvalósítás”. A T7 pipája a T7(c) után kerül be.
+- **Következik: a T7(c) terve**, kód nélkül, a gazda jóváhagyására. Két nyitott kérdés:
+  1. **Az induló szélesség.** Az N3 szabálya szerint most 688 px (a robusztus induló méret 688×639, tartalék 13 px Noto 15 px-en); a K-A3 kb. 850 px-et hagyott jóvá.
+  2. **A T8 minimum-szabálya.** Az „ahonnan a magasság már nem csökken” szabály kb. 1047 px-et adna Noto 15 px-en, ellentmondásban az induló mérettel (lent, a T8 sorában).
+  
+  A mérési adatok a munkaterületen vannak: a görbék a T6 és a T7(a) mérései.
+- **A kapu állapota:** a `patch_audit` (G5) 8 GiB-os memóriakorláttal fut (munkaterület); a csúcs kb. 5,8 GiB. Ha nő, a párhuzamos jobok száma (`--jobs`) csökken. A futtató a pozitív és negatív futásban minden teszt után bezárja a hátrahagyott ablakokat. A G5 a v0.6.5-ön két teljes futással 49/49, eltérés nélkül, a két futás azonos.
 
 ### Állapot
 
@@ -423,6 +429,12 @@ A 2. és a 3. pont a `CHANGELOG.md`-be nem kerül (a gazda döntése, 2026-12-06
 - [ ] **R6** (T26). Windows UEFI írás, `sfdisk -d` (GPT, `first-lba: 2048`, `BMK_EFI`, `GUID:63`), indítás Secure Boot-os gépen a Setup lemezválasztójáig.
 - [ ] **R7** (T26). Windows Legacy írás ugyanarra a pendrive-ra (`wipefs`: csak `dos`; `sfdisk -d`: `label: dos`, `start=2048`, `type=7`, `bootable`), Legacy indítás a lemezválasztóig.
 - [ ] **R8** (T26). Forrás/cél ütközés két pendrive-val: a worker megáll, az ISO ép.
+
+Tervezett tételek (tervezett, a T13/T14-ben; nem pipálva):
+- [ ] NTFS-re formázott pendrive, rajta az ISO, és ugyanez a pendrive a cél: a GUI tiltja az írást (T11, `fuseblk` valódi csatoláson).
+- [ ] Futás közbeni rendszerbetű-váltás KDE alatt: a felület és a napló minimuma követi (`bf4d521`, T7(a)).
+- [ ] 125% feletti méretezésen a görgetéses tartalék megjelenése (T7(b)).
+- [ ] R0: a KDE-panel magassága és az induló ablak alja (E1, 100 px).
 
 ### Kiadási kapu (0.7.0)
 
