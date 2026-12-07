@@ -25,7 +25,8 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 - **Kész a T7(c)** is: `4c81d96` (lent, „T7(c) – a megvalósítás”); CI 47685449569, zöld.
 - **A T8 előtt két javítás:** `5fd2b94` (a meghajtó- és a lemezkép-kártya súgói tördelnek, V1) és `7e46e94` (a hosszú meghajtónév rövidül az eltűnt meghajtó értesítésében). Lent, „A T8 előtti javítások”.
 - **Kész a T8:** `3b81145`, docs `b47de6b` (lent, „T8 – a megvalósítás”); CI `47849632393` zöld (661 egység- és 15 integrációs teszt; az egységteszt-lépés 327 s, a job 7 perc 14 s). A 194 s-os tesztidőt a gazda elfogadta (eltérések, 14. pont); a két új `patch_audit`-célpont K2 besorolást kapott (a gazda, 2026-12-07).
-- **Kész a T9:** `b16ee83` (lent, „T9 – a megvalósítás”).
+- **Kész a T9:** `b16ee83`, docs `d4ff373` (lent, „T9 – a megvalósítás”); CI `47865512257` zöld (672 egység- és 15 integrációs teszt; az egységteszt-lépés 229 s, a job 4 perc 46 s).
+- **Kész a T12:** `3ced691` (B5) és `f815db6` (a bezáráskori lsblk-figyelmeztetés); lent, „T12 – a megvalósítás”.
 - **A kapu állapota:** a `patch_audit` (G5) 8 GiB-os memóriakorláttal fut (munkaterület); a csúcs kb. 5,8 GiB. Ha nő, a párhuzamos jobok száma (`--jobs`) csökken. A futtató a pozitív és negatív futásban minden teszt után bezárja a hátrahagyott ablakokat. A G5 a v0.6.5-ön két teljes futással 49/49, eltérés nélkül, a két futás azonos.
 
 ### Állapot
@@ -47,7 +48,7 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 - [x] T9. A méret és a maximalizált állapot mentése *(megvalósítva 2026-12-07: `b16ee83`, lent, „T9 – a megvalósítás”)*
 - [ ] T10. A jelölőnégyzet kontrasztja
 - [x] T11. Forrás/cél ütközés felismerése a GUI-ban, a jelszókérés előtt *(megvalósítva 2026-12-06: `258a99c`, lent, „T11 – a megvalósítás”; CI `47659293733` zöld: 627 egység- és 15 integrációs teszt, kihagyás nélkül. A tiltó szöveg (`gui.source.on_target`) néhány szélességen pontosan a legrosszabb eset magasságát adja, tartaléka nincs: **módosítása csak `worst_case_layout`-újraméréssel lehetséges**, a `test_layout` `test_h` tesztje is őrzi)*
-- [ ] T12. A B5 hiba és a bezáráskori lsblk-figyelmeztetés javítása
+- [x] T12. A B5 hiba és a bezáráskori lsblk-figyelmeztetés javítása *(2026-12-07: `3ced691`, `f815db6`; lent, „T12 – a megvalósítás”)*
 - [ ] T13. (Opcionális) R0: rövid KDE/Wayland-próba
 - [ ] T14. GUI-szakaszkapu és GUI-fagyasztás: R1–R3, az egyetlen teljes DE-mátrix (K-T14)
 
@@ -194,6 +195,13 @@ Minden kapuban a bizonyító erő címkézett (INVARIANTS D6): egység/mock, off
 6. **T10:** előbb ellenőrizni, hogy a Fusion palettaszerepeinek módosítása (stíluslap-szabály és új fájl nélkül) eléri-e a 3:1-et a keretre és a pipára, világos és sötét témában, fókuszban is. Ha igen, az a megoldás (C4); ha nem, `QProxyStyle`. Képfájl és futásidejű fájl nem.
 7. **T9:** a mentés a `normalGeometry()`-re épül, külön nyilvántartás nélkül; ha az R0 mást mutat, javítás.
 8. **T6:** az állapotsor a többi tördelő címke mechanizmusával tördel; a `setWordWrap(True)` önmagában nem elég (mérve: az oszlop így is szélesedik).
+
+### T12 – a megvalósítás (2026-12-07, `3ced691`, `f815db6`)
+
+- **B5 (`3ced691`):** megszakítás a háttérfolyamat indulása előtt, majd `FailedToStart`: a `process_error` most a többi végkimenethez hasonlóan visszaállítja a Megszakítás gombot (tiltott, „Megszakítás”). A `test_cancel_before_failed_to_start` eddig a régi végkimenetet rögzítette (T4 karakterizáció, „egy későbbi javítás megváltoztathatja”); most a visszaállított gombot és a következő indítás szokásos feliratát várja. A javítás előtt piros. A B2 és a B3 rögzítve marad.
+- **Az lsblk-figyelmeztetés (`f815db6`):** a nem csendes (első vagy kézi) lekérdezés alatt bezárt ablaknál a `shutdown_window` által megölt lsblk „Az lsblk parancs váratlanul leállt.” figyelmeztetést adott. A `DeviceController.shutdown` a megölés előtt lezárja a kérést; a megölés és a bevárás változatlan. Teszt (`test_app.py`): valódi gyermekfolyamat az lsblk helyén, bezárás és `shutdown_window` a `main()` sorrendjében; nincs figyelmeztetés. A javítás előtt piros.
+- **INVARIANTS B9:** az `OperationContractTests` és a `test_operation_controller.py` zöld.
+- **A kapuk (munkaterület, `meres/0.7.0_T12/gates/b5`, `…/lsblk`):** zöldek; a `gui_snapshot` képpontra azonos, a `worst_case_layout` nem nő; a `patch_audit` eltérés nélkül, új célpont nincs.
 
 ### T9 – a megvalósítás (2026-12-07, `b16ee83`)
 
@@ -546,7 +554,7 @@ Tervezett tételek (tervezett, a T13/T14-ben; nem pipálva):
 
 - A 0.4.0-ból nyitva maradt halasztott tételek: [history/0.4.0.md](history/0.4.0.md), „Későbbre halasztva”.
 - A 0.6.0 halasztott tételei ([history/0.6.0.md](history/0.6.0.md)): a GUI-oldali forrás/cél ütközésfelismerés és a rendszerkönyvtárak módja a 0.7.0-ban (T11, T17); a worker létezés-ellenőrzése és az `LC_ALL=C` a worker parancsainál a 0.8.0-ba; a 95%-os várakozás mondata a felhasználói útmutatóba (0.9.3).
-- A 0.6.5 halasztott tételei ([history/0.6.5.md](history/0.6.5.md), „Későbbre halasztva”): a B5 és a bezáráskori lsblk-figyelmeztetés a T12-ben; az állapotsor, a 15 px-es minimum és a jelölőnégyzet a T6–T10-ben. Halasztva maradnak: a B2 (az `operation_finished` nem idempotens), a B3 (késői `FailedToStart` felülírja az állapotsort), a B4 (ablaktörlés futó workerrel), a művelet-`QProcess`-ek törlése, a megölt lsblk `RuntimeError`-ja ablaktörléskor, a `run_lsblk()` sorsa.
+- A 0.6.5 halasztott tételei ([history/0.6.5.md](history/0.6.5.md), „Későbbre halasztva”): a B5 és a bezáráskori lsblk-figyelmeztetés a T12-ben (javítva: `3ced691`, `f815db6`); az állapotsor, a 15 px-es minimum és a jelölőnégyzet a T6–T10-ben. Halasztva maradnak: a B2 (az `operation_finished` nem idempotens), a B3 (késői `FailedToStart` felülírja az állapotsort), a B4 (ablaktörlés futó workerrel), a művelet-`QProcess`-ek törlése, a megölt lsblk `RuntimeError`-ja ablaktörléskor, a `run_lsblk()` sorsa.
 - A tesztek ablaktakarítása (a gazda, 2026-12-06, a `patch_audit` memóriavizsgálatából): hét teszthely az ablakot csak `deleteLater`-rel takarítja, `close()` és a halasztott törlés feldolgozása nélkül; közös takarító segéd. Nem sürgős; a C szakaszban vagy a T27 körül, a gazda jóváhagyásával.
 - A tesztek ideiglenes mappái (a gazda, 2026-12-06): az egységtesztek `tempfile.mkdtemp`-pel takarítás nélkül hoznak létre mappákat (`bmk-diag-test-*`, `bmk-test-*`, `bmk-test-config-*`; 27 hívás, egyikhez sincs takarítás); egy munkamenet után kb. 15 700 maradt a `/tmp`-ben, ami tmpfs-en memória. A `tests/test_source_target.py` egy része a `/dev/shm`-be ír: ott egy futás után kb. 1800 `bmk-test*` bejegyzés marad. Közös takarítás a tesztek ablaktakarításával együtt, a gazda jóváhagyásával.
 - A tesztek nyitva maradó ablakai (a gazda, 2026-12-07, a T8-ból): a teszt végéig nyitva maradó ablakok betűváltáskor a minimumot újramérik (a tesztek gyorsítótára ezt tompítja); a tesztek ablaktakarítása (fent) ezt is csökkentené. Mellette a C javaslat (a `patch_audit` tesztenkénti korlátjának emelése) nem választott, halasztott lehetőség.
