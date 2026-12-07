@@ -29,6 +29,8 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 - **Kész a T12:** `3ced691` (B5) és `f815db6` (a bezáráskori lsblk-figyelmeztetés), docs `afd447e`; lent, „T12 – a megvalósítás”; CI `47877521907` zöld (673 egység- és 15 integrációs teszt; az egységteszt-lépés 236 s, a job 4 perc 51 s).
 - **Kész a T10:** `8f0b569`, docs `773f9c2` (lent, „T10 – a megvalósítás”). A `773f9c2` a munkaterületi tesztterv útvonalát írta ide, a `test_packaging` ezt tiltja: a CI `47887034836` piros (1 bukás); helyben is piros volt, de a commit előtti láncban a `| tail` elfedte a kilépési kódot. Javítva a következő docs-commitban; a munkaterület kapuszkriptjei `set -o pipefail`-lel futnak, a csövek kilépési kódja a kapu eredményébe számít (a gazda döntése, 2026-12-07).
 - **A letiltott jelölőnégyzet:** a Fusion halványított rajzával marad (a gazda döntése, 2026-12-07; eltérések, 15. pont).
+- **A javítás:** `d8d7e21` (docs); CI `47891543568`: az 1. kísérlet piros (`test_ctrl_c_without_an_operation`, −2; lent, „Későbbre halasztva”), az újrafuttatás (a gazda jóváhagyásával) zöld: 679 egység- és 15 integrációs teszt, az egységteszt-lépés 457 s.
+- **A T14 automatizált köre kész** (lent, „T14 – az automatizált kör”); a fizikai tesztek (R0–R3, P1–P3) a gazdánál; a GUI-fagyasztás (K-T14) a gazda döntésére vár.
 - **A kapu állapota:** a `patch_audit` (G5) 8 GiB-os memóriakorláttal fut (munkaterület); a csúcs kb. 5,8 GiB. Ha nő, a párhuzamos jobok száma (`--jobs`) csökken. A futtató a pozitív és negatív futásban minden teszt után bezárja a hátrahagyott ablakokat. A G5 a v0.6.5-ön két teljes futással 49/49, eltérés nélkül, a két futás azonos.
 
 ### Állapot
@@ -52,7 +54,7 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 - [x] T11. Forrás/cél ütközés felismerése a GUI-ban, a jelszókérés előtt *(megvalósítva 2026-12-06: `258a99c`, lent, „T11 – a megvalósítás”; CI `47659293733` zöld: 627 egység- és 15 integrációs teszt, kihagyás nélkül. A tiltó szöveg (`gui.source.on_target`) néhány szélességen pontosan a legrosszabb eset magasságát adja, tartaléka nincs: **módosítása csak `worst_case_layout`-újraméréssel lehetséges**, a `test_layout` `test_h` tesztje is őrzi)*
 - [x] T12. A B5 hiba és a bezáráskori lsblk-figyelmeztetés javítása *(2026-12-07: `3ced691`, `f815db6`; lent, „T12 – a megvalósítás”)*
 - [ ] T13. (Opcionális) R0: rövid KDE/Wayland-próba
-- [ ] T14. GUI-szakaszkapu és GUI-fagyasztás: R1–R3, az egyetlen teljes DE-mátrix (K-T14)
+- [ ] T14. GUI-szakaszkapu és GUI-fagyasztás: R1–R3, az egyetlen teljes DE-mátrix (K-T14) *(az automatizált kör zöld, 2026-12-07; lent, „T14 – az automatizált kör”; a fizikai tesztek és a fagyasztás nyitott)*
 
 **C szakasz – privilegizált, nem GUI-s tételek (G12 minden commitnál)**
 
@@ -197,6 +199,26 @@ Minden kapuban a bizonyító erő címkézett (INVARIANTS D6): egység/mock, off
 6. **T10:** előbb ellenőrizni, hogy a Fusion palettaszerepeinek módosítása (stíluslap-szabály és új fájl nélkül) eléri-e a 3:1-et a keretre és a pipára, világos és sötét témában, fókuszban is. Ha igen, az a megoldás (C4); ha nem, `QProxyStyle`. Képfájl és futásidejű fájl nem.
 7. **T9:** a mentés a `normalGeometry()`-re épül, külön nyilvántartás nélkül; ha az R0 mást mutat, javítás.
 8. **T6:** az állapotsor a többi tördelő címke mechanizmusával tördel; a `setWordWrap(True)` önmagában nem elég (mérve: az oszlop így is szélesedik).
+
+### T14 – az automatizált kör (2026-12-07, a `d8d7e21` fáján)
+
+| Kapu | Eredmény |
+|---|---|
+| G1 | 679 egységteszt helyben OK (676 + 15 `def test_`, 679 + 15 gyűjtött); a T1 leltárához (v0.6.5) képest 7 eltűnt azonosító, mind indokolt (H18): a `ResponsiveWindowProfileTests` négy tesztje és a `test_tall_work_area_grows_…` (`4c81d96`, T7(c)), a `test_minimum_fits_1280x800_at_100_and_125_percent` és a `test_minimum_size_is_the_documented_constant_…` (`3b81145`, T8); kihagyás nincs |
+| G2 | a golden fájlok, a `worker.py`, a wrapper és a policy diffje a v0.6.5-höz üres; a hat sha256 egyezik |
+| G3 | 46 `emit()`, 42 különböző literál `msg_id`, a halmaz a v0.6.5-é |
+| G4 | a szövegek a v0.6.5-től a T5 szövegrevíziója és a T6–T11 új szövegei szerint térnek el (tételenként dokumentálva); a régi lista és a `LEGACY_LIMIT` 117 (a v0.6.5-ön 145, nem nőtt) |
+| G5 | `patch_audit` a v0.6.5 alapvonalához: 679 teszt, 104 cél, besorolatlan nincs, az 1. osztály 49/49 negatív menete az elvárt módon bukik, alapvonal-eltérés nincs; memóriacsúcs 5697 MiB (8 GiB-os korlát) |
+| G6 | a `gui_snapshot` 130 képe képpontra azonos a T10 kapujáéval (`t10`), a geometriafájlok is. A v0.6.5 óta a mátrix bővült (30 → 88 → 130 kép), és minden képeltérés egy tételhez kötött: a tételek és a közbeiktatott javítások (`7572210`, `5fd2b94`, `7e46e94`) kapu-bejegyzései ebben a fájlban rögzítik, mely képek és miért változtak; a T9 és a T12 kapuja képpontra azonos |
+| `worst_case_layout` | 172 állapot × a betűk: a rögzített induló méret a keretbe fér, a legrosszabb eset görgetősáv nélkül; a T10-hez képest nem nő; 0 szövegtalálat, 0 valódi úti eltérés; a tartalék-, induló- és lefedettség-ellenőrzés zöld |
+| G7 | CI zöld (`47891543568`, az újrafuttatás); a gazda root-köre (`tests/integration`) nyitott |
+| G8 | `test_install` zöld (egységteszt); a `test_install_root` a gazda root-körében |
+| G9 | a verziószám-őr és a `BilingualDocumentTests` zöld |
+| G10 | ez a szakasz; a LESSONS-javaslatok a T27 sorában |
+
+- **A munkaterületi kapu** (`meres/0.7.0_T14/gates/t14`) `set -o pipefail`-lel fut; a pillanatkép és a `worst_case_layout` szigorú (minden eltérés piros).
+- **A fizikai tesztterv** a munkaterületen elkészült (R0–R3, P1–P3; a minimális Debian forrásból, csak GUI-ellenőrzés, a gazda döntése szerint). Fizikai teszt nincs elvégezve.
+- **A fagyasztás (K-T14) nem történt meg;** a gazda döntésére vár.
 
 ### T10 – a megvalósítás (2026-12-07, `8f0b569`)
 
@@ -565,6 +587,7 @@ Tervezett tételek (tervezett, a T13/T14-ben; nem pipálva):
 
 ### Későbbre halasztva
 
+- Megfigyelés (CI, 2026-12-07): a `test_terminal_interrupt` `test_ctrl_c_without_an_operation` tesztje egyszer −2-vel (130 helyett) bukott egy lassú CI-futón (`47891543568`, 1. kísérlet, az egységteszt-lépés 442 s); az újrafuttatás zöld. Ha újra előjön, kivizsgálandó (időzítés a SIGINT-kezelő telepítése körül).
 - A 0.4.0-ból nyitva maradt halasztott tételek: [history/0.4.0.md](history/0.4.0.md), „Későbbre halasztva”.
 - A 0.6.0 halasztott tételei ([history/0.6.0.md](history/0.6.0.md)): a GUI-oldali forrás/cél ütközésfelismerés és a rendszerkönyvtárak módja a 0.7.0-ban (T11, T17); a worker létezés-ellenőrzése és az `LC_ALL=C` a worker parancsainál a 0.8.0-ba; a 95%-os várakozás mondata a felhasználói útmutatóba (0.9.3).
 - A 0.6.5 halasztott tételei ([history/0.6.5.md](history/0.6.5.md), „Későbbre halasztva”): a B5 és a bezáráskori lsblk-figyelmeztetés a T12-ben (javítva: `3ced691`, `f815db6`); az állapotsor, a 15 px-es minimum és a jelölőnégyzet a T6–T10-ben. Halasztva maradnak: a B2 (az `operation_finished` nem idempotens), a B3 (késői `FailedToStart` felülírja az állapotsort), a B4 (ablaktörlés futó workerrel), a művelet-`QProcess`-ek törlése, a megölt lsblk `RuntimeError`-ja ablaktörléskor, a `run_lsblk()` sorsa.
