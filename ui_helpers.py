@@ -101,22 +101,57 @@ START_CLIENT_SIZE = (812, 605)
 WORK_AREA_MARGIN = 24
 
 
+# The saved window size (T9): whole logical pixels in this range are
+# accepted; anything else is ignored and the fixed start size is used.
+SAVED_SIZE_MIN = 200
+SAVED_SIZE_MAX = 16384
+
+
+def _saved_dimension(value: object) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        number = value
+    elif isinstance(value, str) and value.strip().isdigit():
+        number = int(value.strip())
+    else:
+        return None
+    return number if SAVED_SIZE_MIN <= number <= SAVED_SIZE_MAX else None
+
+
+def saved_window_size(width: object, height: object) -> tuple[int, int] | None:
+    """The saved normal client size as read from the settings file (an INI
+    file gives text), or None if either value is missing or not valid."""
+    parsed = (_saved_dimension(width), _saved_dimension(height))
+    if parsed[0] is None or parsed[1] is None:
+        return None
+    return parsed[0], parsed[1]
+
+
+def saved_maximized(value: object) -> bool:
+    """Whether the window was saved maximized: only a true value counts."""
+    return value is True or (isinstance(value, str) and value.strip().lower() == "true")
+
+
 def initial_window_size(
     available_width: int,
     available_height: int,
     minimum: tuple[int, int],
     frame: tuple[int, int] = (0, 0),
+    saved: tuple[int, int] | None = None,
 ) -> tuple[int, int]:
-    """The first client size: the fixed start size, or the minimum where that
-    is larger, inside the work area minus a 24 px margin and the window frame.
+    """The first client size: the saved size if there is a valid one (T9),
+    otherwise the fixed start size; never below the minimum; inside the work
+    area minus a 24 px margin and the window frame.
 
     The only start-size rule (H14): the constructor and the deferred fit after
     the first show both use it, so the second never overrides the first.
     """
     usable_width = max(1, int(available_width) - WORK_AREA_MARGIN - int(frame[0]))
     usable_height = max(1, int(available_height) - WORK_AREA_MARGIN - int(frame[1]))
-    width = max(START_CLIENT_SIZE[0], int(minimum[0]))
-    height = max(START_CLIENT_SIZE[1], int(minimum[1]))
+    base = saved or START_CLIENT_SIZE
+    width = max(base[0], int(minimum[0]))
+    height = max(base[1], int(minimum[1]))
     return min(width, usable_width), min(height, usable_height)
 
 

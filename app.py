@@ -17,6 +17,7 @@ import PySide6
 from PySide6.QtCore import (
     QCoreApplication,
     QEvent,
+    QSettings,
     Qt,
     QTimer,
     qVersion,
@@ -71,6 +72,8 @@ from ui_helpers import (
     density_for,
     dynamic_minimum,
     initial_window_size,
+    saved_maximized,
+    saved_window_size,
     usable_work_area,
 )
 from version import __version__
@@ -78,6 +81,10 @@ from version import __version__
 APP_VERSION = __version__
 APP_NAME = "BootMediaKit"
 APP_ICON = Path(__file__).with_name("bootmediakit.svg")
+# The saved window size (T9), in the theme's settings file (BootMediaKit.ini).
+WINDOW_WIDTH_KEY = "window/width"
+WINDOW_HEIGHT_KEY = "window/height"
+WINDOW_MAXIMIZED_KEY = "window/maximized"
 
 
 # The window minimum (T8, docs/progress.md): the worst case (the most text
@@ -156,7 +163,13 @@ STATUS_SPIN_STEP_DEGREES = 30
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, theme_controller: ThemeController | None = None, *, probe: bool = False) -> None:
+    def __init__(
+        self,
+        theme_controller: ThemeController | None = None,
+        *,
+        probe: bool = False,
+        settings: QSettings | None = None,
+    ) -> None:
         super().__init__()
         # The hidden measuring instance of the minimum (T8): built by the
         # same code, but it lists no drive, starts no timer, checks nothing
@@ -169,6 +182,17 @@ class MainWindow(QMainWindow):
             theme_controller.setParent(self)
             theme_controller.apply()
         self.theme = theme_controller
+        # The saved window size and maximized state (T9): read from and saved
+        # to the settings file the window is given (main(): the theme's
+        # file). Without one nothing is read or saved: the tests' windows are
+        # independent (H13), the measuring tools start from the fixed size
+        # (H16).
+        self._size_settings = settings
+        self._saved_size: tuple[int, int] | None = None
+        self._restore_maximized = False
+        if settings is not None:
+            self._saved_size = saved_window_size(settings.value(WINDOW_WIDTH_KEY), settings.value(WINDOW_HEIGHT_KEY))
+            self._restore_maximized = saved_maximized(settings.value(WINDOW_MAXIMIZED_KEY))
         self._status_state = "idle"
         # The "progress" icon turns while an operation runs (spinner); the
         # timer runs only in that state and is stopped by every other one.
@@ -887,7 +911,7 @@ class MainWindow(QMainWindow):
         below the window's minimum."""
         _x, _y, width, height = self.available_area()
         start_width, start_height = initial_window_size(
-            width, height, (self.minimumWidth(), self.minimumHeight()), self.frame_extra()
+            width, height, (self.minimumWidth(), self.minimumHeight()), self.frame_extra(), self._saved_size
         )
         return max(start_width, self.minimumWidth()), max(start_height, self.minimumHeight())
 
@@ -913,6 +937,25 @@ class MainWindow(QMainWindow):
             x + max(0, (width - frame.width()) // 2),
             y + max(0, (height - frame.height()) // 2),
         )
+        if self._restore_maximized:
+            # After the fit, so the normal size under it is the start size.
+            self._restore_maximized = False
+            self.showMaximized()
+
+    def save_window_size(self) -> None:
+        """Save the normal (not maximized) client size and whether the window
+        is maximized (T9), into the settings file the window was given. Only
+        the size: the position is the window manager's."""
+        if self._size_settings is None:
+            return
+        maximized = self.isMaximized() or self.isFullScreen()
+        normal = self.normalGeometry() if maximized else self.geometry()
+        size = saved_window_size(normal.width(), normal.height())
+        if size is not None:
+            self._size_settings.setValue(WINDOW_WIDTH_KEY, size[0])
+            self._size_settings.setValue(WINDOW_HEIGHT_KEY, size[1])
+        self._size_settings.setValue(WINDOW_MAXIMIZED_KEY, self.isMaximized())
+        self._size_settings.sync()
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt naming
         super().showEvent(event)
@@ -1807,6 +1850,7 @@ class MainWindow(QMainWindow):
         or ignores the event."""
         if self.operation_controller.process is None:
             self.status_spin_timer.stop()
+            self.save_window_size()
             event.accept()
             return
         self.operation_controller.close_requested()
@@ -1974,7 +2018,7 @@ def main() -> int:
         app.setDesktopFileName("bootmediakit")
     if APP_ICON.is_file():
         app.setWindowIcon(QIcon(str(APP_ICON)))
-    window = MainWindow(theme_controller)
+    window = MainWindow(theme_controller, settings=theme_controller.settings)
     install_terminal_interrupt_handler(window)
     window.show()
     QTimer.singleShot(0, window.fit_window_to_screen)
