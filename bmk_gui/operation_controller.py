@@ -394,6 +394,10 @@ class OperationController(QObject):
             self.status_label.setText(tr("A háttérfolyamat nem indult el; a célmeghajtóhoz nem nyúltunk."))
             self.host.set_status_state("error")
             self.process = None
+            # B5 (T12): reset the cancel button as every other end does; a
+            # cancel before the failure had left it at "Megszakítás folyamatban…".
+            self.cancel_button.setEnabled(False)
+            self.cancel_button.setText("Megszakítás")
             if self._close_after_operation:
                 self.host.close()
 

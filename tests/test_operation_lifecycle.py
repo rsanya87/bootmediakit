@@ -16,9 +16,10 @@ real signal to the installed handler. After every round of the event loop
 the combinations the state map calls impossible are checked.
 
 Some ends are recorded as they are, though a later fix may change them
-(docs/progress.md, deferred): a repeated finished runs the end again (B2), a
-late FailedToStart overwrites the status line (B3), and cancel then
-FailedToStart leaves the button at "Megszakítás folyamatban…" (B5).
+(docs/progress.md, deferred): a repeated finished runs the end again (B2) and
+a late FailedToStart overwrites the status line (B3). Cancel then
+FailedToStart left the button at "Megszakítás folyamatban…" (B5); T12 fixed
+it, and test_cancel_before_failed_to_start now holds the fix.
 
 Proof level: offscreen Qt with a real child process and real signals; no
 root, no pkexec, no device.
@@ -454,10 +455,15 @@ class OperationCharacterizationTests(OperationHarness):
         self.window.cancel_operation()
         self.spin_until(self.finished, "process = None")
         self.spin_queue()
-        # Released behaviour: process_error does not reset the button text (state map: possible).
-        self.assertEqual(self.window.cancel_button.text(), "Megszakítás folyamatban…")
+        # B5, fixed (T12): the cancel button is reset as at every other end,
+        # not left at "Megszakítás folyamatban…".
+        self.assertEqual(self.window.cancel_button.text(), "Megszakítás")
         self.assertFalse(self.window.cancel_button.isEnabled())
         self.assertTrue(self.window.isVisible())
+        # The next start offers the cancel button with its normal text.
+        self.start("running")
+        self.assertEqual(self.window.cancel_button.text(), "Megszakítás")
+        self.assertTrue(self.window.cancel_button.isEnabled())
 
 
 LATE_DISK = {"path": "/nonexistent/bmk-test/sdz", "name": "sdz", "type": "disk", "size": 16 * 1024**3,
