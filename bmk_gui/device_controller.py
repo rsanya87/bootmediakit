@@ -132,6 +132,10 @@ class DeviceController(QObject):
     def shutdown(self) -> None:
         """Stop the timeout and reap a running query (the window is closing)."""
         self.lsblk_timeout_timer.stop()
+        # The query is ended here, not failed: its kill below must not reach
+        # the error handlers (T12: a manual refresh warned "Az lsblk parancs
+        # váratlanul leállt." while the window closed).
+        self._lsblk_request_active = False
 
         # Device discovery is non-destructive and may still be running if the
         # window is closed immediately after startup. Reap it before deleting its

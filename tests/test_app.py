@@ -14,6 +14,10 @@ os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp(prefix="bmk-test-config-")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from PySide6.QtCore import QEvent, QProcess
+
+# The real QProcess.start, before any test patches it (a real child stands
+# in for lsblk in the shutdown test).
+REAL_QPROCESS_START = QProcess.start
 from PySide6.QtWidgets import QApplication
 from shiboken6 import isValid
 
@@ -140,6 +144,23 @@ class GuiStabilitySmokeTests(unittest.TestCase):
                 window.device_controller._lsblk_timed_out()
         self.assertEqual(warning.call_count, 2)
         self.assertEqual(window.log.toPlainText(), "")
+
+    def test_closing_during_a_manual_refresh_gives_no_lsblk_warning(self):
+        # T12: the first (not quiet) drive query is still running when the
+        # window closes; main() then calls shutdown_window, which kills it.
+        # The killed query must not warn "Az lsblk parancs váratlanul leállt."
+        window, _ = self.make_window()
+        drives = window.device_controller
+        self.assertTrue(drives._lsblk_request_active)
+        self.assertFalse(drives._lsblk_quiet)
+        REAL_QPROCESS_START(drives.lsblk_process, sys.executable, ["-I", "-c", "import time; time.sleep(30)"])
+        self.assertTrue(drives.lsblk_process.waitForStarted(5000))
+        process = drives.lsblk_process
+        with patch.object(gui.QMessageBox, "warning") as warning:
+            self.assertTrue(window.close())
+            gui.shutdown_window(window)
+        self.assertEqual([call.args[2] for call in warning.call_args_list], [])
+        self.assertFalse(isValid(process))
 
     def test_shutdown_window_explicitly_deletes_the_qobject_tree(self):
         window, _ = self.make_window()
