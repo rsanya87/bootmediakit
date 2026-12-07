@@ -58,6 +58,7 @@ class DeviceController(QObject):
         *,
         device_combo: QComboBox,
         device_detail: widgets.ElidedLabel,
+        device_hint: widgets.StatusLabel,
         device_notice: widgets.WrappingLabel,
         partition_info_label: QLabel,
         partition_info_button: QToolButton,
@@ -67,6 +68,7 @@ class DeviceController(QObject):
         self.host: DeviceHost = host
         self.device_combo = device_combo
         self.device_detail = device_detail
+        self.device_hint = device_hint
         self.device_notice = device_notice
         self.partition_info_label = partition_info_label
         self.partition_info_button = partition_info_button
@@ -302,8 +304,6 @@ class DeviceController(QObject):
                     self.host.append_log(texts.gui_text(devices.LOST_NOTICE_IDS[notice]).format(device=self._lost_device["label"] or "?"))
             self._device_notice = notice
         self.show_device_notice()
-        if not quiet and self.device_combo.count() == 0:
-            self.device_detail.setText("Nem található USB / eltávolítható lemez. Csatlakoztass egyet, majd frissítsd a listát.")
 
     def choose_device_index(
         self,
@@ -356,11 +356,9 @@ class DeviceController(QObject):
         else:
             self.device_notice.clear()
         self.device_notice.setVisible(lost)
-        self.device_detail.setVisible(not lost)
+        self.show_detail_or_hint()
         # No drive is selected while the notice is shown: the partition row
         # has nothing to show and gives its height to the notice.
-        self.partition_info_label.setVisible(not lost)
-        self.partition_info_button.setVisible(not lost)
         if lost != self._notice_layout_shown:
             # The notice changes the height the content needs: choose the
             # layout again (one column may no longer fit), and in the wide
@@ -379,6 +377,19 @@ class DeviceController(QObject):
             self.host.show_device_status("Készen áll.", "idle")
             self._device_status_shown = False
 
+    def show_detail_or_hint(self) -> None:
+        """One line under the drive list: the selected drive's identifiers
+        (may be shortened), or the message while none is selected (wraps,
+        never shortened); neither while the lost-drive notice is shown."""
+        lost = self._device_notice in ("lost", "lost_no_id") and self._lost_device is not None
+        self.device_detail.setVisible(not lost and self.current_device is not None)
+        self.device_hint.setVisible(not lost and self.current_device is None)
+        # The partition row only with a drive selected: without one it has
+        # nothing to show and gives its height to the hint (the fix before
+        # T8, the maintainer's choice V1).
+        self.partition_info_label.setVisible(not lost and self.current_device is not None)
+        self.partition_info_button.setVisible(not lost and self.current_device is not None)
+
     def device_chosen_by_user(self, _index: int) -> None:
         """A manual choice ends the lost/reselected notice."""
         self._lost_device = None
@@ -388,8 +399,15 @@ class DeviceController(QObject):
     def device_changed(self, index: int) -> None:
         self.current_device = self.device_combo.itemData(index) if index >= 0 else None
         self.host.update_start_enabled()
+        self.show_detail_or_hint()
         if not self.current_device:
-            self.device_detail.setText("Nincs kiválasztott USB-meghajtó.")
+            # One hint for an empty list (start, manual and quiet refresh);
+            # "none selected" only when the list has drives.
+            if self.device_combo.count() == 0:
+                self.device_hint.setText("Csatlakoztass egy USB-meghajtót, majd frissítsd a listát.")
+            else:
+                self.device_hint.setText("Nincs kiválasztott USB-meghajtó.")
+            self.device_detail.setText("")
             self.device_detail.setToolTip("")
             self.partition_info_label.setText("Partíció információk:")
             self.partition_info_button.setEnabled(False)

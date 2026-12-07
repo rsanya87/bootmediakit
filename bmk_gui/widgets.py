@@ -97,6 +97,8 @@ class WrappingLabel(QLabel):
 
 class StatusLabel(WrappingLabel):
     """The status line: wraps, never truncates, never widens its column (T6).
+    Also the image card's file line and the drive card's message line (the
+    fix before T8: a message to the user is never shortened with "…").
 
     A WrappingLabel (its height follows its real width, its minimum is one
     line) with an ignored horizontal size hint, like the mode description:

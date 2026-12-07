@@ -664,6 +664,31 @@ class ResponsiveLayoutTests(LayoutTestCase):
         self.assertEqual(window.boot_mode_label.buddy(), window.boot_mode_combo)
 
 
+def populate_fake_drives(window, count):
+    """A quiet refresh that lists ``count`` fake USB drives; with more than
+    one, none is chosen automatically."""
+    disks = [{"path": f"/dev/sd{letter}", "name": f"/dev/sd{letter}", "type": "disk", "size": 16 * 1024 ** 3,
+              "model": "Flash", "vendor": "Vendor", "serial": f"WCL{number}", "wwn": "", "tran": "usb", "rm": True,
+              "ro": False, "maj:min": f"8:{16 * number}", "children": []}
+             for number, letter in zip(range(1, count + 1), "bcdefg")]
+    with patch.object(devices, "read_diskseq", return_value=""), \
+            patch.object(devices, "device_by_id", return_value=""):
+        window.device_controller._populate_devices(disks, None, True)
+
+
+def select_fake_drive(window):
+    """Select one fake USB drive on the real path of a quiet refresh (no
+    device is touched: the identity helpers are patched)."""
+    disk = {"path": "/dev/sdb", "name": "/dev/sdb", "type": "disk", "size": 16 * 1024 ** 3, "model": "Flash",
+            "vendor": "Vendor", "serial": "WCL1", "wwn": "", "tran": "usb", "rm": True, "ro": False,
+            "maj:min": "8:16", "children": []}
+    with patch.object(devices, "read_diskseq", return_value="1"), \
+            patch.object(devices, "device_by_id", return_value=""):
+        window.device_controller._populate_devices([disk], None, True)
+    assert window.device_controller.current_device is not None
+    assert window.device_detail.isVisibleTo(window) and window.device_hint.isHidden()
+
+
 def clipped_wrapped_labels(window):
     """Visible word-wrapping labels shorter than their heightForWidth at the
     width they got (the text is cut at the bottom), anywhere in the window."""
@@ -717,6 +742,10 @@ class StartSizeTests(LayoutTestCase):
 
     def leader_window(self, state, grub):
         window = self.make_window(work_area=(0, 0, 2000, 1500))
+        # A worker status line needs a selected drive (the list is not
+        # replaced while a write runs): its summary line, as in the
+        # measuring tool, not the no-drive message (the fix before T8).
+        select_fake_drive(window)
         apply_ui_state(window, state)
         window._bios_grub_available = grub
         window.apply_grub_availability()
@@ -890,6 +919,159 @@ class WrappedLabelHeightTests(LayoutTestCase):
                                          msg=f"{window.width()}x{window.height()} {window.layout_profile()} "
                                              f"{self.font_context()}")
         self.assertEqual(checked, 2 * 12 * 4)
+
+
+class DeviceCardMessageTests(LayoutTestCase):
+    """The drive card's messages to the user (hints and notices) are never
+    shortened with "\u2026": they wrap and are shown whole at 812 and 880 px and at
+    the window's minimum, with 13 and 15 px fonts and Noto Sans 10 pt (the
+    maintainer's desktop font). The "none found" hint was elided in the
+    middle and could not be read (the maintainer's report from an installed
+    development build on KDE Plasma, the fix before T8). Only an identifier
+    may be shortened: the selected drive's summary line, whose full text is
+    in its tooltip. An empty list always shows the same hint (at start, after
+    a refresh the user asked for and after the quiet refresh); "none
+    selected" only when the list has drives. Without a drive the partition
+    row is hidden (the maintainer's choice V1)."""
+
+    # (family, pixel size, point size)
+    FONTS = (("DejaVu Sans", 13, None), ("DejaVu Sans", 15, None), ("Noto Sans", 13, None),
+             ("Noto Sans", 15, None), ("Noto Sans", None, 10.0))
+    START_HINT = "Csatlakoztass egy USB-meghajtót, majd frissítsd a listát."
+    NONE_SELECTED = "Nincs kiválasztott USB-meghajtó."
+
+    def set_font(self, family, pixels, points):
+        font = self.qt_app.font()
+        font.setFamily(family)
+        if pixels:
+            font.setPixelSize(pixels)
+        else:
+            font.setPointSizeF(points)
+        self.qt_app.setFont(font)
+        self.assertEqual(QFontInfo(font).family(), family, msg=FONT_HINT)
+
+    def messages(self):
+        """(name, how the window gets there, the text the card must show)."""
+        lost = texts.gui_text("gui.device.lost").format(device=LONG_DEVICE_LABEL)
+        lost_no_id = texts.gui_text("gui.device.lost_no_id").format(device=LONG_DEVICE_LABEL)
+        return (
+            ("start", lambda window: None, self.START_HINT),
+            # A refresh the user asked for found no drive (not quiet).
+            ("none found", lambda window: window.device_controller._populate_devices([], None, False),
+             self.START_HINT),
+            # Then the periodic quiet refresh: the hint stays.
+            ("quiet refresh", lambda window: (window.device_controller._populate_devices([], None, False),
+                                              window.device_controller._populate_devices([], None, True)),
+             self.START_HINT),
+            # Two drives on the list, none chosen (no automatic choice).
+            ("none selected", lambda window: populate_fake_drives(window, 2), self.NONE_SELECTED),
+            ("lost", lambda window: apply_device_notice(window, "lost"), lost),
+            ("lost without id", lambda window: apply_device_notice(window, "lost_no_id"), lost_no_id),
+        )
+
+    def shown_whole(self, window, text):
+        """Problems if no visible label of the drive card shows ``text`` whole."""
+        for label in window.device_card.findChildren(QLabel):
+            shown = QLabel.text(label).replace("\u200b", "")
+            if not label.isVisible() or shown.replace("\u2026", "") == "" or (
+                    shown != text and not (isinstance(label, widgets.ElidedLabel) and label.text() == text)):
+                continue
+            problems = []
+            if "\u2026" in shown and "\u2026" not in text:
+                problems.append(f"kipontozva: {QLabel.text(label)!r}")
+            if label.wordWrap():
+                if label.height() < label.heightForWidth(label.width()):
+                    problems.append(f"levágva: {label.height()} < {label.heightForWidth(label.width())}")
+            elif label.fontMetrics().horizontalAdvance(text) > label.contentsRect().width():
+                problems.append(f"nem fér el: {label.fontMetrics().horizontalAdvance(text)} > "
+                                f"{label.contentsRect().width()}")
+            return problems
+        return [f"nincs látható címke ezzel a szöveggel: {text!r}"]
+
+    def test_the_drive_card_messages_are_shown_whole(self):
+        checked = 0
+        for family, pixels, points in self.FONTS:
+            self.set_font(family, pixels, points)
+            for name, enter, text in self.messages():
+                window = self.make_window()
+                minimum = (window.minimumWidth(), window.minimumHeight())
+                enter(window)
+                QApplication.processEvents()
+                for size in ((812, 605), (880, 605), minimum):
+                    with self.subTest(font=(family, pixels or f"{points:g} pt"), message=name, size=size):
+                        checked += 1
+                        if size == minimum:
+                            window.setMinimumSize(*minimum)
+                        else:
+                            window.setMinimumSize(0, 0)
+                        self.settle(window, *size)
+                        self.assertEqual(window.size().toTuple(), size)
+                        self.assertEqual(self.shown_whole(window, text), [],
+                                         msg=f"{size} {window.layout_profile()} {self.font_context()}")
+                        self.assertEqual(overlapping_or_clipped_texts(window), [], msg=self.font_context())
+        self.assertEqual(checked, len(self.FONTS) * 6 * 3)
+
+    def test_the_partition_row_is_shown_only_with_a_drive(self):
+        self.set_font("Noto Sans", 15, None)
+        window = self.make_window()
+        row = (window.partition_info_label, window.partition_info_button)
+        for name, enter, shown in (
+                ("start", lambda: None, False),
+                ("none found", lambda: window.device_controller._populate_devices([], None, False), False),
+                ("none selected", lambda: populate_fake_drives(window, 2), False),
+                ("drive", lambda: (window.device_combo.setCurrentIndex(0), window.device_combo.activated.emit(0)),
+                 True),
+                ("drive gone", lambda: window.device_controller._populate_devices([], None, True), False)):
+            with self.subTest(step=name):
+                enter()
+                QApplication.processEvents()
+                self.assertEqual([widget.isVisible() for widget in row], [shown, shown])
+                self.assertEqual(window.device_hint.isVisible(), not shown)
+                self.assertEqual(window.device_detail.isVisible(), shown)
+
+    def test_the_tab_order_of_the_drive_card_is_unchanged(self):
+        # Refresh, the list, then the partition information button (as before the fix).
+        window = self.make_window()
+        select_fake_drive(window)
+        window.refresh_button.setEnabled(True)
+        QApplication.processEvents()
+        order, widget = [], window.iso_edit
+        for _ in range(80):
+            if widget in (window.refresh_button, window.device_combo, window.partition_info_button):
+                order.append(widget)
+            widget = widget.nextInFocusChain()
+            if widget is window.iso_edit:
+                break
+        self.assertEqual(order, [window.refresh_button, window.device_combo, window.partition_info_button])
+
+    def test_the_none_found_text_is_gone(self):
+        # One hint for an empty list: the old "none found" text is not used anywhere.
+        self.assertNotIn("Nem található USB / eltávolítható lemez", gui_code_text())
+
+    def test_only_the_drive_summary_may_be_shortened(self):
+        # With a drive selected the summary line is an identifier: shortened
+        # in the middle, the full text in its tooltip; the hint is hidden.
+        self.set_font("Noto Sans", 15, None)
+        window = self.make_window()
+        disk = {"path": "/dev/sdx", "name": "/dev/sdx", "type": "disk", "size": 16 * 1024 ** 3,
+                "model": "Very Long Vendor Model Name USB 3.2 Flash Drive", "vendor": "Vendor",
+                "serial": "0123456789ABCDEF0123", "wwn": "", "tran": "usb", "rm": True, "ro": False,
+                "maj:min": "8:16", "children": []}
+        with patch.object(devices, "read_diskseq", return_value="1"), \
+                patch.object(devices, "device_by_id", return_value=""):
+            window.device_controller._populate_devices([disk], None, True)
+        window.setMinimumSize(0, 0)
+        self.settle(window, 812, 605)
+        detail = window.device_detail
+        self.assertTrue(detail.isVisible())
+        self.assertTrue(detail.text().startswith("Kapacitás: "))
+        self.assertTrue(detail.is_elided())
+        self.assertIn(detail.text(), detail.toolTip())
+        for label in window.device_card.findChildren(QLabel):
+            if label.isVisible() and label is not detail:
+                self.assertNotIn("\u2026", QLabel.text(label), msg=label.objectName())
+        for text in (self.START_HINT, self.NONE_SELECTED):
+            self.assertIn("nincs látható címke", self.shown_whole(window, text)[0])
 
 
 # --------------------------------------------------------------------------- status line (T6)

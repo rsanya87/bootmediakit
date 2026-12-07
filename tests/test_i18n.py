@@ -37,9 +37,10 @@ GUI_SOURCES = ("app.py", "theme.py", "ui_helpers.py")
 SCANNED_SOURCES = GUI_SOURCES + tuple(gui_package_files())
 LEGACY_FILE = TESTS / "fixtures" / "legacy_untranslated_texts.json"
 # Number of older texts without tr(): the actual size of the list, lowered
-# by the GUI text revision (K-T5, docs/progress.md). The list may only
+# by the GUI text revision (K-T5, docs/progress.md) and by the drive card's
+# single empty-list hint (the fix before T8). The list may only
 # shrink; a later release converts the rest (ROADMAP.md).
-LEGACY_LIMIT = 118
+LEGACY_LIMIT = 117
 
 
 def legacy_texts():

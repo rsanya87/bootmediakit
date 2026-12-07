@@ -141,7 +141,9 @@ class PrivilegedPackagingTests(unittest.TestCase):
 
     def test_gui_disables_horizontal_scrollbar_and_wraps_long_iso_metadata(self):
         app = (ROOT / "app.py").read_text(encoding="utf-8")
-        self.assertIn("self.file_info.setWordWrap(False)", app)
+        # The file line wraps (a message to the user is never shortened, the
+        # fix before T8) and never widens its column (ignored width).
+        self.assertIn("self.file_info = widgets.StatusLabel(", app)
         self.assertIn("self.file_info.setSizePolicy(QSizePolicy.Policy.Ignored", app)
         self.assertIn("Qt.ScrollBarPolicy.ScrollBarAlwaysOff", app)
         self.assertIn("root.setSizePolicy(QSizePolicy.Policy.Ignored", app)
@@ -156,7 +158,8 @@ class PrivilegedPackagingTests(unittest.TestCase):
         self.assertIn("def fit_window_to_screen(self)", app)
         self.assertIn("QTimer.singleShot(0, window.fit_window_to_screen)", app)
         self.assertIn("self.log = widgets.LogView()", app)
-        self.assertIn("self.file_info.setWordWrap(False)", app)
+        # A change of the file line's wrapped height chooses the layout again.
+        self.assertIn("self.file_info.set_height_listener(self.request_relayout)", app)
 
 
 class SingleVersionSourceTests(unittest.TestCase):

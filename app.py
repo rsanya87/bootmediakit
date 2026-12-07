@@ -178,6 +178,7 @@ class MainWindow(QMainWindow):
             self,
             device_combo=self.device_combo,
             device_detail=self.device_detail,
+            device_hint=self.device_hint,
             device_notice=self.device_notice,
             partition_info_label=self.partition_info_label,
             partition_info_button=self.partition_info_button,
@@ -353,11 +354,14 @@ class MainWindow(QMainWindow):
         image_row.addWidget(self.iso_edit, 1)
         image_row.addWidget(self.browse_button)
         image_layout.addLayout(image_row)
-        self.file_info = widgets.ElidedLabel("Támogatott formátumok: ISO, IMG, BIN, RAW")
+        # The supported formats, the image's size and kind, or why it cannot
+        # be read: wraps and is never shortened (a message to the user, the
+        # fix before T8); a change of its wrapped height chooses the layout
+        # again (T6). The full description is in its tooltip.
+        self.file_info = widgets.StatusLabel("Támogatott formátumok: ISO, IMG, BIN, RAW")
         self.file_info.setObjectName("muted")
-        self.file_info.setWordWrap(False)
-        self.file_info.setMinimumWidth(0)
-        self.file_info.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.file_info.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
+        self.file_info.set_height_listener(self.request_relayout)
         image_layout.addWidget(self.file_info)
         self.image_warning = widgets.WrappingLabel()
         self.image_warning.setObjectName("muted")
@@ -407,12 +411,24 @@ class MainWindow(QMainWindow):
         self.device_combo.setPlaceholderText(texts.gui_text("gui.device.choose"))
         self.device_combo.setAccessibleName(tr("Célmeghajtó"))
         device_layout.addWidget(self.device_combo)
-        self.device_detail = widgets.ElidedLabel("Csatlakoztass egy USB-meghajtót, majd frissítsd a listát.")
+        # The selected drive's identifiers (capacity, serial, model): the only
+        # text of the card that may be shortened with "…", the full text is
+        # in its tooltip (the fix before T8). Shown only with a drive selected.
+        self.device_detail = widgets.ElidedLabel("")
         self.device_detail.setObjectName("muted")
         self.device_detail.setWordWrap(False)
         self.device_detail.setMinimumWidth(0)
         self.device_detail.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.device_detail.setVisible(False)
         device_layout.addWidget(self.device_detail)
+        # The message while no drive is selected (connect one, none found,
+        # none selected): wraps and is never shortened, in place of the
+        # detail line; a change of its wrapped height chooses the layout
+        # again (T6).
+        self.device_hint = widgets.StatusLabel("Csatlakoztass egy USB-meghajtót, majd frissítsd a listát.")
+        self.device_hint.setObjectName("muted")
+        self.device_hint.set_height_listener(self.request_relayout)
+        device_layout.addWidget(self.device_hint)
         # The lost-drive notice wraps instead of eliding; it replaces the
         # detail line while shown (the log gives up the height it needs).
         self.device_notice = widgets.WrappingLabel()
@@ -441,6 +457,9 @@ class MainWindow(QMainWindow):
         partition_info_row.addWidget(self.partition_info_button)
         partition_info_row.addStretch(1)
         device_layout.addLayout(partition_info_row)
+        # Shown only with a drive selected (the device controller decides).
+        self.partition_info_label.setVisible(False)
+        self.partition_info_button.setVisible(False)
         self.device_card = device_card
         return device_layout
 

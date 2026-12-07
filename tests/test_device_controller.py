@@ -96,6 +96,7 @@ class DeviceControllerTests(unittest.TestCase):
             self.host,
             device_combo=QComboBox(self.host),
             device_detail=widgets.ElidedLabel("", self.host),
+            device_hint=widgets.StatusLabel("", self.host),
             device_notice=widgets.WrappingLabel("", self.host),
             partition_info_label=QLabel(self.host),
             partition_info_button=QToolButton(self.host),
