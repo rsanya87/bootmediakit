@@ -29,7 +29,7 @@ SCRIPT = textwrap.dedent(
     import os, signal, subprocess, sys
     sys.path.insert(0, sys.argv[1])
     case = sys.argv[2]
-    from PySide6.QtCore import QProcess, QTimer
+    from PySide6.QtCore import QProcess, Qt, QTimer
     from PySide6.QtWidgets import QMessageBox
     import app as gui
 
@@ -51,6 +51,7 @@ SCRIPT = textwrap.dedent(
         op.process.setProgram("sh")
         started = ("echo '{\"message\": \"x\", \"percent\": 0, \"target_modified\": false, "
                    "\"worker_started\": true}'; ") if case == "worker-started" else ""
+        print("SIGINT SENT", flush=True)  # the fake pkexec's kill -INT $PPID
         op.process.setArguments(["-c", started + "echo 'Password:' >&2; sleep 0.5; "
                                  "kill -INT $PPID; kill -INT $$; sleep 5"])
         op.process.readyReadStandardOutput.connect(op.read_stdout)
@@ -66,7 +67,13 @@ SCRIPT = textwrap.dedent(
 
     def show(window):
         original_show(window)
+        # The hidden measuring instances (T8) are shown too, with
+        # WA_DontShowOnScreen set before show(); only the real window starts
+        # the case, so exactly one SIGINT is sent.
+        if window.testAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen):
+            return
         if case == "idle":
+            print("SIGINT SENT", flush=True)
             subprocess.Popen(["sh", "-c", f"sleep 0.5; kill -INT {os.getpid()}"])
         else:
             QTimer.singleShot(0, lambda: start_fake_pkexec(window))
@@ -92,6 +99,10 @@ class TerminalInterruptTests(unittest.TestCase):
         self.assertNotIn("Segmentation fault", output, msg=output)
         self.assertNotIn("TIMEOUT", output, msg=output)
         self.assertNotIn("KeyboardInterrupt", output, msg=output)
+        # Exactly one SIGINT: since T8 the hidden measuring windows called the
+        # patched show() too, and a third SIGINT could arrive while the
+        # program was already ending (-2 instead of 130 on a slow runner).
+        self.assertEqual(output.count("SIGINT SENT"), 1, msg=output)
         self.assertEqual(code, 130, msg=output)
 
     def test_ctrl_c_during_the_password_prompt(self):

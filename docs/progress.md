@@ -54,7 +54,7 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 - [x] T11. Forrás/cél ütközés felismerése a GUI-ban, a jelszókérés előtt *(megvalósítva 2026-12-06: `258a99c`, lent, „T11 – a megvalósítás”; CI `47659293733` zöld: 627 egység- és 15 integrációs teszt, kihagyás nélkül. A tiltó szöveg (`gui.source.on_target`) néhány szélességen pontosan a legrosszabb eset magasságát adja, tartaléka nincs: **módosítása csak `worst_case_layout`-újraméréssel lehetséges**, a `test_layout` `test_h` tesztje is őrzi)*
 - [x] T12. A B5 hiba és a bezáráskori lsblk-figyelmeztetés javítása *(2026-12-07: `3ced691`, `f815db6`; lent, „T12 – a megvalósítás”)*
 - [ ] T13. (Opcionális) R0: rövid KDE/Wayland-próba
-- [ ] T14. GUI-szakaszkapu és GUI-fagyasztás: R1–R3, az egyetlen teljes DE-mátrix (K-T14) *(az automatizált kör zöld, 2026-12-07; lent, „T14 – az automatizált kör”; a fizikai tesztek és a fagyasztás nyitott)*
+- [ ] T14. GUI-szakaszkapu és GUI-fagyasztás: R1–R3, az egyetlen teljes DE-mátrix (K-T14) *(az automatizált kör zöld, 2026-12-07; lent, „T14 – az automatizált kör”; a fizikai tesztek és a fagyasztás nyitott. A CI −2-es bukásának oka a teszt volt: a T8 óta a rejtett mérőablakok `show()`-ja is SIGINT-et küldött, ezért a harmadik a leállás közben érkezhetett; a `test_terminal_interrupt` ezért csak a valódi ablakra küld, és pontosan egy SIGINT-et állít (a gazda döntése, 2026-12-07; 0,57/0,58 s-os időzítéssel előtte 40-ből 24 −2, utána 40/40 130))*
 
 **C szakasz – privilegizált, nem GUI-s tételek (G12 minden commitnál)**
 
@@ -587,7 +587,6 @@ Tervezett tételek (tervezett, a T13/T14-ben; nem pipálva):
 
 ### Későbbre halasztva
 
-- Megfigyelés (CI, 2026-12-07): a `test_terminal_interrupt` `test_ctrl_c_without_an_operation` tesztje egyszer −2-vel (130 helyett) bukott egy lassú CI-futón (`47891543568`, 1. kísérlet, az egységteszt-lépés 442 s); az újrafuttatás zöld. Ha újra előjön, kivizsgálandó (időzítés a SIGINT-kezelő telepítése körül).
 - A 0.4.0-ból nyitva maradt halasztott tételek: [history/0.4.0.md](history/0.4.0.md), „Későbbre halasztva”.
 - A 0.6.0 halasztott tételei ([history/0.6.0.md](history/0.6.0.md)): a GUI-oldali forrás/cél ütközésfelismerés és a rendszerkönyvtárak módja a 0.7.0-ban (T11, T17); a worker létezés-ellenőrzése és az `LC_ALL=C` a worker parancsainál a 0.8.0-ba; a 95%-os várakozás mondata a felhasználói útmutatóba (0.9.3).
 - A 0.6.5 halasztott tételei ([history/0.6.5.md](history/0.6.5.md), „Későbbre halasztva”): a B5 és a bezáráskori lsblk-figyelmeztetés a T12-ben (javítva: `3ced691`, `f815db6`); az állapotsor, a 15 px-es minimum és a jelölőnégyzet a T6–T10-ben. Halasztva maradnak: a B2 (az `operation_finished` nem idempotens), a B3 (késői `FailedToStart` felülírja az állapotsort), a B4 (ablaktörlés futó workerrel), a művelet-`QProcess`-ek törlése, a megölt lsblk `RuntimeError`-ja ablaktörléskor, a `run_lsblk()` sorsa.
