@@ -30,7 +30,8 @@ A kötelező szabályok: [docs/INVARIANTS.md](INVARIANTS.md), a korábbi hibák:
 - **Kész a T10:** `8f0b569`, docs `773f9c2` (lent, „T10 – a megvalósítás”). A `773f9c2` a munkaterületi tesztterv útvonalát írta ide, a `test_packaging` ezt tiltja: a CI `47887034836` piros (1 bukás); helyben is piros volt, de a commit előtti láncban a `| tail` elfedte a kilépési kódot. Javítva a következő docs-commitban; a munkaterület kapuszkriptjei `set -o pipefail`-lel futnak, a csövek kilépési kódja a kapu eredményébe számít (a gazda döntése, 2026-12-07).
 - **A letiltott jelölőnégyzet:** a Fusion halványított rajzával marad (a gazda döntése, 2026-12-07; eltérések, 15. pont).
 - **A javítás:** `d8d7e21` (docs); CI `47891543568`: az 1. kísérlet piros (`test_ctrl_c_without_an_operation`, −2; lent, „Későbbre halasztva”), az újrafuttatás (a gazda jóváhagyásával) zöld: 679 egység- és 15 integrációs teszt, az egységteszt-lépés 457 s.
-- **A T14 automatizált köre kész** (lent, „T14 – az automatizált kör”); a fizikai tesztek (R0–R3, P1–P3) a gazdánál; a GUI-fagyasztás (K-T14) a gazda döntésére vár.
+- **A T14 automatizált köre kész** (lent, „T14 – az automatizált kör”), a `6eb1025` (`test:`, a Ctrl+C-teszt egyetlen SIGINT-je) után CI `47904461414` zöld; a gazda telepítése és root-köre a `6eb1025`-ön zöld (G7, G8).
+- **Következik:** a gazda DE-mátrixa és fizikai tesztjei (R0–R3, P1–P3) a munkaterületi fizikai tesztterv szerint; utána a GUI-fagyasztás (K-T14).
 - **A kapu állapota:** a `patch_audit` (G5) 8 GiB-os memóriakorláttal fut (munkaterület); a csúcs kb. 5,8 GiB. Ha nő, a párhuzamos jobok száma (`--jobs`) csökken. A futtató a pozitív és negatív futásban minden teszt után bezárja a hátrahagyott ablakokat. A G5 a v0.6.5-ön két teljes futással 49/49, eltérés nélkül, a két futás azonos.
 
 ### Állapot
@@ -211,8 +212,8 @@ Minden kapuban a bizonyító erő címkézett (INVARIANTS D6): egység/mock, off
 | G5 | `patch_audit` a v0.6.5 alapvonalához: 679 teszt, 104 cél, besorolatlan nincs, az 1. osztály 49/49 negatív menete az elvárt módon bukik, alapvonal-eltérés nincs; memóriacsúcs 5697 MiB (8 GiB-os korlát) |
 | G6 | a `gui_snapshot` 130 képe képpontra azonos a T10 kapujáéval (`t10`), a geometriafájlok is. A v0.6.5 óta a mátrix bővült (30 → 88 → 130 kép), és minden képeltérés egy tételhez kötött: a tételek és a közbeiktatott javítások (`7572210`, `5fd2b94`, `7e46e94`) kapu-bejegyzései ebben a fájlban rögzítik, mely képek és miért változtak; a T9 és a T12 kapuja képpontra azonos |
 | `worst_case_layout` | 172 állapot × a betűk: a rögzített induló méret a keretbe fér, a legrosszabb eset görgetősáv nélkül; a T10-hez képest nem nő; 0 szövegtalálat, 0 valódi úti eltérés; a tartalék-, induló- és lefedettség-ellenőrzés zöld |
-| G7 | CI zöld (`47891543568`, az újrafuttatás); a gazda root-köre (`tests/integration`) nyitott |
-| G8 | `test_install` zöld (egységteszt); a `test_install_root` a gazda root-körében |
+| G7 | CI zöld (`47891543568`, az újrafuttatás; a `6eb1025` után `47904461414`); a gazda root-köre (a gazda, 2026-12-07, a `6eb1025` telepített buildjén): 15/15 OK, „Ran 15 tests, OK”, a QEMU SeaBIOS- és OVMF-indítás is `BMK-BOOT-OK` / `BMK-EFI-BOOT-OK` |
+| G8 | `test_install` zöld (egységteszt); a `test_install_root` a gazda root-körében zöld (a 15/15 része). A telepítés (a gazda, 2026-12-07, `6eb1025`): az `install.sh` hibátlan; a telepített build ellenőrzése: „OK: a telepitett fajlok egyeznek a repoval (15 fajl)” |
 | G9 | a verziószám-őr és a `BilingualDocumentTests` zöld |
 | G10 | ez a szakasz; a LESSONS-javaslatok a T27 sorában |
 
