@@ -120,6 +120,51 @@ def initial_window_size(
     return min(width, usable_width), min(height, usable_height)
 
 
+# The minimum rule (T8, M3; T7(c) plan, D2, docs/progress.md): the
+# reference work area's height (a 1366x768 screen at 100 % with a panel and
+# a title bar), the reserve kept free in it, and the widest minimum searched.
+REFERENCE_WORK_AREA_HEIGHT = 668
+REFERENCE_RESERVE = 16
+MINIMUM_WIDTH_CAP = 1100
+
+
+def dynamic_minimum(
+    need: Callable[[int], tuple[bool, int]],
+    start_width: int = START_CLIENT_SIZE[0],
+    budget: int = REFERENCE_WORK_AREA_HEIGHT - REFERENCE_RESERVE,
+    cap: int = MINIMUM_WIDTH_CAP,
+) -> tuple[int, int]:
+    """The minimum client size by the M3 rule.
+
+    ``need(width)`` gives, for a window width, whether the two-column layout
+    fits it and the height the worst case needs there. The minimum is the
+    start width with its need, if that fits the reference work area;
+    otherwise the narrowest wider width where it fits (the need never grows
+    with the width, so a binary search finds it), at most ``cap``; if even
+    that does not fit, ``cap`` with its need (the page then scrolls, C3).
+    """
+
+    def fits(width: int) -> tuple[bool, int]:
+        two_columns, height = need(width)
+        return two_columns and height <= budget, height
+
+    ok, height = fits(start_width)
+    if ok or start_width >= cap:
+        return start_width, height
+    ok, cap_height = fits(cap)
+    if not ok:
+        return cap, cap_height
+    low, high, high_height = start_width, cap, cap_height
+    while high - low > 1:
+        middle = (low + high) // 2
+        ok, height = fits(middle)
+        if ok:
+            high, high_height = middle, height
+        else:
+            low = middle
+    return high, high_height
+
+
 def clamp_minimum_size(minimum: tuple[int, int], available: tuple[int, int]) -> tuple[int, int]:
     """The minimum window size never exceeds the screen's available area."""
     return min(int(minimum[0]), int(available[0])), min(int(minimum[1]), int(available[1]))

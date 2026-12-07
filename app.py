@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import signal
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -47,6 +48,7 @@ from bmk_gui import device_controller, devices, dialogs, operation_controller, t
 from iso_utils import (
     NOT_WINDOWS_INSTALLER,
     INSTALLER_UNKNOWN,
+    UEFI_BLOCK_32_BIT,
     ia32_only_uefi_loader,
     is_windows_install_iso,
     windows_installer_state,
@@ -67,6 +69,7 @@ from ui_helpers import (
     clamp_minimum_size,
     fit_rect_into_area,
     density_for,
+    dynamic_minimum,
     initial_window_size,
     usable_work_area,
 )
@@ -77,20 +80,53 @@ APP_NAME = "BootMediaKit"
 APP_ICON = Path(__file__).with_name("bootmediakit.svg")
 
 
-# Minimum logical client size (T3, layout work). Measured offscreen with the
-# two-column layout at 880 px width in every visible state (RAW, Windows
-# without ISO, Windows UEFI, Windows Legacy, and both with the "Legacy nem
-# elérhető" hint), with both test fonts (TESTED_FONT_FAMILIES in
-# tests/test_layout.py): with the compact spacing tightened in T5, at most
-# 524 px high with a 9 pt and a 10 pt font. The first value, 540, was
-# measured in the start-up state only and was 8 px short after a mode change
-# (548 px needed then). It fits
-# the work area of a 1280x800 screen at 100 % and 125 % scaling (1280x800 and
-# 1024x640 logical, minus a 44 px panel and a 40 px window frame: at most
-# 556 px). Larger fonts can need more; the content then scrolls as a last
-# resort. The minimum is never larger than the available area.
-MIN_WINDOW_WIDTH = 880
-MIN_WINDOW_HEIGHT = 550
+# The window minimum (T8, docs/progress.md): the worst case (the most text
+# the window can show at once) with the current font, measured at run time
+# on a hidden instance of the window (Qt.WA_DontShowOnScreen) with the same
+# layout functions as the measuring tool (H25), by the M3 rule
+# (ui_helpers.dynamic_minimum), and kept inside the work area. Measured at
+# start, and again only when the font, the screen or its resolution changes;
+# never on a state change.
+#
+# The states that lead the worst case at every measured width and font
+# (T7(c); with the no-drive states of the fix before T8 and the lost-drive
+# state with a name at the limit, devices.DEVICE_NAME_LIMIT): (mode, image,
+# Windows installer recognised, UEFI restriction, installer state,
+# 32-bit-only UEFI loader, GRUB i386-pc available, drive). The drive is
+# "selected" (one drive, the worker's longest status line) or "lost" (the
+# selected drive with a long name disappeared, the window's own notice).
+# The measuring instance enters only these; tests/test_layout.py checks that
+# their maximum is the maximum of every state the measuring tool knows.
+LEADING_STATES = (
+    ("windows", "image.iso", False, None, INSTALLER_UNKNOWN, False, True, "selected"),
+    ("raw", "image.img", False, None, "", True, True, "selected"),
+    ("raw", "image.img", False, None, "", True, False, "selected"),
+    ("windows", "image.iso", False, None, NOT_WINDOWS_INSTALLER, False, True, "selected"),
+    ("windows", "image.iso", True, UEFI_BLOCK_32_BIT, "windows", False, False, "lost"),
+)
+# The measuring instance's example image and drives (no file is read, no
+# drive is listed), as the measuring tool sets them. The lost drive's model
+# is longer than the name limit, so the notice shows a name of exactly the
+# limit; the i18n scanner skips it by name (tests/text_scan.py): an example
+# drive's model, not a GUI text.
+MEASURED_IMAGE_SIZE = 1024 * 1024
+MEASURED_DRIVE = {
+    "path": "/dev/sdb", "name": "/dev/sdb", "type": "disk", "size": 16 * 1024 ** 3, "model": "Flash",
+    "vendor": "Vendor", "serial": "WCL1", "wwn": "", "tran": "usb", "rm": True, "ro": False,
+    "maj:min": "", "children": [],
+}
+MEASURED_LONG_MODEL = "Very Long Vendor Model Name USB 3.2 Flash Drive"
+MEASURED_LOST_DRIVE = dict(MEASURED_DRIVE, path="/dev/sdc", name="/dev/sdc", model=MEASURED_LONG_MODEL, serial="WCL2")
+# The longest status line the worker sends: the widest of its "message"
+# texts with every tested font. A mirror (the GUI does not import the
+# worker); tests/test_layout.py checks that it is the worker's text and the
+# widest. The i18n scanner skips it by name (tests/text_scan.py).
+WORKER_LONGEST_STATUS = (
+    "A közvetlen gyorsmásolás itt nem érhető el; a program másik másolási módra vált. "
+    "Ez normális, a másolás rendben folytatódik."
+)
+# The measuring instance's height while it measures: above every need.
+MEASURING_HEIGHT = 1400
 
 # After a work-area change on Wayland the compositor may answer the window's
 # new size with its old one: KWin sends xdg_toplevel.configure with the size
@@ -120,8 +156,12 @@ STATUS_SPIN_STEP_DEGREES = 30
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, theme_controller: ThemeController | None = None) -> None:
+    def __init__(self, theme_controller: ThemeController | None = None, *, probe: bool = False) -> None:
         super().__init__()
+        # The hidden measuring instance of the minimum (T8): built by the
+        # same code, but it lists no drive, starts no timer, checks nothing
+        # on the system, watches no screen and has no minimum of its own.
+        self._probe = probe
         if theme_controller is None:
             theme_controller = ThemeController(QApplication.instance(), open_settings())
             # Owned by this window, so it cannot outlive it and call into a
@@ -158,7 +198,7 @@ class MainWindow(QMainWindow):
         # only a certain collision blocks, the worker's own check stays.
         self._source_conflict = False
         self._legacy_forced = False
-        self._bios_grub_available = bios_grub_available()
+        self._bios_grub_available = False if probe else bios_grub_available()
 
         root = QWidget()
         root_layout = QVBoxLayout(root)
@@ -248,11 +288,20 @@ class MainWindow(QMainWindow):
         self._size_guard_timer = QTimer(self)
         self._size_guard_timer.setSingleShot(True)
         self._size_guard_timer.timeout.connect(self.stop_size_guard)
-        self.setup_initial_geometry()
         self._watched_screen = None
         self.refresh_timer = QTimer(self)
         self.refresh_timer.setInterval(5000)
         self.refresh_timer.timeout.connect(self.refresh_devices_silently)
+        # The measured minimum (T8): what it was measured for (font and
+        # screen), the result, the number of measurements and the last run.
+        self._minimum_key: tuple | None = None
+        self._measured_minimum = (1, 1)
+        self.minimum_measurements = 0
+        self.minimum_probe_report: dict[str, Any] = {}
+        if probe:
+            return
+        self.update_minimum()
+        self.setup_initial_geometry()
         self.refresh_timer.start()
         self.refresh_devices()
 
@@ -725,12 +774,113 @@ class MainWindow(QMainWindow):
         return max(0, frame.width() - client.width()), max(0, frame.height() - client.height())
 
     def minimum_client_size(self) -> tuple[int, int]:
+        """The measured minimum (T8), inside the work area."""
         _x, _y, width, height = self.available_area()
         frame_width, frame_height = self.frame_extra()
         return clamp_minimum_size(
-            (MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT),
+            self._measured_minimum,
             (width - frame_width, height - frame_height),
         )
+
+    def measured_minimum(self) -> tuple[int, int]:
+        """The minimum client size the worst case needs with the current font
+        (T8, M3), before the work area limits it."""
+        return self._measured_minimum
+
+    def minimum_key(self) -> tuple:
+        """What the minimum depends on: the application font and the screen
+        with its logical size (a resolution or scale change changes it). Not
+        the window's state."""
+        screen = self.screen() or QApplication.primaryScreen()
+        screen_key = None if screen is None else (screen.name(), screen.geometry().getRect())
+        return QApplication.font().toString(), screen_key
+
+    def update_minimum(self) -> bool:
+        """Measure the minimum again if the font or the screen changed since
+        the last measurement; True if it was measured."""
+        if self._probe:
+            return False
+        key = self.minimum_key()
+        if key == self._minimum_key:
+            return False
+        self._minimum_key = key
+        self._measured_minimum = self.measure_minimum()
+        return True
+
+    def measure_minimum(self) -> tuple[int, int]:
+        """The M3 minimum on hidden instances of the window.
+
+        Fresh instances with Qt.WA_DontShowOnScreen: shown, so their layout
+        is the real one, but never on the screen; one with a selected drive,
+        one whose selected drive disappeared. Each enters its leading states
+        one after the other through the window's own functions and measures
+        them as the measuring tool does (H25), at the robust width (the
+        window width less the scroll bar's). Then they are closed and deleted.
+        """
+        started = time.perf_counter()
+        self.minimum_measurements += 1
+        report: dict[str, Any] = {"needs": {}, "native_visible": False}
+        probes: dict[str, MainWindow] = {}
+        try:
+            for drive in ("selected", "lost"):
+                probe = MainWindow(self.theme, probe=True)
+                probes[drive] = probe
+                probe.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+                probe.setMinimumSize(0, 0)
+                screen = self.screen()
+                if screen is not None:
+                    probe.setScreen(screen)
+                probe.show()
+                # The layout chosen for the shown size, as the window's own
+                # resize does it (its timer would run later): the measuring
+                # tool's window has it too, and without it the needs differ.
+                probe.update_layout_profile()
+                if drive == "selected":
+                    probe.device_controller.show_example_drive(MEASURED_DRIVE)
+                else:
+                    probe.device_controller.lose_example_drive([MEASURED_DRIVE, MEASURED_LOST_DRIVE], 1)
+            bar = probes["selected"].scroll_area.verticalScrollBar().sizeHint().width()
+
+            def visible() -> bool:
+                handles = [probe.windowHandle() for probe in probes.values()]
+                return any(handle is not None and (handle.isVisible() or handle.isExposed()) for handle in handles)
+
+            def need(width: int) -> tuple[bool, int]:
+                results = [probes[state[-1]].leading_state_need(state, width - bar) for state in LEADING_STATES]
+                report["needs"][width] = [height for _fits, height in results]
+                report["native_visible"] = report["native_visible"] or visible()
+                return all(fits for fits, _height in results), max(height for _fits, height in results)
+
+            minimum = dynamic_minimum(need)
+        finally:
+            for probe in probes.values():
+                probe.close()
+                probe.deleteLater()
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        report["minimum"] = minimum
+        report["ms"] = round((time.perf_counter() - started) * 1000, 1)
+        self.minimum_probe_report = report
+        return minimum
+
+    def leading_state_need(self, state: tuple, width: int) -> tuple[bool, int]:
+        """The measuring instance: enter one leading state through the
+        window's own functions, then measure the two-column need at this
+        window width (whether two columns fit, and the height)."""
+        mode, image, is_windows, uefi_block, installer, ia32_only, grub, drive = state
+        self._bios_grub_available = grub
+        self.apply_grub_availability()
+        self.iso_edit.setText(image)
+        self.show_image_inspection(Path(image), MEASURED_IMAGE_SIZE, is_windows, uefi_block, installer, ia32_only)
+        self.select_mode(mode)
+        if drive == "selected":
+            self.status_label.setText(WORKER_LONGEST_STATUS)
+        self.resize(width, MEASURING_HEIGHT)
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)
+        viewport = self.scroll_area.maximumViewportSize()
+        self.apply_layout_profile("normal")
+        self.apply_layout_profile("wide")
+        minimum_width, height = self.content_requirement(viewport.width())
+        return minimum_width <= viewport.width(), height + self.height() - viewport.height()
 
     def start_client_size(self) -> tuple[int, int]:
         """The first client size (ui_helpers.initial_window_size, H14), never
@@ -766,6 +916,8 @@ class MainWindow(QMainWindow):
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt naming
         super().showEvent(event)
+        if self._probe:
+            return
         handle = self.windowHandle()
         if handle is not None and self._watched_screen is None:
             # The window can move to another screen, and a screen's work area
@@ -785,7 +937,9 @@ class MainWindow(QMainWindow):
         self.adapt_to_screen()
 
     def adapt_to_screen(self, *_args) -> None:
-        """Keep the minimum and the window inside the current work area."""
+        """Keep the minimum and the window inside the current work area; on
+        another screen or resolution the minimum is measured again."""
+        self.update_minimum()
         self.setMinimumSize(*self.minimum_client_size())
         frame = self.frameGeometry()
         current = (frame.x(), frame.y(), frame.width(), frame.height())
@@ -960,6 +1114,9 @@ class MainWindow(QMainWindow):
             self.setUpdatesEnabled(True)
         self._last_viewport = None
         self.update_layout_profile()
+        if hasattr(self, "_minimum_key"):
+            # After a font change (this runs again then): the minimum too.
+            self.apply_minimum_for_font()
 
     def update_layout_profile(self) -> None:
         """Choose the first layout that fits the viewport without scrolling."""
@@ -1015,6 +1172,11 @@ class MainWindow(QMainWindow):
             self.theme.apply()
         if self._single_column_height:
             self._measure_timer.start()
+
+    def apply_minimum_for_font(self) -> None:
+        """Another font: measure the minimum again (once per font) and apply it."""
+        if self.update_minimum():
+            self.setMinimumSize(*self.minimum_client_size())
 
     def apply_style(self) -> None:
         """Style sheet from palette-derived tokens (theme.py); no fixed colours here.
@@ -1139,32 +1301,18 @@ class MainWindow(QMainWindow):
                 selected.suffix.lower() == ".iso"
                 and is_windows_install_iso(selected)
             )
-            self._windows_iso_path = str(selected.resolve()) if is_windows else None
             # Decided before the password prompt: Windows 7 and 32-bit Windows
             # are Legacy BIOS only (T1). The worker's pre-check stays.
-            self._uefi_block = windows_uefi_block(selected) if is_windows else None
+            uefi_block = windows_uefi_block(selected) if is_windows else None
             if selected.suffix.lower() != ".iso":
                 state = ""
             elif is_windows:
                 state = "windows"
             else:
                 state = windows_installer_state(selected)
-            self._installer_state = state
-            self._installer_state_path = str(selected.resolve())
             # RAW hint only: a 32-bit-only UEFI image (no x64 loader).
-            self._ia32_only_image = not is_windows and ia32_only_uefi_loader(selected)
-            if self.raw_button.isChecked():
-                self.update_raw_description()
-            self.update_boot_mode_controls()
-            description = f"{selected.name} • {devices.human_size(size)}"
-            if is_windows:
-                description += " • Windows telepítő ISO felismerve"
-            short_description = (
-                f"{devices.human_size(size)} • "
-                + ("Windows telepítő ISO" if is_windows else "Lemezkép")
-            )
-            self.file_info.setText(short_description)
-            self.file_info.setToolTip(description)
+            ia32_only = not is_windows and ia32_only_uefi_loader(selected)
+            self.show_image_inspection(selected, size, is_windows, uefi_block, state, ia32_only)
         except OSError:
             self._windows_iso_path = None
             self._uefi_block = None
@@ -1176,6 +1324,29 @@ class MainWindow(QMainWindow):
             self.update_boot_mode_controls()
             self.file_info.setText("A fájl nem olvasható.")
             self.file_info.setToolTip("A kiválasztott fájl nem olvasható.")
+
+    def show_image_inspection(self, selected: Path, size: int, is_windows: bool, uefi_block: str | None,
+                              installer_state: str, ia32_only: bool) -> None:
+        """Show what the inspection found about the image in the field. Also
+        the measuring instance's way into a state (T8): it reads no file."""
+        resolved = str(selected.resolve())
+        self._windows_iso_path = resolved if is_windows else None
+        self._uefi_block = uefi_block
+        self._installer_state = installer_state
+        self._installer_state_path = resolved
+        self._ia32_only_image = ia32_only
+        if self.raw_button.isChecked():
+            self.update_raw_description()
+        self.update_boot_mode_controls()
+        description = f"{selected.name} • {devices.human_size(size)}"
+        if is_windows:
+            description += " • Windows telepítő ISO felismerve"
+        short_description = (
+            f"{devices.human_size(size)} • "
+            + ("Windows telepítő ISO" if is_windows else "Lemezkép")
+        )
+        self.file_info.setText(short_description)
+        self.file_info.setToolTip(description)
 
     def refresh_devices_silently(self) -> None:
         # Don't replace the list while a privileged operation is running.

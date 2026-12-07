@@ -26,14 +26,20 @@ from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QWidget
 from shiboken6 import isValid
 
 import app as gui
+import iso_utils
 import ui_helpers
-from gui_sources import gui_code_text
+from gui_sources import gui_code_files, gui_code_text, read as read_gui_source
+from text_scan import text_literals
+from theme import build_stylesheet
 from bmk_gui import devices, texts, widgets
 
 # Logical work areas: 1366x768 at 100 %, and 1280x800 at 125 % (1024x640)
 # minus a 44 px panel. Window frames are not part of the offscreen platform.
 WORK_AREA = (0, 0, 1366, 728)
-TESTED_SIZES = ((gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT), (1024, 600), (1280, 720), (1366, 700))
+# The smallest tested size is the window's own minimum, measured with its
+# font (T8; it was the fixed 880x550 before); the other sizes are fixed.
+MINIMUM = "minimum"
+TESTED_SIZES = (MINIMUM, (1024, 600), (1280, 720), (1366, 700))
 TESTED_FONT_SIZES = (9.0, 10.0)
 # Offscreen layout results depend on the font: the CI runner uses DejaVu Sans,
 # a desktop often Noto Sans, and DejaVu Sans is wider (docs/LESSONS.md). Both
@@ -77,6 +83,20 @@ UI_STATES = (
 _ISO_DIR = tempfile.mkdtemp(prefix="bmk-test-iso-")
 WINDOWS_ISO = Path(_ISO_DIR) / "Win11_25H2_Hungarian_x64.iso"
 WINDOWS_ISO.write_bytes(b"")
+
+
+def window_minimum(window):
+    """The window's minimum client size (the measured minimum, T8, inside
+    the work area)."""
+    return window.minimumWidth(), window.minimumHeight()
+
+
+def resolve_size(window, size):
+    return window_minimum(window) if size == MINIMUM else tuple(size)
+
+
+def tested_sizes(window):
+    return [resolve_size(window, size) for size in TESTED_SIZES]
 
 
 def apply_ui_state(window, state):
@@ -265,7 +285,62 @@ def key_controls(window):
     }
 
 
+# The minimum measurement cache of the layout tests (T8, the maintainer's
+# decision B). The program measures its minimum on hidden instances once
+# per font and screen; the tests keep many windows open and change the font
+# often, and every open window measures again. LayoutTestCase.make_window
+# builds a subclass whose measure_minimum answers from a cache that lives
+# for one test (unittest makes a new TestCase instance for every test
+# method). The key holds every input of the measurement: the font, the
+# screen, the style sheet, the installed translation (every tr() text of
+# the GUI sources, translated now) and the leading states' inputs. Tests
+# that examine the measurement itself set MINIMUM_CACHE = False and use the
+# program's class; DynamicMinimumTests checks both, and that the cached and
+# the measured values agree.
+def _gui_tr_sources():
+    found = set()
+    for name in gui_code_files():
+        found.update(item.text for item in text_literals(read_gui_source(name)) if item.in_tr)
+    return tuple(sorted(found))
+
+
+GUI_TR_SOURCES = _gui_tr_sources()
+
+
+def minimum_cache_key(window):
+    screen = window.screen() or QApplication.primaryScreen()
+    screen_key = None if screen is None else (screen.name(), screen.geometry().getRect(), screen.devicePixelRatio())
+    translated = hash(tuple(QApplication.translate("BootMediaKit", text) for text in GUI_TR_SOURCES))
+    inputs = repr((gui.LEADING_STATES, gui.WORKER_LONGEST_STATUS, gui.MEASURED_DRIVE, gui.MEASURED_LOST_DRIVE,
+                   gui.MEASURED_IMAGE_SIZE, gui.MEASURING_HEIGHT, devices.DEVICE_NAME_LIMIT))
+    stylesheet = build_stylesheet(window.theme.tokens())
+    return (QApplication.font().toString(), screen_key, hash(stylesheet), translated, hash(inputs))
+
+
+def cached_minimum_window_class(cache):
+    """A MainWindow whose minimum measurement answers from ``cache``."""
+
+    def measure_minimum(window):
+        key = minimum_cache_key(window)
+        if key in cache["entries"]:
+            cache["hits"] += 1
+            value, report = cache["entries"][key]
+            window.minimum_measurements += 1
+            window.minimum_probe_report = dict(report, cached=True)
+            return value
+        value = gui.MainWindow.measure_minimum(window)
+        cache["measured"] += 1
+        cache["entries"][key] = (value, window.minimum_probe_report)
+        return value
+
+    return type("CachedMinimumWindow", (gui.MainWindow,), {"measure_minimum": measure_minimum})
+
+
 class LayoutTestCase(unittest.TestCase):
+    # Whether make_window answers the minimum measurement from a cache that
+    # lives for this test (above); False in tests of the measurement itself.
+    MINIMUM_CACHE = True
+
     @classmethod
     def setUpClass(cls):
         cls.qt_app = QApplication.instance() or QApplication([])
@@ -274,6 +349,16 @@ class LayoutTestCase(unittest.TestCase):
 
     def tearDown(self):
         self.qt_app.setFont(self.original_font)
+
+    def window_class(self):
+        """The program's window class, or with MINIMUM_CACHE its subclass that
+        answers the minimum measurement from this test's cache."""
+        if not self.MINIMUM_CACHE:
+            return gui.MainWindow
+        if "_window_class" not in self.__dict__:
+            self.minimum_cache = {"entries": {}, "hits": 0, "measured": 0}
+            self._window_class = cached_minimum_window_class(self.minimum_cache)
+        return self._window_class
 
     def make_window(self, *, font_size=None, font_family=None, work_area=WORK_AREA):
         if font_size is not None or font_family is not None:
@@ -291,7 +376,7 @@ class LayoutTestCase(unittest.TestCase):
         for patcher in patchers:
             patcher.start()
             self.addCleanup(patcher.stop)
-        window = gui.MainWindow()
+        window = self.window_class()()
         # QProcess.start is patched, so lsblk never answers: without this the
         # 5 s lsblk timeout opens a modal warning in long test runs.
         window.refresh_timer.stop()
@@ -309,6 +394,13 @@ class LayoutTestCase(unittest.TestCase):
 
         self.addCleanup(dispose)
         return window
+
+    def sizes_for(self, font_size, family):
+        """TESTED_SIZES with the minimum of a window with this font."""
+        cache = self.__dict__.setdefault("_sizes_for", {})
+        if (font_size, family) not in cache:
+            cache[(font_size, family)] = tested_sizes(self.make_window(font_size=font_size, font_family=family))
+        return cache[(font_size, family)]
 
     def settle(self, window, width, height):
         window.resize(width, height)
@@ -373,7 +465,7 @@ class ResponsiveLayoutTests(LayoutTestCase):
             for state in UI_STATES:
                 window = self.make_window(font_size=font_size, font_family=family)
                 apply_ui_state(window, state)
-                for width, height in TESTED_SIZES:
+                for width, height in tested_sizes(window):
                     with self.subTest(font=(family, font_size), state=state, size=(width, height)):
                         self.settle(window, width, height)
                         self.assert_no_page_scrollbar(window)
@@ -390,7 +482,7 @@ class ResponsiveLayoutTests(LayoutTestCase):
                     window = self.make_window(font_size=font_size, font_family=family)
                     apply_ui_state(window, state)
                     apply_device_notice(window, notice)
-                    for width, height in TESTED_SIZES:
+                    for width, height in tested_sizes(window):
                         with self.subTest(font=(family, font_size), state=state, notice=notice, size=(width, height)):
                             self.settle(window, width, height)
                             self.assert_no_page_scrollbar(window)
@@ -487,7 +579,7 @@ class ResponsiveLayoutTests(LayoutTestCase):
 
     def test_empty_selection_shows_the_placeholder(self):
         window = self.make_window(font_size=9.0)
-        self.settle(window, gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT)
+        self.settle(window, *window_minimum(window))
         self.assertEqual(window.device_combo.currentIndex(), -1)
         self.assertEqual(window.device_combo.placeholderText(), texts.gui_text("gui.device.choose"))
         self.assertFalse(window.start_button.isEnabled())
@@ -553,7 +645,7 @@ class ResponsiveLayoutTests(LayoutTestCase):
             with self.subTest(state=state):
                 window = self.make_window(font_size=9.0)
                 apply_ui_state(window, state)
-                self.settle(window, gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT)
+                self.settle(window, *window_minimum(window))
                 described = describe_state(window)
                 self.assertEqual(
                     (described["mode"], described["boot_combo_enabled"], described["grub_hint"]),
@@ -578,7 +670,7 @@ class ResponsiveLayoutTests(LayoutTestCase):
 
     def test_the_log_scrolls_inside_its_box(self):
         window = self.make_window(font_size=9.0)
-        self.settle(window, gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT)
+        self.settle(window, *window_minimum(window))
         for index in range(200):
             window.append_log(f"naplósor {index}")
         QApplication.processEvents()
@@ -601,14 +693,16 @@ class ResponsiveLayoutTests(LayoutTestCase):
 
     def test_large_font_at_the_minimum_falls_back_to_scrolling_without_overlap(self):
         window = self.make_window(font_size=14.0)
-        self.settle(window, gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT)
+        self.settle(window, *window_minimum(window))
         self.assertFalse(window.scroll_area.horizontalScrollBar().isVisible())
         self.assert_controls_usable(window, must_be_in_viewport=False)
 
-    def test_minimum_size_is_the_documented_constant_and_never_exceeds_the_work_area(self):
+    def test_minimum_size_is_the_measured_minimum_and_never_exceeds_the_work_area(self):
+        # The fixed 880x550 constant is gone (T8): the window's minimum is the
+        # one measured with its font, inside the work area.
         window = self.make_window()
-        self.assertEqual((window.minimumWidth(), window.minimumHeight()),
-                         (gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT))
+        self.assertEqual(window_minimum(window), window.measured_minimum())
+        self.assertEqual(window_minimum(window), window.minimum_client_size())
         small = self.make_window(work_area=(0, 0, 800, 480))
         self.assertLessEqual(small.minimumWidth(), 800)
         self.assertLessEqual(small.minimumHeight(), 480)
@@ -623,7 +717,7 @@ class ResponsiveLayoutTests(LayoutTestCase):
 
     def test_long_names_are_elided_with_the_full_text_in_the_tooltip(self):
         window = self.make_window(font_size=9.0)
-        self.settle(window, gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT)
+        self.settle(window, *window_minimum(window))
         before = window.scroll_area.widget().minimumSizeHint().width()
         long_text = "Win11_25H2_Hungarian_x64_" + "nagyon_hosszu_fajlnev_" * 12 + ".iso • 7,2 GiB"
         window.device_detail.setText(long_text)
@@ -903,7 +997,7 @@ class WrappedLabelHeightTests(LayoutTestCase):
                 if notice:
                     apply_device_notice(window, notice)
                 QApplication.processEvents()
-                sizes = [("induló", start), ("minimum", (gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT))]
+                sizes = [("induló", start), ("minimum", window_minimum(window))]
                 for width in self.narrow_points(window):
                     sizes.append((f"keskeny {width}", (width, None)))
                 for label, (width, height) in sizes:
@@ -1432,7 +1526,7 @@ class StatusLineTests(LayoutTestCase):
 
     def test_a_the_longest_status_keeps_the_column_widths_of_an_empty_one(self):
         for family, font_size in FONT_MATRIX:
-            for width, height in TESTED_SIZES:
+            for width, height in self.sizes_for(font_size, family):
                 with self.subTest(font=(family, font_size), size=(width, height)):
                     window = self.make_window(font_size=font_size, font_family=family)
                     window.status_label.setText("")
@@ -1448,7 +1542,7 @@ class StatusLineTests(LayoutTestCase):
             for name, expected, setter in self.status_paths():
                 with self.subTest(font=(family, font_size), status=name):
                     window = self.make_window(font_size=font_size, font_family=family)
-                    self.settle(window, gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT)
+                    self.settle(window, *window_minimum(window))
                     setter(window)
                     self.run_events(window)
                     self.assert_status_whole(window, expected)
@@ -1457,7 +1551,7 @@ class StatusLineTests(LayoutTestCase):
         for family, font_size in FONT_MATRIX:
             with self.subTest(font=(family, font_size)):
                 window = self.make_window(font_size=font_size, font_family=family)
-                self.settle(window, gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT)
+                self.settle(window, *window_minimum(window))
                 _name, long_setter = self.longest_path(window)
                 self.relayouts = 0
                 for setter in (long_setter, lambda w: w.status_label.setText("Készen áll."), long_setter):
@@ -1476,7 +1570,7 @@ class StatusLineTests(LayoutTestCase):
 
     def test_e_the_result_does_not_depend_on_the_history(self):
         for family, font_size in FONT_MATRIX:
-            for width, height in TESTED_SIZES:
+            for width, height in self.sizes_for(font_size, family):
                 with self.subTest(font=(family, font_size), size=(width, height)):
                     direct = self.make_window(font_size=font_size, font_family=family)
                     name, setter = self.longest_path(direct)
@@ -1485,10 +1579,10 @@ class StatusLineTests(LayoutTestCase):
                     self.run_events(direct)
                     results = {"közvetlen": self.columns(direct) + (direct.status_label.height(),)}
                     for label, other, before in (("rövid, más méret", (1366, 700), "Készen áll."),
-                                                 ("üres, kisebb", (gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT), ""),
+                                                 ("üres, kisebb", MINIMUM, ""),
                                                  ("hosszú, más méret", (1280, 720), None)):
                         window = self.make_window(font_size=font_size, font_family=family)
-                        self.settle(window, *other)
+                        self.settle(window, *resolve_size(window, other))
                         if before is None:
                             setter(window)
                         else:
@@ -1511,7 +1605,7 @@ class StatusLineTests(LayoutTestCase):
             for start in (0, 10_000_000_000):
                 with self.subTest(font=(family, font_size), start=start):
                     window = self.make_window(font_size=font_size, font_family=family)
-                    self.settle(window, gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT)
+                    self.settle(window, *window_minimum(window))
                     controller = self.operation(window)
 
                     def send(offset, percent):
@@ -1541,13 +1635,13 @@ class StatusLineTests(LayoutTestCase):
         orders = {
             "közvetlen": (),
             "nagyobbról": ((1366, 700),),
-            "kisebbről": ((gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT),),
-            "két lépésben": ((1366, 700), (gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT)),
-            "fordított sorrendben": ((gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT), (1280, 720)),
+            "kisebbről": (MINIMUM,),
+            "két lépésben": ((1366, 700), MINIMUM),
+            "fordított sorrendben": (MINIMUM, (1280, 720)),
         }
         for family, font_size in FONT_MATRIX:
             for notice in ("lost", "lost_no_id"):
-                for width, height in TESTED_SIZES:
+                for width, height in self.sizes_for(font_size, family):
                     with self.subTest(font=(family, font_size), notice=notice, size=(width, height)):
                         results = {}
                         for name, before in orders.items():
@@ -1556,7 +1650,7 @@ class StatusLineTests(LayoutTestCase):
                                 if notice_first:
                                     apply_device_notice(window, notice)
                                 for size in before:
-                                    window.resize(*size)
+                                    window.resize(*resolve_size(window, size))
                                     self.run_events(window)
                                 if not notice_first:
                                     apply_device_notice(window, notice)
@@ -1572,7 +1666,7 @@ class StatusLineTests(LayoutTestCase):
         for family, font_size in FONT_MATRIX:
             with self.subTest(font=(family, font_size)):
                 window = self.make_window(font_size=font_size, font_family=family)
-                self.settle(window, gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT)
+                self.settle(window, *window_minimum(window))
                 controller = self.operation(window)
                 label = window.status_label
                 # The longest real filling of worker.disk.unmounting: not cut,
@@ -1685,21 +1779,518 @@ class FontAndDpiTests(unittest.TestCase):
         self.assertEqual((vertical, horizontal), ("False", "False"))
 
 
-class MeasuredMinimumTests(unittest.TestCase):
-    def test_minimum_fits_1280x800_at_100_and_125_percent(self):
-        # 1280x800 at 125 % is 1024x640 logical; leave a 44 px panel and a
-        # 40 px title bar/frame for the window manager.
-        self.assertLessEqual(gui.MIN_WINDOW_WIDTH, 1024 - 2 * 8)
-        self.assertLessEqual(gui.MIN_WINDOW_HEIGHT, 640 - 44 - 40)
+# The measuring tool's states (worst_case_layout, workspace; T3 list, T11
+# collision, the no-drive state of the fix before T8 and the lost-drive
+# state with a name at the limit): (mode, image) by name, entered below on
+# the program's own paths, as the tool enters them.
+TOOL_MODES = {
+    "raw_start": ("raw", "none"), "raw_iso": ("raw", "linux"), "raw_ia32": ("raw", "ia32"),
+    "win_noiso": ("windows", "none"), "win_uefi": ("windows", "win"), "win_unknown": ("windows", "win_unknown"),
+    "win_bios": ("bios", "win"), "win7": ("windows", "win7"), "win_x86": ("windows", "x86"),
+    "win_nox64": ("windows", "nox64"), "win_notwin": ("windows", "notwin"),
+}
+
+
+def tool_states():
+    names = []
+    for mode, (_kind, image) in TOOL_MODES.items():
+        for grub in ("grub", "nogrub"):
+            names += [f"{mode}+{grub}+none+{status}" for status in ("short", "gui_longest", "worker_longest")]
+            if image != "none":
+                names.append(f"{mode}+{grub}+none+conflict")
+            names += [f"{mode}+{grub}+{notice}+own" for notice in ("lost", "lost_no_id", "lost_limit")]
+            names.append(f"{mode}+{grub}+nodrive+short")
+    return names
+
+
+class DynamicMinimumTests(LayoutTestCase):
+    """T8: the window's minimum is the worst case with the current font,
+    measured at run time on hidden instances of the window (M3, D3; the T7(c)
+    plan, docs/progress.md), only when the font or the screen changes."""
+
+    # The measurement itself is examined: no cache (the layout tests' cache,
+    # above LayoutTestCase).
+    MINIMUM_CACHE = False
+
+    # The minimum by the M3 rule, measured (docs/progress.md, T8): the start
+    # width, the worst case's robust need there.
+    EXPECTED = {("Noto Sans", 15): (812, 605), ("Adwaita Sans", 15): (812, 561),
+                ("DejaVu Sans", 15): (812, 560), ("Noto Sans", 13): (812, 539),
+                ("DejaVu Sans", 13): (812, 515)}
+    GUARD_FONTS = tuple(EXPECTED)
+    # Widths of the guard besides the minimum's: below it the lost-drive
+    # state with a name at the limit leads on DejaVu Sans (measured at 660
+    # and 760 px), which made it the fifth leading state.
+    GUARD_WIDTHS = (660, 760, 1024)
+
+    def set_px_font(self, family, pixels):
+        font = self.qt_app.font()
+        font.setFamily(family)
+        font.setPixelSize(pixels)
+        self.qt_app.setFont(font)
+        self.assertEqual(QFontInfo(font).family(), family, msg=FONT_HINT)
+
+    @staticmethod
+    def run_events():
+        for _ in range(6):
+            QApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)
+            QApplication.processEvents()
+
+    def probe(self, window):
+        """A hidden instance of the window, as measure_minimum builds it."""
+        probe = gui.MainWindow(window.theme, probe=True)
+        probe.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+        probe.setMinimumSize(0, 0)
+        probe.show()
+        probe.update_layout_profile()
+
+        def dispose():
+            if isValid(probe):
+                probe.close()
+                probe.deleteLater()
+                QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+        self.addCleanup(dispose)
+        return probe, dispose
+
+    def enter_tool_state(self, probe, state):
+        """The measuring tool's state on the program's own paths; True for a
+        collision state (the caller ends it once the state is measured)."""
+        mode_name, grub, notice, status = state.split("+")
+        mode, image = TOOL_MODES[mode_name]
+        probe._bios_grub_available = grub == "grub"
+        probe.apply_grub_availability()
+        drives = probe.device_controller
+        if notice == "nodrive":
+            drives._populate_devices([], None, False)
+        elif notice == "none":
+            drives.show_example_drive(gui.MEASURED_DRIVE)
+        else:
+            lost = dict(gui.MEASURED_LOST_DRIVE, model="Flash" if notice != "lost_limit" else gui.MEASURED_LONG_MODEL,
+                        serial="" if notice == "lost_no_id" else "WCL2")
+            drives.lose_example_drive([gui.MEASURED_DRIVE, lost], 1)
+        if image != "none":
+            is_windows = image in ("win", "win7", "x86", "nox64")
+            block = {"win7": iso_utils.UEFI_BLOCK_WINDOWS_7, "x86": iso_utils.UEFI_BLOCK_32_BIT,
+                     "nox64": iso_utils.UEFI_BLOCK_NO_X64_LOADER}.get(image)
+            installer = ("windows" if is_windows else gui.INSTALLER_UNKNOWN if image == "win_unknown"
+                         else gui.NOT_WINDOWS_INSTALLER if image in ("notwin", "linux") else "")
+            name = "image.img" if image == "ia32" else "image.iso"
+            probe.iso_edit.setText(name)
+            probe.show_image_inspection(Path(name), gui.MEASURED_IMAGE_SIZE, is_windows, block, installer,
+                                        image == "ia32")
+        probe.select_mode("raw" if mode == "raw" else "windows")
+        if mode == "bios" and probe.boot_mode_combo.isEnabled():
+            probe.boot_mode_combo.setCurrentIndex(1)
+        metrics = probe.status_label.fontMetrics()
+        collision = False
+        if status == "gui_longest":
+            candidates = [(texts.describe_privilege_failure(code)[0], code) for code in (126, 127, 1)]
+            text, code = max(candidates, key=lambda c: metrics.horizontalAdvance(c[0]))
+            probe.status_label.setText(text)
+            probe.set_status_state("warning" if code == texts.PKEXEC_DISMISSED else "error")
+        elif status == "worker_longest":
+            text = max(worker_status_messages(), key=metrics.horizontalAdvance)
+            probe.operation_controller.handle_worker_line(json.dumps({"message": text}, ensure_ascii=False))
+        elif status == "conflict":
+            # Only for this state: the caller ends it once the state is
+            # measured (the window checks again on every relayout).
+            self.collision.append(True)
+            collision = True
+            probe.update_start_enabled()
+            self.assertEqual(probe.status_label.text(), texts.gui_text("gui.source.on_target"))
+        probe.status_spin_timer.stop()
+        probe.operation_controller.elapsed_timer.stop()
+        return collision
+
+    def robust_need(self, probe, width):
+        bar = probe.scroll_area.verticalScrollBar().sizeHint().width()
+        probe.resize(width - bar, gui.MEASURING_HEIGHT)
+        # As the program's measuring instance does it (H25).
+        QApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)
+        viewport = probe.scroll_area.maximumViewportSize()
+        probe.apply_layout_profile("normal")
+        probe.apply_layout_profile("wide")
+        minimum_width, need = probe.content_requirement(viewport.width())
+        probe._last_viewport = None
+        return minimum_width <= viewport.width(), need + probe.height() - viewport.height()
+
+    def test_1_the_runtime_minimum_is_the_measured_table_h25(self):
+        for (family, pixels), expected in self.EXPECTED.items():
+            with self.subTest(font=(family, pixels)):
+                self.set_px_font(family, pixels)
+                window = self.make_window(work_area=(0, 0, 2000, 1500))
+                self.assertEqual(window.measured_minimum(), expected, msg=self.font_context())
+                self.assertEqual(window_minimum(window), expected)
+                self.assertFalse(window.minimum_probe_report["native_visible"])
+        # With the reference font the need at the fixed start width is the
+        # fixed start height (H25: the start size and the runtime need agree).
+        self.set_px_font("Noto Sans", 15)
+        window = self.make_window(work_area=(0, 0, 2000, 1500))
+        width, height = ui_helpers.START_CLIENT_SIZE
+        self.assertEqual(max(window.minimum_probe_report["needs"][width]), height)
+
+    def test_2_3_dejavu_13(self):
+        self.check_leading_states_cover_every_state("DejaVu Sans", 13)
+
+    def test_2_3_dejavu_15(self):
+        self.check_leading_states_cover_every_state("DejaVu Sans", 15)
+
+    def test_2_3_noto_13(self):
+        self.check_leading_states_cover_every_state("Noto Sans", 13)
+
+    def test_2_3_noto_15(self):
+        self.check_leading_states_cover_every_state("Noto Sans", 15)
+
+    def test_2_3_adwaita_15(self):
+        self.check_leading_states_cover_every_state("Adwaita Sans", 15)
+
+    def test_2_3_every_guard_font_has_a_test(self):
+        tested = {(name.split("_")[3], int(name.split("_")[4])) for name in dir(self)
+                  if name.startswith("test_2_3_") and name.split("_")[-1].isdigit()}
+        self.assertEqual(tested, {(family.split()[0].lower(), pixels) for family, pixels in self.GUARD_FONTS})
+
+    def check_leading_states_cover_every_state(self, family, pixels):
+        # 2: the maximum of the leading states is the maximum of every state
+        # of the measuring tool, at the minimum's width and at GUARD_WIDTHS; a new
+        # text that brings a new leader makes this fail. 3: every state is
+        # shown in two columns without a scroll bar at the minimum, directly
+        # and after a scrolled history (a history scrolled at a smaller size, T4).
+        names = tool_states()
+        self.assertEqual(len(names), 172)
+        leaders = {"win_unknown+grub+none+worker_longest", "raw_ia32+grub+none+worker_longest",
+                   "raw_ia32+nogrub+none+worker_longest", "win_notwin+grub+none+worker_longest",
+                   "win_x86+nogrub+lost_limit+own"}
+        self.assertEqual(len(gui.LEADING_STATES), len(leaders))
+        # One guard font per test method (the 60 s limit of patch_audit).
+        # The collision is patched for the whole test, on only while a
+        # collision state is entered and measured (enter_tool_state).
+        self.collision = []
+        real_check = devices.source_on_target
+
+        def source_on_target(*args, **kwargs):
+            return devices.SOURCE_ON_TARGET if self.collision else real_check(*args, **kwargs)
+
+        patcher = patch.object(devices, "source_on_target", source_on_target)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.set_px_font(family, pixels)
+        window = self.make_window(work_area=(0, 0, 2000, 1500))
+        minimum = window.measured_minimum()
+        needs = {}
+        for state in names:
+            probe, dispose = self.probe(window)
+            collision = self.enter_tool_state(probe, state)
+            needs[state] = {width: self.robust_need(probe, width) for width in self.GUARD_WIDTHS + (minimum[0],)}
+            for history in ("directly", "after scrolling"):
+                with self.subTest(font=(family, pixels), state=state, history=history):
+                    if history == "after scrolling":
+                        self.settle(probe, minimum[0], minimum[1] - 60)
+                        bar = probe.scroll_area.verticalScrollBar()
+                        bar.setValue(bar.maximum())
+                    self.settle(probe, *minimum)
+                    context = f"{state} {history} {self.font_context()}"
+                    self.assertEqual(probe.size().toTuple(), minimum, msg=context)
+                    self.assertEqual(probe.layout_profile(), "wide", msg=context)
+                    self.assertEqual(probe.scroll_area.verticalScrollBar().maximum(), 0, msg=context)
+                    self.assertEqual(overlapping_or_clipped_texts(probe), [], msg=context)
+                    if collision:
+                        self.assertEqual(probe.status_label.text(), texts.gui_text("gui.source.on_target"))
+            dispose()
+            if collision:
+                self.collision.clear()
+        for width in self.GUARD_WIDTHS + (minimum[0],):
+            with self.subTest(font=(family, pixels), width=width):
+                worst = max(needs[state][width][1] for state in names)
+                lead = max(needs[state][width][1] for state in leaders)
+                self.assertEqual(lead, worst, msg=f"{[s for s in names if needs[s][width][1] > lead]}")
+                if width >= minimum[0]:
+                    self.assertTrue(all(needs[state][width][0] for state in leaders))
+        self.assertEqual(max(needs[state][minimum[0]][1] for state in leaders), minimum[1])
+
+    def test_4_two_state_orders_give_the_same_minimum(self):
+        window = self.make_window(font_size=10.0, font_family="Noto Sans")
+        first = window.measured_minimum()
+        results = []
+        for order in (UI_STATES, tuple(reversed(UI_STATES))):
+            for state in order:
+                apply_ui_state(window, state)
+            apply_device_notice(window, "lost")
+            QApplication.processEvents()
+            results.append(window.measure_minimum())
+        self.assertEqual(results, [first, first])
+        other = self.make_window(font_size=10.0, font_family="Noto Sans")
+        self.assertEqual(other.measured_minimum(), first)
+        self.assertEqual(other.start_client_size(), window.start_client_size())
+
+    def test_5_a_state_change_measures_nothing_and_keeps_the_minimum(self):
+        window = self.make_window(font_size=10.0, font_family="DejaVu Sans")
+        minimum = window_minimum(window)
+        measured = window.minimum_measurements
+        self.assertEqual(measured, 1)
+        for state in UI_STATES:
+            apply_ui_state(window, state)
+            QApplication.processEvents()
+        for notice in DEVICE_NOTICES:
+            apply_device_notice(window, notice)
+            QApplication.processEvents()
+        window.operation_controller.handle_worker_line(json.dumps({"message": gui.WORKER_LONGEST_STATUS}))
+        window.operation_controller.elapsed_timer.stop()
+        for size in ((1366, 700), (900, 600)):
+            self.settle(window, *size)
+        self.assertEqual(window.minimum_measurements, measured)
+        self.assertEqual(window_minimum(window), minimum)
+
+    def test_6_a_font_or_screen_change_measures_again(self):
+        # The screen's geometry is patched for the whole test: the real one
+        # until the resolution changes below.
+        from PySide6.QtGui import QScreen
+        real_geometry = QScreen.geometry
+        new_resolution = []
+
+        def geometry(screen):
+            return QRect(0, 0, 1366, 768) if new_resolution else real_geometry(screen)
+
+        patcher = patch.object(QScreen, "geometry", geometry)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.set_px_font("Noto Sans", 13)
+        window = self.make_window(work_area=(0, 0, 2000, 1500))
+        seen = [(window.minimum_measurements, window_minimum(window))]
+        for pixels in (15, 17):
+            self.set_px_font("Noto Sans", pixels)
+            for _ in range(8):
+                QApplication.processEvents()
+            seen.append((window.minimum_measurements, window_minimum(window)))
+        self.assertEqual(seen, [(1, (812, 539)), (2, (812, 605)), (3, (976, 632))])
+        # The same font again: nothing to measure.
+        self.set_px_font("Noto Sans", 17)
+        for _ in range(8):
+            QApplication.processEvents()
+        self.assertEqual(window.minimum_measurements, 3)
+        # Another resolution of the screen: measured again, and limited by
+        # the new work area.
+        new_resolution.append(True)
+        with patch.object(gui.MainWindow, "available_area", lambda _self: (0, 0, 1366, 600)):
+            window.screen().availableGeometryChanged.emit(QRect(0, 0, 1366, 600))
+            for _ in range(8):
+                QApplication.processEvents()
+            self.assertEqual(window.minimum_measurements, 4)
+            self.assertEqual(window_minimum(window), (976, 600 - window.frame_extra()[1]))
+
+    def test_7_a_work_area_below_the_need_scrolls_without_losing_a_control(self):
+        self.set_px_font("Noto Sans", 15)
+        area = (0, 0, 1024, 560)
+        window = self.make_window(work_area=area)
+        self.assertEqual(window.measured_minimum(), (812, 605))
+        self.assertEqual(window_minimum(window), (812, 560 - window.frame_extra()[1]))
+        for state in ("windows-unverified", "raw-ia32-only"):
+            apply_ui_state(window, state)
+            window.operation_controller.handle_worker_line(json.dumps({"message": gui.WORKER_LONGEST_STATUS}))
+            window.operation_controller.elapsed_timer.stop()
+            self.settle(window, *window_minimum(window))
+            with self.subTest(state=state):
+                self.assertFalse(window.scroll_area.horizontalScrollBar().isVisible())
+                self.assertEqual(overlapping_or_clipped_texts(window), [])
+                self.assert_controls_usable(window, must_be_in_viewport=False)
+                viewport = window.scroll_area.viewport()
+                for button in (window.start_button, window.cancel_button):
+                    window.scroll_area.ensureWidgetVisible(button, 0, 0)
+                    QApplication.processEvents()
+                    mapped = QRect(button.mapTo(viewport, QPoint(0, 0)), button.size())
+                    self.assertTrue(viewport.rect().contains(mapped), msg=button.text())
+
+    def test_8_the_hidden_instances_never_show_and_do_not_remain(self):
+        # Nothing is read from the system: no lsblk, no GRUB check, no disk
+        # sequence number or by-id link of the example drives. The patches
+        # cover the whole test; the window itself (built inside them) starts
+        # lsblk and checks GRUB, the measurement must not.
+        started, grub_checks, seen, windows = [], [], [], []
+        original = gui.MainWindow.leading_state_need
+
+        def spy(probe, state, width):
+            seen.append((probe not in windows, probe.testAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen),
+                         probe.windowHandle() is not None and probe.windowHandle().isVisible(),
+                         probe.windowHandle() is not None and probe.windowHandle().isExposed()))
+            return original(probe, state, width)
+
+        with patch.object(QProcess, "start", lambda *a, **k: started.append(a)), \
+                patch.object(gui, "bios_grub_available", lambda *a, **k: grub_checks.append(a) or False), \
+                patch.object(devices, "read_diskseq", side_effect=AssertionError("probe read diskseq")), \
+                patch.object(devices, "device_by_id", side_effect=AssertionError("probe read by-id")), \
+                patch.object(gui.MainWindow, "leading_state_need", spy):
+            window = self.make_window(font_size=10.0, font_family="Noto Sans")
+            windows.append(window)
+            before = set(QApplication.topLevelWidgets())
+            started_before, grub_before = len(started), len(grub_checks)
+            seen.clear()
+            window.measure_minimum()
+            self.assertEqual((len(started), len(grub_checks)), (started_before, grub_before))
+        self.assertTrue(seen)
+        self.assertEqual(set(seen), {(True, True, False, False)})
+        self.assertFalse(window.minimum_probe_report["native_visible"])
+        QApplication.processEvents()
+        self.assertEqual(set(QApplication.topLevelWidgets()) - before, set())
+
+    def test_9_the_worker_status_mirror_is_the_widest_worker_message(self):
+        messages = worker_status_messages()
+        self.assertIn(gui.WORKER_LONGEST_STATUS, messages)
+        for family, pixels, points in (("Noto Sans", 13, None), ("Noto Sans", 15, None), ("Adwaita Sans", 15, None),
+                                       ("DejaVu Sans", 15, None), ("Noto Sans", None, 10.0),
+                                       ("DejaVu Sans", None, 10.0)):
+            with self.subTest(font=(family, pixels or f"{points:g} pt")):
+                font = QFont(family)
+                if pixels:
+                    font.setPixelSize(pixels)
+                else:
+                    font.setPointSizeF(points)
+                self.assertEqual(QFontInfo(font).family(), family, msg=FONT_HINT)
+                metrics = QFontMetrics(font)
+                self.assertEqual(max(metrics.horizontalAdvance(m) for m in messages),
+                                 metrics.horizontalAdvance(gui.WORKER_LONGEST_STATUS))
+
+    def test_10_any_drive_name_fits_the_minimum_dejavu(self):
+        self.check_any_drive_name_fits_the_minimum("DejaVu Sans")
+
+    def test_10_any_drive_name_fits_the_minimum_noto(self):
+        self.check_any_drive_name_fits_the_minimum("Noto Sans")
+
+    def test_10_any_drive_name_fits_the_minimum_adwaita(self):
+        self.check_any_drive_name_fits_the_minimum("Adwaita Sans")
+
+    def check_any_drive_name_fits_the_minimum(self, family):
+        # The drive name limit (the fix before T8): a 200-character name in
+        # the lost-drive notice gives no scroll bar at the minimum.
+        name = ("Very Long Vendor Model Name " * 8)[:200]
+        # One family per test method (the 60 s limit of patch_audit).
+        for pixels, points in ((None, 10.0), (13, None), (15, None)):
+            font = self.qt_app.font()
+            font.setFamily(family)
+            if pixels:
+                font.setPixelSize(pixels)
+            else:
+                font.setPointSizeF(points)
+            self.qt_app.setFont(font)
+            for state in UI_STATES:
+                with self.subTest(font=(family, pixels or f"{points:g} pt"), state=state):
+                    window = self.make_window(work_area=(0, 0, 2000, 1500))
+                    apply_ui_state(window, state)
+                    window.device_controller._lost_device = {"key": ("x",), "label": name}
+                    window.device_controller._device_notice = "lost"
+                    window.device_controller.device_changed(-1)
+                    window.device_controller.show_device_notice()
+                    self.settle(window, *window_minimum(window))
+                    self.assert_no_page_scrollbar(window)
+                    self.assertEqual(window.layout_profile(), "wide")
+                    self.assertEqual(cut_off_texts(window), [], msg=self.font_context())
+                    window.close()
+
+
+    def test_11_these_tests_measure_on_the_real_path(self):
+        # Without the layout tests' cache: the program's own class, and a
+        # font change measures again on the hidden instances.
+        entered = []
+        original = gui.MainWindow.leading_state_need
+
+        def spy(probe, state, width):
+            entered.append(state)
+            return original(probe, state, width)
+
+        with patch.object(gui.MainWindow, "leading_state_need", spy):
+            self.set_px_font("Noto Sans", 13)
+            window = self.make_window(work_area=(0, 0, 2000, 1500))
+            self.assertIs(type(window), gui.MainWindow)
+            self.assertEqual(set(entered), set(gui.LEADING_STATES))
+            entered.clear()
+            self.set_px_font("Noto Sans", 15)
+            for _ in range(8):
+                QApplication.processEvents()
+        self.assertEqual(window.minimum_measurements, 2)
+        self.assertNotIn("cached", window.minimum_probe_report)
+        self.assertEqual(set(entered), set(gui.LEADING_STATES))
+        self.assertEqual(window_minimum(window), (812, 605))
+
+    def test_12_the_layout_tests_cache_gives_the_measured_values(self):
+        # The cache of the layout tests answers what the program measures
+        # (the examined fonts), once per key; another translation (the pseudo
+        # locale) is another key and is measured.
+        from pseudo_locale import PseudoTranslator
+        cache = {"entries": {}, "hits": 0, "measured": 0}
+        cached = cached_minimum_window_class(cache)
+        fonts = (("Noto Sans", 15, None), ("Adwaita Sans", 15, None), ("DejaVu Sans", 15, None),
+                 ("Noto Sans", 13, None), ("DejaVu Sans", 13, None), ("Noto Sans", None, 10.0),
+                 ("DejaVu Sans", None, 10.0), ("Adwaita Sans", None, 10.0))
+        patcher = patch.object(QProcess, "start")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        for family, pixels, points in fonts:
+            with self.subTest(font=(family, pixels or f"{points:g} pt")):
+                font = self.qt_app.font()
+                font.setFamily(family)
+                if pixels:
+                    font.setPixelSize(pixels)
+                else:
+                    font.setPointSizeF(points)
+                self.qt_app.setFont(font)
+                self.assertEqual(QFontInfo(font).family(), family, msg=FONT_HINT)
+                measured = cache["measured"]
+                windows = [gui.MainWindow(), cached(), cached()]
+                self.assertEqual([w.measured_minimum() for w in windows], [windows[0].measured_minimum()] * 3)
+                self.assertEqual(cache["measured"], measured + 1)
+                self.assertTrue(windows[2].minimum_probe_report["cached"])
+                for window in windows:
+                    window.refresh_timer.stop()
+                    window.deleteLater()
+                QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        translator = PseudoTranslator()
+        self.qt_app.installTranslator(translator)
+        self.addCleanup(self.qt_app.removeTranslator, translator)
+        measured = cache["measured"]
+        window = cached()
+        window.refresh_timer.stop()
+        self.addCleanup(window.deleteLater)
+        self.assertEqual(cache["measured"], measured + 1)
+
+
+class MeasuredMinimumTests(LayoutTestCase):
+    """The minimum with the 15 px reference font (T8, M3) against the screens
+    of the old fixed-minimum test (T3): it fits 1280x800 at 100 % with a 44 px
+    panel and a 40 px window frame; at 125 % (1024x640 logical) it does not,
+    so the window's minimum is the work area there and the page scrolls
+    (approved, T7(c) plan, H15)."""
+    MINIMUM_CACHE = False
+
+
+    def reference_window(self, work_area=WORK_AREA):
+        font = self.qt_app.font()
+        font.setFamily("Noto Sans")
+        font.setPixelSize(15)
+        self.qt_app.setFont(font)
+        self.assertEqual(QFontInfo(font).family(), "Noto Sans", msg=FONT_HINT)
+        return self.make_window(work_area=work_area)
+
+    def test_minimum_fits_1280x800_at_100_percent_and_is_limited_at_125(self):
+        width, height = self.reference_window().measured_minimum()
+        self.assertLessEqual(width, 1280 - 2 * 8)
+        self.assertLessEqual(height, 800 - 44 - 40)
+        self.assertGreater(height, 640 - 44 - 40)
+        window = self.reference_window(work_area=(0, 0, 1024, 640 - 44))
+        frame = window.frame_extra()
+        self.assertEqual(window_minimum(window), (width, 640 - 44 - frame[1]))
 
     def test_minimum_is_documented(self):
-        size = f"{gui.MIN_WINDOW_WIDTH}×{gui.MIN_WINDOW_HEIGHT}"
+        # D4 (T7(c) plan): the minimum sentence of the README and of
+        # docs/TESTING names the measured minimum with the reference font.
+        width, height = self.reference_window().measured_minimum()
+        size = f"{width}×{height}"
         for guide in ("TESTING.md", "TESTING.hu.md"):
             testing = (ROOT / "docs" / guide).read_text(encoding="utf-8")
             self.assertTrue(size in testing, msg=f"docs/{guide} nem említi: {size}")
+            self.assertIn("measure_minimum", testing)
         for readme in ("README.md", "README.hu.md"):
             text = (ROOT / readme).read_text(encoding="utf-8")
             self.assertTrue(size in text, msg=f"{readme} nem említi: {size}")
+            self.assertNotIn("880×550 logi", text)
 
 
 class TestFontRequirementTests(unittest.TestCase):
@@ -1757,10 +2348,13 @@ class ScreenChangeTests(LayoutTestCase):
     def test_smaller_work_area_after_start(self):
         window = self.area_window((0, 0, 1366, 728))
         self.settle(window, 1280, 720)
+        measured = window.minimum_measurements
         self.change_area(window, (0, 0, 1024, 600))
         self.assert_inside(window, (0, 0, 1024, 600))
-        self.assertEqual((window.minimumWidth(), window.minimumHeight()),
-                         (gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT))
+        # A smaller work area only limits the measured minimum (T8): it fits
+        # 1024x600 with this font, and nothing is measured again.
+        self.assertEqual(window_minimum(window), window.measured_minimum())
+        self.assertEqual(window.minimum_measurements, measured)
         self.assert_no_page_scrollbar(window)
         self.assert_buttons_reachable(window, without_scrolling=True)
         self.assertEqual(cut_off_texts(window), [])

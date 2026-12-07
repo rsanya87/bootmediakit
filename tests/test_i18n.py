@@ -173,18 +173,17 @@ class PseudoLocaleLayoutTests(layout.LayoutTestCase):
 
     def test_at_the_minimum_the_page_may_scroll_but_no_control_is_lost(self):
         # Approved deviation (maintainer, T5 pseudo-locale check; docs/history/): +40 % text needs more
-        # height than 880x550 offers; the vertical scroll fallback is allowed
+        # height than the window's minimum offers (it was 880x550 before T8;
+        # now the one measured with the font); the vertical scroll fallback is allowed
         # there, but no horizontal scrollbar, no overlap and every control must
         # be reachable by scrolling.
         for family, font_size in layout.FONT_MATRIX:
             for state in layout.UI_STATES:
                 with self.subTest(font=(family, font_size), state=state):
                     window = self.pseudo_window(font_size, state, family)
-                    self.settle(window, gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT)
-                    self.assertEqual(
-                        (window.geometry().width(), window.geometry().height()),
-                        (gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT),
-                    )
+                    minimum = layout.window_minimum(window)
+                    self.settle(window, *minimum)
+                    self.assertEqual((window.geometry().width(), window.geometry().height()), minimum)
                     self.assertFalse(window.scroll_area.horizontalScrollBar().isVisible(), msg=self.font_context())
                     # Longer texts wrap instead of forcing the single column
                     # (a QCheckBox text did, see WrappingCheckBox).
@@ -224,13 +223,12 @@ class PseudoLocaleLayoutTests(layout.LayoutTestCase):
                         self.settle(window, 1024, 590)
                         self.assert_no_page_scrollbar(window)
                         self.assertEqual(layout.cut_off_texts(window), [], msg=self.font_context())
-                        self.settle(window, gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT)
+                        self.settle(window, *layout.window_minimum(window))
                         self.assertFalse(window.scroll_area.horizontalScrollBar().isVisible(), msg=self.font_context())
                         self.assert_controls_usable(window, must_be_in_viewport=False)
 
     def test_from_1024x600_up_there_is_no_scrollbar(self):
-        sizes = [size for size in layout.TESTED_SIZES
-                 if size != (gui.MIN_WINDOW_WIDTH, gui.MIN_WINDOW_HEIGHT)]
+        sizes = [size for size in layout.TESTED_SIZES if size != layout.MINIMUM]
         self.assertIn((1024, 600), sizes)
         for family, font_size in layout.FONT_MATRIX:
             for state in layout.UI_STATES:

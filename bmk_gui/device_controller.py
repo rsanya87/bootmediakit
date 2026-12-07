@@ -239,6 +239,7 @@ class DeviceController(QObject):
         disks: list[dict[str, Any]],
         current: dict[str, Any] | None,
         quiet: bool,
+        read_system: bool = True,
     ) -> None:
         self.device_combo.blockSignals(True)
         self.device_combo.clear()
@@ -262,10 +263,10 @@ class DeviceController(QObject):
             if not model_display:
                 model_display = "USB-meghajtó"
             size = int(disk.get("size") or 0)
-            identity = devices.disk_identity(disk)
+            identity = devices.disk_identity(disk, read_system=read_system)
             partitions = devices.flatten_partitions(disk)
             mounts = devices.mounted_paths(disk)
-            unsafe_reason = devices.unsafe_layout_reason(disk)
+            unsafe_reason = devices.unsafe_layout_reason(disk, identity)
             tag = "USB" if transport == "usb" else "eltávolítható"
             serial = identity.get("serial") or identity.get("wwn") or identity.get("diskseq") or "nincs sorozatszám"
             label = f"{model_display}   •   {devices.human_size(size)}   •   {path}   [{tag}]"
@@ -304,6 +305,22 @@ class DeviceController(QObject):
                     self.host.append_log(texts.gui_text(devices.LOST_NOTICE_IDS[notice]).format(device=self._lost_device["label"] or "?"))
             self._device_notice = notice
         self.show_device_notice()
+
+    def show_example_drive(self, disk: dict[str, Any]) -> None:
+        """One drive listed and selected, as a quiet refresh shows it, without
+        reading the system: the measuring instance of the window minimum
+        (T8). lsblk does not run."""
+        self._populate_devices([disk], None, True, read_system=False)
+
+    def lose_example_drive(self, disks: list[dict[str, Any]], chosen: int) -> None:
+        """The drives listed, one chosen by the user, then a refresh no
+        longer lists it: the lost-drive notice, without reading the system
+        (the measuring instance of the window minimum, T8)."""
+        self._populate_devices(disks, None, True, read_system=False)
+        self.device_combo.setCurrentIndex(chosen)
+        self.device_combo.activated.emit(chosen)
+        remaining = [disk for index, disk in enumerate(disks) if index != chosen]
+        self._populate_devices(remaining, self.device_combo.currentData(), True, read_system=False)
 
     def choose_device_index(
         self,

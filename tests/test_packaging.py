@@ -153,7 +153,9 @@ class PrivilegedPackagingTests(unittest.TestCase):
         # spare height. tests/test_layout.py checks the behaviour itself (no
         # scrollbar at the tested sizes, no lost or overlapping control).
         self.assertIn("initial_window_size(", app)
-        self.assertIn("MIN_WINDOW_WIDTH = ", app)
+        # T8: the fixed minimum became a measured one.
+        self.assertIn("def measure_minimum(self)", app)
+        self.assertNotIn("MIN_WINDOW_WIDTH", app)
         self.assertIn("def update_layout_profile(self)", app)
         self.assertIn("def fit_window_to_screen(self)", app)
         self.assertIn("QTimer.singleShot(0, window.fit_window_to_screen)", app)

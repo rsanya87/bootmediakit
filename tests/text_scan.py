@@ -14,7 +14,11 @@ import ast
 from dataclasses import dataclass
 
 TR_NAMES = {"tr", "translate"}
-SKIPPED_ASSIGNMENTS = {"STYLE_TEMPLATE"}
+# Assignments whose text the scanner skips, by name: the style sheet
+# template, and in app.py the measuring instance's mirror of the worker's
+# longest status line and its example drive model (T8: measured by the GUI,
+# not GUI texts).
+SKIPPED_ASSIGNMENTS = {"STYLE_TEMPLATE", "WORKER_LONGEST_STATUS", "MEASURED_LONG_MODEL"}
 
 
 @dataclass(frozen=True)

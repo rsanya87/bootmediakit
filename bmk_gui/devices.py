@@ -71,7 +71,11 @@ def flatten_partitions(node: dict[str, Any]) -> list[dict[str, Any]]:
     return result
 
 
-def disk_identity(disk: dict[str, Any]) -> dict[str, Any]:
+def disk_identity(disk: dict[str, Any], *, read_system: bool = True) -> dict[str, Any]:
+    """The drive's identifying data from its lsblk entry; with ``read_system``
+    also its disk sequence number and /dev/disk/by-id link (read from the
+    system). The measuring instance of the window minimum (T8) shows an
+    example drive and reads nothing."""
     path = str(disk.get("path") or "")
     maj_min = str(disk.get("maj:min") or "")
     return {
@@ -84,8 +88,8 @@ def disk_identity(disk: dict[str, Any]) -> dict[str, Any]:
         "tran": str(disk.get("tran") or "").strip().lower(),
         "rm": disk.get("rm") is True or str(disk.get("rm")).lower() in {"1", "true"},
         "maj_min": maj_min,
-        "diskseq": read_diskseq(maj_min),
-        "by_id": device_by_id(path),
+        "diskseq": read_diskseq(maj_min) if read_system else "",
+        "by_id": device_by_id(path) if read_system else "",
     }
 
 
@@ -139,10 +143,15 @@ def same_device_still_present(previous: dict[str, Any] | None, candidate: dict[s
     return _collapse(previous.get("model")) == _collapse(candidate.get("model"))
 
 
-def unsafe_layout_reason(disk: dict[str, Any]) -> str:
+def unsafe_layout_reason(disk: dict[str, Any], identity: dict[str, Any] | None = None) -> str:
+    """Why the drive is not a write target ("" if it is). ``identity`` is
+    the drive's disk_identity when the caller has it already (the drive
+    list reads it once; the measuring instance of the window minimum, T8,
+    gives one read without the system)."""
     unsafe_types = {"crypt", "lvm", "raid", "raid0", "raid1", "raid5", "raid6", "raid10", "mpath"}
     unsafe_fs = {"crypto_luks", "lvm2_member", "swap", "linux_raid_member", "isw_raid_member", "ddf_raid_member"}
-    identity = disk_identity(disk)
+    if identity is None:
+        identity = disk_identity(disk)
     if not any(identity.get(key) for key in ("serial", "wwn", "diskseq", "by_id")):
         return "Nem írható cél: a meghajtóhoz nem található stabil fizikai azonosító."
     for part in flatten_partitions(disk):
