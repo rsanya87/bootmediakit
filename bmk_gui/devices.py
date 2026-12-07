@@ -95,6 +95,21 @@ def _collapse(value: Any) -> str:
 
 # The lost-drive notice by its kind (docs/MESSAGES.md, GUI texts).
 LOST_NOTICE_IDS = {"lost": "gui.device.lost", "lost_no_id": "gui.device.lost_no_id"}
+# The longest drive name a wrapping message shows (docs/MESSAGES.md): a
+# longer one is cut there and ends in "…"; the full name is in the log and in
+# the message's tooltip. An identifier may be shortened where its full value
+# is available elsewhere (the maintainer's rule, the fix before T8).
+DEVICE_NAME_LIMIT = 32
+ELLIPSIS = "\u2026"
+
+
+def shown_device_name(name: str, limit: int = DEVICE_NAME_LIMIT) -> str:
+    """The drive name as a wrapping message shows it: unchanged up to
+    ``limit`` characters, otherwise its first ``limit - 1`` characters
+    (without trailing spaces) and "…"."""
+    if len(name) <= limit:
+        return name
+    return name[: limit - 1].rstrip() + ELLIPSIS
 
 
 def stable_device_key(device: dict[str, Any] | None) -> tuple[str, str, int, str, str] | None:

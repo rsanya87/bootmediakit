@@ -921,6 +921,95 @@ class WrappedLabelHeightTests(LayoutTestCase):
         self.assertEqual(checked, 2 * 12 * 4)
 
 
+class DeviceNameLimitTests(LayoutTestCase):
+    """A drive name in a wrapping message (the lost-drive notices) is cut at
+    devices.DEVICE_NAME_LIMIT characters and ends in "…"; the full name is in
+    the log and in the notice's tooltip. An identifier may be shortened where
+    its full value is available elsewhere (the maintainer's rule). Without
+    the limit a very long model name made the notice need more height than
+    the states that set the window's minimum."""
+
+    MODEL = "Very Long Vendor Model Name USB 3.2 Flash Drive"
+
+    def test_names_up_to_the_limit_are_unchanged_and_longer_ones_are_cut_at_the_end(self):
+        limit = devices.DEVICE_NAME_LIMIT
+        self.assertEqual(limit, 32)
+        for name in ("", "Flash, 16.0 GiB", "DataTraveler 3.0, 14.5 GiB", "x" * limit):
+            self.assertEqual(devices.shown_device_name(name), name)
+        for name in ("x" * (limit + 1), LONG_DEVICE_LABEL, "Vendor " * 40):
+            shown = devices.shown_device_name(name)
+            self.assertLessEqual(len(shown), limit)
+            self.assertTrue(shown.endswith("…"), msg=shown)
+            self.assertEqual(shown.count("…"), 1)
+            self.assertTrue(name.startswith(shown[:-1]), msg=shown)
+            self.assertFalse(shown[:-1].endswith(" "), msg=shown)
+        self.assertEqual(devices.shown_device_name("a" * 30 + " bbbb"), "a" * 30 + "…")
+
+    def lose_drive(self, window, model, serial):
+        """The real path: a listed drive is chosen, then a refresh no longer lists it."""
+        disks = [{"path": "/dev/sdb", "name": "/dev/sdb", "type": "disk", "size": 16 * 1024 ** 3, "model": model,
+                  "vendor": "Vendor", "serial": serial, "wwn": "", "tran": "usb", "rm": True, "ro": False,
+                  "maj:min": "8:16", "children": []}]
+        controller = window.device_controller
+        with patch.object(devices, "read_diskseq", return_value=""), \
+                patch.object(devices, "device_by_id", return_value=""):
+            controller._populate_devices(disks, None, True)
+            # Chosen by the user, as in use (no automatic first choice here).
+            controller.device_combo.setCurrentIndex(0)
+            controller.device_combo.activated.emit(0)
+            self.assertIsNotNone(controller.current_device)
+            controller._populate_devices([], controller.device_combo.currentData(), True)
+        QApplication.processEvents()
+
+    def test_the_lost_notice_cuts_the_name_and_keeps_the_full_text_in_the_tooltip_and_the_log(self):
+        for serial, message_id in (("WCL1", "gui.device.lost"), ("", "gui.device.lost_no_id")):
+            for model in ("Flash", self.MODEL, "Vendor " * 30 + "Drive"):
+                with self.subTest(model=model[:20], serial=serial):
+                    window = self.make_window()
+                    self.lose_drive(window, model, serial)
+                    full = f"{model}, 16.0 GiB"
+                    template = texts.gui_text(message_id)
+                    self.assertTrue(window.device_notice.isVisible())
+                    self.assertEqual(window.device_notice.text(),
+                                     template.format(device=devices.shown_device_name(full)))
+                    self.assertEqual(window.device_notice.toolTip(), template.format(device=full))
+                    self.assertIn(template.format(device=full), window.log.toPlainText())
+                    if len(full) > devices.DEVICE_NAME_LIMIT:
+                        self.assertNotIn(full, window.device_notice.text())
+                    else:
+                        self.assertIn(full, window.device_notice.text())
+
+    def test_a_longer_name_needs_no_more_height_than_one_at_the_limit(self):
+        # The height of the notice is bounded by the limit: a 200-character
+        # name gives the same layout as its first 33 characters (both are cut
+        # to the same text).
+        long_name = "Very Long Vendor Model Name " * 8
+        for family in ("DejaVu Sans", "Noto Sans", "Adwaita Sans"):
+            for points in (10.0, None):
+                for width, height in ((812, 605), (880, 605), (1024, 600)):
+                    with self.subTest(font=family, points=points, size=(width, height)):
+                        needs = []
+                        for name in (long_name[:devices.DEVICE_NAME_LIMIT + 1], long_name[:200]):
+                            font = self.qt_app.font()
+                            font.setFamily(family)
+                            if points:
+                                font.setPointSizeF(points)
+                            else:
+                                font.setPixelSize(15)
+                            self.qt_app.setFont(font)
+                            window = self.make_window()
+                            window.setMinimumSize(0, 0)
+                            window.device_controller._lost_device = {"key": None, "label": name}
+                            window.device_controller._device_notice = "lost"
+                            window.device_controller.device_changed(-1)
+                            window.device_controller.show_device_notice()
+                            self.settle(window, width, height)
+                            viewport = window.scroll_area.maximumViewportSize()
+                            needs.append((window.layout_profile(), window.device_notice.height(),
+                                          window.content_requirement(viewport.width())))
+                        self.assertEqual(needs[0], needs[1], msg=self.font_context())
+
+
 class DeviceCardMessageTests(LayoutTestCase):
     """The drive card's messages to the user (hints and notices) are never
     shortened with "\u2026": they wrap and are shown whole at 812 and 880 px and at
@@ -952,8 +1041,10 @@ class DeviceCardMessageTests(LayoutTestCase):
 
     def messages(self):
         """(name, how the window gets there, the text the card must show)."""
-        lost = texts.gui_text("gui.device.lost").format(device=LONG_DEVICE_LABEL)
-        lost_no_id = texts.gui_text("gui.device.lost_no_id").format(device=LONG_DEVICE_LABEL)
+        # The drive name is cut at its limit in the notice (identifier rule).
+        name = devices.shown_device_name(LONG_DEVICE_LABEL)
+        lost = texts.gui_text("gui.device.lost").format(device=name)
+        lost_no_id = texts.gui_text("gui.device.lost_no_id").format(device=name)
         return (
             ("start", lambda window: None, self.START_HINT),
             # A refresh the user asked for found no drive (not quiet).

@@ -350,11 +350,15 @@ class DeviceController(QObject):
         notice = self._device_notice
         lost = notice in ("lost", "lost_no_id") and self._lost_device is not None
         if lost:
-            self.device_notice.setText(
-                texts.gui_text(devices.LOST_NOTICE_IDS[notice]).format(device=self._lost_device["label"] or "?")
-            )
+            # The drive name is shortened in the notice above a limit; the
+            # full text is in the tooltip and was written to the log.
+            template = texts.gui_text(devices.LOST_NOTICE_IDS[notice])
+            name = self._lost_device["label"] or "?"
+            self.device_notice.setText(template.format(device=devices.shown_device_name(name)))
+            self.device_notice.setToolTip(template.format(device=name))
         else:
             self.device_notice.clear()
+            self.device_notice.setToolTip("")
         self.device_notice.setVisible(lost)
         self.show_detail_or_hint()
         # No drive is selected while the notice is shown: the partition row
