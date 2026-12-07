@@ -25,6 +25,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QAction, QActionGroup, QGuiApplication, QIcon
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QComboBox,
     QFileDialog,
     QFrame,
@@ -58,6 +59,7 @@ from iso_utils import (
 from theme import (
     ThemeController,
     build_stylesheet,
+    check_box_style,
     open_settings,
     status_accessible_name,
     status_icon_pixmap,
@@ -1233,6 +1235,13 @@ class MainWindow(QMainWindow):
         stylesheet = build_stylesheet(tokens)
         self._styled_font = QApplication.font()
         self.setStyleSheet(stylesheet)
+        # T10: the check box frame under Fusion (theme.check_box_style); the
+        # new style is set before the old one is released. Named, not found:
+        # at the first call the cards are not yet placed in the window.
+        box_style = check_box_style(QApplication.instance(), tokens)
+        for box in self.check_boxes():
+            box.setStyle(box_style)
+        self._check_box_style = box_style
         for widget in (self, *self.findChildren(QWidget)):
             style = widget.style()
             style.unpolish(widget)
@@ -1246,6 +1255,10 @@ class MainWindow(QMainWindow):
         self.update_theme_button(tokens)
         self.set_status_state(self._status_state)
         self.update_boot_mode_hint_icon()
+
+    def check_boxes(self) -> tuple[QCheckBox, ...]:
+        """Every check box of the window (the T10 frame style is set on these)."""
+        return (self.verify_checkbox,)
 
     def update_theme_button(self, tokens=None) -> None:
         tokens = tokens or self.theme.tokens()

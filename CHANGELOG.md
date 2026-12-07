@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- GUI: under the Fusion style (used for the program's own light and dark appearance, and wherever it is the application's Qt style) the frame of the check box was hard to see (contrast about 1.1:1 to 1.7:1). The frame now has at least 3:1 against the window in both appearances, also with keyboard focus; the check mark is unchanged. KDE Breeze and other styles draw the check box as before.
 - Fix: closing the window while the drive list was still being read for the first time or after the Refresh button (not the quiet background refresh) could show the warning „Az lsblk parancs váratlanul leállt.”: the query the closing stopped was reported as a failure. A query stopped by closing the window is no longer reported.
 - Fix: when a write was cancelled before the privileged helper could start and the start then failed, the cancel button kept the text „Megszakítás folyamatban…” until the next write. It now returns to „Megszakítás”, as at every other end of a write.
 - GUI: the window remembers its size and whether it was maximized. On closing (not while a write runs) the normal, not maximized size and the maximized state are saved in the settings file (`~/.config/BootMediaKit/BootMediaKit.ini`, next to the appearance choice); the next start uses that size, never below the minimum window size and limited to the screen's work area, and maximizes the window again if it was maximized. A missing or invalid saved size gives the fixed start size of 812×605. The window's position is not saved.

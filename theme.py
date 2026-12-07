@@ -32,7 +32,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QCoreApplication, QObject, QPointF, QRectF, QSettings, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPalette, QPen, QPixmap
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QProxyStyle, QStyle
 
 THEME_MODES = ("system", "light", "dark")
 SETTINGS_KEY = "appearance/theme"
@@ -470,6 +470,50 @@ def status_accessible_name(state: str) -> str:
         "warning": tr("Állapot: figyelmeztetés"),
         "error": tr("Állapot: hiba"),
     }[state]
+
+
+# -- check box frame (T10) ---------------------------------------------------
+
+class CheckBoxFrameStyle(QProxyStyle):
+    """Fusion, with the check box frame drawn in the theme's tokens (D-6).
+
+    Fusion derives the frame from the Window role (darker), which stays
+    below 3:1 against the window for every Window colour (measured; T10), so
+    a palette change cannot fix it, and a style sheet rule for the indicator
+    removes Fusion's own check mark (T3). The check mark is Fusion's own
+    (Text on Base). An enabled box gets a frame in the border token, with
+    keyboard focus in the focus token (both at least 3:1 against the window
+    and the base); a disabled box is drawn as Fusion draws it.
+    """
+
+    def __init__(self, tokens: dict[str, QColor]) -> None:
+        super().__init__("Fusion")
+        self.border = QColor(tokens["border"])
+        self.focus = QColor(tokens["focus"])
+
+    def drawPrimitive(self, element, option, painter, widget=None) -> None:  # noqa: N802 (Qt API)
+        super().drawPrimitive(element, option, painter, widget)
+        if element != QStyle.PrimitiveElement.PE_IndicatorCheckBox:
+            return
+        state = option.state
+        if not state & QStyle.StateFlag.State_Enabled:
+            return
+        focused = bool(state & QStyle.StateFlag.State_HasFocus and state & QStyle.StateFlag.State_KeyboardFocusChange)
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        painter.setPen(QPen(self.focus if focused else self.border, 1))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRect(option.rect.adjusted(0, 0, -1, -1))
+        painter.restore()
+
+
+def check_box_style(app: QApplication, tokens: dict[str, QColor]) -> QStyle | None:
+    """The style for the window's check boxes: the contrast frame only where
+    the application's style is Fusion (H20; KDE Breeze and other styles are
+    left alone, None gives the box the application's style)."""
+    if app.style().name().lower() != "fusion":
+        return None
+    return CheckBoxFrameStyle(tokens)
 
 
 # -- controller ---------------------------------------------------------------

@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT))
 from PySide6.QtCore import QEvent, QProcess, QSettings, Qt
 from PySide6.QtGui import QColor, QFont, QFontInfo, QPalette
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication, QCheckBox, QWidget
 from shiboken6 import isValid
 
 import theme
@@ -824,6 +824,145 @@ class WindowThemeTests(QtAppMixin, unittest.TestCase):
         self.assertIsNone(window.operation_controller.process)
         window.close()
         self.assertFalse(window.status_spin_timer.isActive())
+
+
+class CheckBoxContrastTests(QtAppMixin, unittest.TestCase):
+    """T10 (D-6): under the Fusion style the check box frame and the check
+    mark reach 3:1 against their background in both appearances, also with
+    keyboard focus; other styles (KDE Breeze, here "Windows") draw the check
+    box unchanged. Drawn offscreen through the window's own check box."""
+
+    def start(self, style, mode, scheme="light"):
+        import app as gui
+
+        self.qt_app.setStyle(style)
+        settings = self.settings()
+        settings.setValue(theme.SETTINGS_KEY, mode)
+        with patch.object(theme, "qt_color_scheme", return_value=scheme):
+            controller = theme.ThemeController(self.qt_app, settings)
+            controller.apply()
+            start_patcher = patch.object(QProcess, "start")
+            start_patcher.start()
+            self.addCleanup(start_patcher.stop)
+            window = gui.MainWindow(controller)
+        window.refresh_timer.stop()
+        window.device_controller.lsblk_timeout_timer.stop()
+        window.show()
+        for _ in range(5):
+            QApplication.processEvents()
+
+        def dispose():
+            if isValid(window):
+                window.close()
+                window.deleteLater()
+                QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+                QApplication.processEvents()
+
+        self.addCleanup(dispose)
+        return window, controller.tokens()
+
+    @staticmethod
+    def indicator(box, background, focused=False):
+        """The box's indicator as its style draws it, on the window colour."""
+        from PySide6.QtCore import QRect
+        from PySide6.QtGui import QImage, QPainter
+        from PySide6.QtWidgets import QStyle, QStyleOptionButton
+
+        option = QStyleOptionButton()
+        box.initStyleOption(option)
+        if focused:
+            option.state |= QStyle.StateFlag.State_HasFocus | QStyle.StateFlag.State_KeyboardFocusChange
+        rect = QRect(box.style().subElementRect(QStyle.SubElement.SE_CheckBoxIndicator, option, box))
+        option.rect = QRect(4, 4, rect.width(), rect.height())
+        image = QImage(rect.width() + 8, rect.height() + 8, QImage.Format.Format_ARGB32)
+        image.fill(background)
+        painter = QPainter(image)
+        box.style().drawPrimitive(QStyle.PrimitiveElement.PE_IndicatorCheckBox, option, painter, box)
+        painter.end()
+        return image, QRect(option.rect)
+
+    def assert_contrast(self, box, tokens, context):
+        window_colour, base = tokens["window"], tokens["base"]
+        for checked in (False, True):
+            box.setChecked(checked)
+            for focused in (False, True):
+                image, rect = self.indicator(box, window_colour, focused)
+                where = f"{context}, checked={checked}, focused={focused}"
+                # The frame: every pixel of the four edges but the corners.
+                edges = [(rect.left(), y) for y in range(rect.top() + 1, rect.bottom())]
+                edges += [(rect.right(), y) for y in range(rect.top() + 1, rect.bottom())]
+                edges += [(x, rect.top()) for x in range(rect.left() + 1, rect.right())]
+                edges += [(x, rect.bottom()) for x in range(rect.left() + 1, rect.right())]
+                frame = min(theme.contrast_ratio(QColor(image.pixel(x, y)), window_colour) for x, y in edges)
+                self.assertGreaterEqual(round(frame, 2), theme.NON_TEXT_CONTRAST, where)
+                if checked:
+                    inside = [QColor(image.pixel(x, y)) for x in range(rect.left() + 2, rect.right() - 1)
+                              for y in range(rect.top() + 2, rect.bottom() - 1)]
+                    mark = max(theme.contrast_ratio(colour, base) for colour in inside)
+                    self.assertGreaterEqual(round(mark, 2), theme.NON_TEXT_CONTRAST, where)
+
+    def check_fusion(self, mode, scheme):
+        # One window per test: a second controller in the same test would
+        # react to the first one's palette.
+        window, tokens = self.start("Fusion", mode, scheme)
+        self.assertEqual(self.qt_app.style().name().lower(), "fusion")
+        # The window names every check box it has (the style is set on these
+        # before the cards are placed).
+        self.assertEqual(window.findChildren(QCheckBox), list(window.check_boxes()))
+        self.assert_contrast(window.verify_checkbox, tokens, f"{mode}/{scheme}")
+        # The real widget too, not only the style's drawing.
+        box = window.verify_checkbox
+        box.setChecked(False)
+        grabbed = box.grab().toImage()
+        left = min(theme.contrast_ratio(QColor(grabbed.pixel(0, y)), tokens["window"])
+                   for y in range(1, grabbed.height() - 1))
+        self.assertGreaterEqual(round(left, 2), theme.NON_TEXT_CONTRAST)
+
+    def test_fusion_own_light_palette(self):
+        self.check_fusion("light", "light")
+
+    def test_fusion_own_dark_palette(self):
+        self.check_fusion("dark", "light")
+
+    def test_fusion_system_light(self):
+        self.check_fusion("system", "light")
+
+    def test_fusion_system_dark(self):
+        self.check_fusion("system", "dark")
+
+    def test_other_styles_draw_the_check_box_unchanged(self):
+        from PySide6.QtGui import QImage, QPainter
+        from PySide6.QtWidgets import QStyle, QStyleOptionButton
+
+        window, tokens = self.start("Windows", "system")
+        self.assertNotEqual(self.qt_app.style().name().lower(), "fusion")
+        box = window.verify_checkbox
+        for checked in (False, True):
+            box.setChecked(checked)
+            image, rect = self.indicator(box, tokens["window"])
+            option = QStyleOptionButton()
+            box.initStyleOption(option)
+            option.rect = rect
+            plain = QImage(image.size(), QImage.Format.Format_ARGB32)
+            plain.fill(tokens["window"])
+            painter = QPainter(plain)
+            self.qt_app.style().drawPrimitive(QStyle.PrimitiveElement.PE_IndicatorCheckBox, option, painter, None)
+            painter.end()
+            self.assertEqual(image, plain, f"checked={checked}")
+
+    def test_the_frame_follows_a_switch_like_a_fresh_start(self):
+        # C4: the check box style is set on the one application path; a
+        # switch to dark and back gives the frame of a fresh start.
+        window, tokens = self.start("Fusion", "light")
+        window.verify_checkbox.setChecked(False)
+        fresh = self.indicator(window.verify_checkbox, tokens["window"])[0]
+        window.theme.set_mode("dark")
+        QApplication.processEvents()
+        self.assert_contrast(window.verify_checkbox, window.theme.tokens(), "after the switch to dark")
+        window.theme.set_mode("light")
+        QApplication.processEvents()
+        window.verify_checkbox.setChecked(False)
+        self.assertEqual(self.indicator(window.verify_checkbox, tokens["window"])[0], fresh)
 
 
 class RuntimeFontChangeTests(QtAppMixin, unittest.TestCase):
