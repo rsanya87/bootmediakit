@@ -1246,7 +1246,10 @@ class MainWindow(QMainWindow):
             style = widget.style()
             style.unpolish(widget)
             style.polish(widget)
-            widget.update()
+            # QWidget's own update(): the item views (also the combo boxes'
+            # internal list view) shadow it with update(index), which takes
+            # no empty call on PySide6 6.8 (TypeError stopped this slot).
+            QWidget.update(widget)
         # Polishing applies the style sheet's minimum sizes again (e.g. the
         # mode buttons' min-height); the layout profile's sizes are set after
         # it, as on a fresh start, so a switch matches a fresh start (C4).

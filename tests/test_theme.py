@@ -826,6 +826,162 @@ class WindowThemeTests(QtAppMixin, unittest.TestCase):
         self.assertFalse(window.status_spin_timer.isActive())
 
 
+class ThemeApplyReachesTheEndTests(QtAppMixin, unittest.TestCase):
+    """Seen on Debian 13 (PySide6 6.8.2.1): the combo box's internal list view
+    (QComboBoxListView, wrapped as QListView) only offers update(index), so a
+    bare widget.update() raised TypeError in apply_style. The slot stopped
+    there on every switch, and the theme button kept the icon of the start.
+    Every switch (own button, menu, system scheme change) must run apply_style
+    to its end: no exception, every widget repainted through QWidget.update,
+    and the button shows the drawing and colour of the actual scheme."""
+
+    def setUp(self):
+        super().setUp()
+        from PySide6.QtGui import QStyleHints
+
+        self.system = SYSTEMS["light (Adwaita-like)"]
+        patchers = [
+            patch.object(QProcess, "start"),
+            patch.object(theme, "qt_color_scheme", side_effect=lambda _app: self.system[0]),
+            patch.object(theme, "restore_system_palette", side_effect=lambda app: app.setPalette(self.system[1]())),
+            patch.object(QStyleHints, "setColorScheme"),
+            patch.object(QStyleHints, "unsetColorScheme", create=True),
+        ]
+        for patcher in patchers:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.slot_errors = []
+        hook = patch.object(sys, "excepthook", side_effect=lambda kind, value, tb: self.slot_errors.append(
+            f"{kind.__name__}: {value}"))
+        hook.start()
+        self.addCleanup(hook.stop)
+        self.assert_the_collector_sees_slot_errors()
+
+    def assert_the_collector_sees_slot_errors(self):
+        """PySide hands an exception raised in a slot to sys.excepthook and
+        goes on; the collector above must see it, or the checks are blind."""
+        from PySide6.QtWidgets import QPushButton
+
+        def fail():
+            raise RuntimeError("collector self-check")
+
+        button = QPushButton()
+        button.clicked.connect(fail)
+        button.click()
+        button.deleteLater()
+        self.assertEqual(self.slot_errors, ["RuntimeError: collector self-check"])
+        self.slot_errors.clear()
+
+    def start(self, system, mode):
+        import app as gui
+
+        self.system = SYSTEMS[system]
+        self.qt_app.setPalette(self.system[1]())
+        settings = self.settings()
+        settings.setValue(theme.SETTINGS_KEY, mode)
+        controller = theme.ThemeController(self.qt_app, settings)
+        controller.apply()
+        window = gui.MainWindow(controller)
+        window.refresh_timer.stop()
+        window.device_controller.lsblk_timeout_timer.stop()
+        window.resize(1000, 700)
+        window.show()
+        QApplication.processEvents()
+        return window, controller
+
+    def dispose(self, window, controller):
+        # Each sub-test's window and controller go before the next one: a
+        # live controller would react to the next system change too.
+        window.close()
+        window.deleteLater()
+        controller.setParent(None)
+        controller.deleteLater()
+        QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        QApplication.processEvents()
+
+    def system_change(self, controller, system):
+        # What the platform does: a new system palette (an own palette hides
+        # it) and colorSchemeChanged.
+        self.system = SYSTEMS[system]
+        if not controller.uses_own_palette():
+            self.qt_app.setPalette(self.system[1]())
+        self.qt_app.styleHints().colorSchemeChanged.emit(
+            Qt.ColorScheme.Dark if self.system[0] == "dark" else Qt.ColorScheme.Light)
+        QApplication.processEvents()
+
+    def assert_button_shows_the_scheme(self, window, context):
+        self.assertEqual(self.slot_errors, [], f"{context}: an exception stopped a slot")
+        ratio = window.devicePixelRatioF()
+        shown = window.theme_button.icon().pixmap(20, 20).toImage()
+        expected = theme.theme_icon(window.theme.scheme, window.theme.tokens()["text"], 20, ratio)
+        other = "light" if window.theme.scheme == "dark" else "dark"
+        self.assertNotEqual(theme.theme_icon(other, window.theme.tokens()["text"], 20, ratio).pixmap(20, 20).toImage(),
+                            expected.pixmap(20, 20).toImage())
+        self.assertEqual(shown, expected.pixmap(20, 20).toImage(),
+                         f"{context}: the theme button does not show the {window.theme.scheme} icon")
+
+    def test_the_icon_follows_every_switch(self):
+        other = {"light (Adwaita-like)": "dark (Breeze-like)", "dark (Breeze-like)": "light (Adwaita-like)"}
+        for system, changed in other.items():
+            for mode in theme.THEME_MODES:
+                with self.subTest(system=system, mode=mode):
+                    self.slot_errors.clear()
+                    window, controller = self.start(system, mode)
+                    try:
+                        self.assert_button_shows_the_scheme(window, "start")
+                        for step in ("first", "second"):
+                            window.theme_button.click()
+                            self.assert_button_shows_the_scheme(window, f"own button, {step}")
+                        for menu_mode in ("dark", "light", "system"):
+                            window.theme_actions[menu_mode].trigger()
+                            self.assertEqual(controller.mode, menu_mode)
+                            self.assert_button_shows_the_scheme(window, f"menu {menu_mode}")
+                        for target in (changed, system):
+                            self.system_change(controller, target)
+                            self.assertEqual(controller.scheme, SYSTEMS[target][0])
+                            self.assert_button_shows_the_scheme(window, f"system change to {target}")
+                        window.theme_button.click()
+                        self.assert_button_shows_the_scheme(window, "own button after a system change")
+                    finally:
+                        self.dispose(window, controller)
+
+    def test_every_widget_is_repainted_through_qwidget_update(self):
+        # Recorded at QWidget.update: a subclass's own update() (the item
+        # views' update(index)) does not reach it, so a bare widget.update()
+        # on a list view is missing here on every PySide6 version.
+        from PySide6.QtWidgets import QComboBox
+
+        updated = []
+        original = QWidget.update
+
+        def record(widget, *args):
+            if not args:
+                updated.append(widget)
+            return original(widget, *args)
+
+        # The spy covers the whole test, the window's start and end included.
+        spy = patch.object(QWidget, "update", record)
+        spy.start()
+        self.addCleanup(spy.stop)
+        window, controller = self.start("light (Adwaita-like)", "system")
+        self.addCleanup(self.dispose, window, controller)
+        combos = window.findChildren(QComboBox)
+        self.assertGreaterEqual(len(combos), 2)
+        views = [combo.view() for combo in combos]
+        for mode in ("dark", "system"):
+            with self.subTest(mode=mode):
+                updated.clear()
+                controller.set_mode(mode)
+                self.assertEqual(self.slot_errors, [])
+                for view in views:
+                    self.assertTrue(any(target is view for target in updated),
+                                    f"{view.metaObject().className()} not repainted after switching to {mode}")
+                missing = [f"{widget.metaObject().className()}#{widget.objectName()}"
+                           for widget in (window, *window.findChildren(QWidget))
+                           if not any(target is widget for target in updated)]
+                self.assertEqual(missing, [], f"not repainted after switching to {mode}")
+
+
 class CheckBoxContrastTests(QtAppMixin, unittest.TestCase):
     """T10 (D-6): under the Fusion style the check box frame and the check
     mark reach 3:1 against their background in both appearances, also with

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: with PySide6 6.8 (measured with 6.8.2.1, the version of Debian 13) every appearance switch (the theme button, its menu and a system theme change while the program runs) stopped halfway with a TypeError in the terminal: the drop-down lists' internal list view rejected the repaint call. The rest of the switch did not run, so the theme button kept the sun or moon icon of the start. Every switch now runs to its end, and the button shows the actual appearance, on PySide6 6.8 and 6.12.
 - GUI: under the Fusion style (used for the program's own light and dark appearance, and wherever it is the application's Qt style) the frame of the check box was hard to see (contrast about 1.1:1 to 1.7:1). The frame now has at least 3:1 against the window in both appearances, also with keyboard focus; the check mark is unchanged. KDE Breeze and other styles draw the check box as before.
 - Fix: closing the window while the drive list was still being read for the first time or after the Refresh button (not the quiet background refresh) could show the warning „Az lsblk parancs váratlanul leállt.”: the query the closing stopped was reported as a failure. A query stopped by closing the window is no longer reported.
 - Fix: when a write was cancelled before the privileged helper could start and the start then failed, the cancel button kept the text „Megszakítás folyamatban…” until the next write. It now returns to „Megszakítás”, as at every other end of a write.
