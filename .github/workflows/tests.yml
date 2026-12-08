@@ -135,3 +135,63 @@ jobs:
       - name: Summarise loop-device integration tests
         if: always()
         run: python3 -I tests/ci_test_summary.py "$RUNNER_TEMP/integration-tests.log" "Loop-device integration tests (root)" --fail-on-skip
+
+  # The same unit test step with the Python and PySide6 of Debian 13 (Qt
+  # 6.8.2), so a call that only newer PySide6 accepts fails here before the
+  # physical tests (seen on Debian 13: TypeError in apply_style). PySide6 is
+  # installed from PyPI as published for this Python. Not a required check
+  # until the maintainer adds it to the ruleset.
+  unit-debian-13-qt:
+    name: Unit tests with the Qt of Debian 13 (Python 3.13, PySide6 6.8.2.1)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install system and Python test dependencies
+        timeout-minutes: 20
+        run: |
+          packages="libegl1 libgl1 ntfs-3g dosfstools shellcheck fdisk parted e2fsprogs p7zip-full grub-pc-bin grub2-common qemu-system-x86 ovmf desktop-file-utils fontconfig fonts-dejavu-core fonts-noto-core fonts-adwaita-sans"
+          for attempt in 1 2 3; do
+            if sudo apt-get update && sudo apt-get install -y $packages; then
+              break
+            fi
+            if [ "$attempt" = 3 ]; then
+              echo "::error::apt-get failed after $attempt attempts"
+              exit 1
+            fi
+            echo "::warning::apt-get attempt $attempt failed; retrying in 30 s"
+            sleep 30
+          done
+          python -m pip install --disable-pip-version-check PySide6==6.8.2.1
+      - name: Show the Python, PySide6 and Qt versions
+        run: |
+          python --version
+          python -c "import PySide6, PySide6.QtCore as c; print(PySide6.__version__, c.qVersion())"
+      - name: Check layout test fonts
+        run: |
+          for family in "DejaVu Sans" "Noto Sans" "Adwaita Sans"; do
+            if [ -z "$(LC_ALL=C fc-list "$family" family)" ]; then
+              echo "::error::Missing layout test font: $family"
+              exit 1
+            fi
+          done
+      # A skipped test would silently weaken the checks: the step fails on
+      # any skip, as in the main job.
+      - name: Run unit and offscreen GUI tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          set -o pipefail
+          python -m unittest discover -s tests -v 2>&1 | tee "$RUNNER_TEMP/unit-tests.log"
+          if grep -Eq '^(OK|FAILED) \(.*skipped=' "$RUNNER_TEMP/unit-tests.log"; then
+            echo "::error::Unit or GUI tests were skipped in CI"
+            exit 1
+          fi
+      - name: Summarise unit and offscreen GUI tests
+        if: always()
+        run: python3 -I tests/ci_test_summary.py "$RUNNER_TEMP/unit-tests.log" "Unit and offscreen GUI tests (Qt of Debian 13)"

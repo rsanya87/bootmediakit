@@ -381,6 +381,39 @@ class TestCommandDocumentationTests(unittest.TestCase):
         self.assertLess(workflow.index("- name: Show the OVMF firmware chosen by the boot test and its package"),
                         workflow.index("- name: Run loop-device integration tests as root"))
 
+    def test_ci_also_runs_the_unit_tests_with_the_qt_of_debian_13(self):
+        # Seen on Debian 13 (PySide6 6.8.2.1): a call that newer PySide6
+        # accepts raised TypeError in apply_style. A second job runs the same
+        # unit test step with Debian 13's Python and PySide6, from PyPI as
+        # published for that Python (no --ignore-requires-python).
+        workflow = (ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8")
+        jobs = workflow.split("\njobs:\n", 1)[1]
+        main, debian = jobs.split("\n  unit-debian-13-qt:\n", 1)
+        self.assertIn("name: Python and shell checks", main)
+        self.assertNotIn("PySide6==", main)
+        self.assertIn("name: Unit tests with the Qt of Debian 13 (Python 3.13, PySide6 6.8.2.1)", debian)
+        self.assertIn('python-version: "3.13"', debian)
+        self.assertIn("python -m pip install --disable-pip-version-check PySide6==6.8.2.1", debian)
+        self.assertNotIn("--ignore-requires-python", workflow)
+        self.assertRegex(debian, r"\n    timeout-minutes: \d+\n    steps:")
+        self.assertIn('python -c "import PySide6, PySide6.QtCore as c; print(PySide6.__version__, c.qVersion())"',
+                      debian)
+        unit = debian.split("- name: Run unit and offscreen GUI tests", 1)[1].split("- name:", 1)[0]
+        self.assertIn("QT_QPA_PLATFORM: offscreen", unit)
+        self.assertIn("set -o pipefail", unit)
+        self.assertIn('python -m unittest discover -s tests -v 2>&1 | tee "$RUNNER_TEMP/unit-tests.log"', unit)
+        self.assertIn("skipped=", unit)
+        self.assertIn("exit 1", unit)
+        self.assertNotRegex(unit, r"discover[^\n]*(-k|-p|--pattern)")
+        summary = debian.split("- name: Summarise unit and offscreen GUI tests", 1)[1].split("- name:", 1)[0]
+        self.assertIn("if: always()", summary)
+        self.assertIn('tests/ci_test_summary.py "$RUNNER_TEMP/unit-tests.log"', summary)
+        packages = re.findall(r'packages="([^"]+)"', workflow)
+        self.assertEqual(len(packages), 2)
+        self.assertEqual(packages[0], packages[1], msg="the two jobs install the same system packages")
+        self.assertIn('for family in "DejaVu Sans" "Noto Sans" "Adwaita Sans"; do', debian)
+        self.assertNotIn("sudo env BMK_", debian)
+
     def test_ci_retries_package_installs_but_still_fails_closed(self):
         workflow = (ROOT / ".github/workflows/tests.yml").read_text(encoding="utf-8")
         self.assertRegex(workflow, r"\n    timeout-minutes: \d+\n    steps:")
