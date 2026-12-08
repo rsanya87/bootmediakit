@@ -6,8 +6,8 @@ The read-only diagnostics window and the thread that builds its report.
 from __future__ import annotations
 
 from PySide6.QtCore import QThread, Signal
-from PySide6.QtGui import QFontDatabase, QGuiApplication
-from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout
+from PySide6.QtGui import QFont, QGuiApplication
+from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget
 
 import diagnostics
 from bmk_gui import texts
@@ -32,6 +32,21 @@ class DiagnosticsCollector(QThread):
         self.report_ready.emit(text)
 
 
+def fixed_pitch_font(widget: QWidget) -> QFont:
+    """A fixed-pitch font in the size of the widget's font, chosen by family
+    name (widget.font() is a copy, the widget keeps its own).
+
+    Never asks the platform theme for its fixed font: with Qt's GTK3 platform
+    theme that query turned the platform's general font into monospace, and
+    the next system theme switch gave it to the fields, the combo boxes and
+    the log (seen on Debian 13 XFCE; tests/test_app.py)."""
+    font = widget.font()
+    font.setFamilies(["monospace"])
+    font.setStyleHint(QFont.StyleHint.Monospace)
+    font.setFixedPitch(True)
+    return font
+
+
 class DiagnosticsDialog(QDialog):
     """Read-only view of the report; the user copies it (T3)."""
 
@@ -47,7 +62,7 @@ class DiagnosticsDialog(QDialog):
         self.text_view = QPlainTextEdit()
         self.text_view.setReadOnly(True)
         self.text_view.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
-        self.text_view.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        self.text_view.setFont(fixed_pitch_font(self))
         self.text_view.setAccessibleName(tr("Diagnosztikai jelentés"))
         layout.addWidget(self.text_view, 1)
         self.status = QLabel(texts.gui_text("gui.diagnostics.collecting"))

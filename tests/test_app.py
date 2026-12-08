@@ -986,6 +986,37 @@ class DiagnosticsWindowTests(unittest.TestCase):
         dialog.close_button.click()
         self.assertFalse(dialog.isVisible())
 
+    def test_the_report_is_shown_in_a_fixed_pitch_font_of_the_window_size(self):
+        from PySide6.QtGui import QFontMetricsF
+
+        window = self.make_window()
+        dialog, _build = self.open_and_wait(window)
+        font = dialog.text_view.font()
+        metrics = QFontMetricsF(font)
+        self.assertEqual(metrics.horizontalAdvance("i" * 10), metrics.horizontalAdvance("W" * 10))
+        self.assertEqual(font.pointSizeF(), dialog.font().pointSizeF())
+
+    def test_no_program_code_asks_the_platform_for_its_fixed_font(self):
+        # Seen on Debian 13 XFCE: with Qt's GTK3 platform theme one
+        # QFontDatabase.systemFont(FixedFont) call (the diagnostics window's)
+        # turned the platform's general font into monospace; at the next
+        # system theme switch the application font followed, and the image
+        # field, the combo boxes and the log changed to a fixed-pitch font
+        # (measured on Qt 6.8.2 and 6.12.1). The fixed-pitch font is built
+        # from a family name instead.
+        import ast
+
+        root = Path(gui.__file__).resolve().parent
+        files = sorted([*root.glob("*.py"), *(root / "bmk_gui").glob("*.py")])
+        self.assertIn(root / "bmk_gui" / "dialogs.py", files)
+        uses = []
+        for path in files:
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            uses += [f"{path.relative_to(root)}:{node.lineno}" for node in ast.walk(tree)
+                     if (isinstance(node, ast.Attribute) and node.attr in {"FixedFont", "systemFont"})
+                     or (isinstance(node, ast.Name) and node.id in {"FixedFont", "systemFont"})]
+        self.assertEqual(uses, [])
+
     def test_copy_waits_for_the_report(self):
         window = self.make_window()
         dialog = dialogs.DiagnosticsDialog(window)
