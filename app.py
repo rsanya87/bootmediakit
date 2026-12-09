@@ -195,6 +195,19 @@ class MainWindow(QMainWindow):
         if settings is not None:
             self._saved_size = saved_window_size(settings.value(WINDOW_WIDTH_KEY), settings.value(WINDOW_HEIGHT_KEY))
             self._restore_maximized = saved_maximized(settings.value(WINDOW_MAXIMIZED_KEY))
+        # The last normal (not maximized) client size, kept by the window
+        # itself (T9): QWidget.normalGeometry() is the maximized geometry
+        # when the window manager maximized the window (a double click on
+        # the title bar does not go through QWidget.setWindowState; measured
+        # offscreen). Noted one event loop turn after a resize or a state
+        # change, and only if the window is still normal then: the resize a
+        # maximize by the window manager sends before the state change
+        # (offscreen) is never noted.
+        self._normal_size: tuple[int, int] | None = None
+        self._normal_size_timer = QTimer(self)
+        self._normal_size_timer.setSingleShot(True)
+        self._normal_size_timer.setInterval(0)
+        self._normal_size_timer.timeout.connect(self.note_normal_size)
         self._status_state = "idle"
         # The "progress" icon turns while an operation runs (spinner); the
         # timer runs only in that state and is stopped by every other one.
@@ -941,9 +954,18 @@ class MainWindow(QMainWindow):
             y + max(0, (height - frame.height()) // 2),
         )
         if self._restore_maximized:
-            # After the fit, so the normal size under it is the start size.
+            # After the fit, so the normal size under it is the start size
+            # (the saved one, H14); the window keeps it as its normal size.
             self._restore_maximized = False
+            self._normal_size = self.size().toTuple()
             self.showMaximized()
+
+    def note_normal_size(self) -> None:
+        """Keep the current client size as the normal size if the window is
+        shown and neither maximized, full screen nor minimized (T9)."""
+        states = Qt.WindowState.WindowMaximized | Qt.WindowState.WindowFullScreen | Qt.WindowState.WindowMinimized
+        if not self._probe and self.isVisible() and not self.windowState() & states:
+            self._normal_size = self.size().toTuple()
 
     def save_window_size(self) -> None:
         """Save the normal (not maximized) client size and whether the window
@@ -952,8 +974,13 @@ class MainWindow(QMainWindow):
         if self._size_settings is None:
             return
         maximized = self.isMaximized() or self.isFullScreen()
-        normal = self.normalGeometry() if maximized else self.geometry()
-        size = saved_window_size(normal.width(), normal.height())
+        if maximized and self._normal_size is not None:
+            # The normal size the window kept, not normalGeometry(): after a
+            # maximize by the window manager that is the maximized geometry.
+            size = saved_window_size(*self._normal_size)
+        else:
+            normal = self.normalGeometry() if maximized else self.geometry()
+            size = saved_window_size(normal.width(), normal.height())
         if size is not None:
             self._size_settings.setValue(WINDOW_WIDTH_KEY, size[0])
             self._size_settings.setValue(WINDOW_HEIGHT_KEY, size[1])
@@ -1204,6 +1231,8 @@ class MainWindow(QMainWindow):
 
     def resizeEvent(self, event) -> None:  # noqa: N802 - Qt naming
         super().resizeEvent(event)
+        if hasattr(self, "_normal_size_timer"):
+            self._normal_size_timer.start()
         if hasattr(self, "_size_guard_timer") and not self._own_resize:
             self.check_outside_resize()
         if hasattr(self, "_layout_timer"):
@@ -1322,6 +1351,9 @@ class MainWindow(QMainWindow):
         elif event.type() in (QEvent.Type.FontChange, QEvent.Type.ApplicationFontChange) and self._single_column_height:
             # A different system font size changes every layout's minimum.
             self._measure_timer.start()
+        if event.type() == QEvent.Type.WindowStateChange and hasattr(self, "_normal_size_timer"):
+            # A restore can bring its resize before the state change (T9).
+            self._normal_size_timer.start()
         if event.type() in (QEvent.Type.PaletteChange, QEvent.Type.ApplicationPaletteChange):
             # A system theme switch while running. The controller applies
             # again only when the application palette itself changed, so the

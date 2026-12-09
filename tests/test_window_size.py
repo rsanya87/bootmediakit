@@ -44,15 +44,17 @@ class WindowSizeTests(unittest.TestCase):
         settings.sync()
         return settings
 
-    def make_window(self, settings=None, area=BIG):
+    def make_window(self, settings=None, area=BIG, window_class=None):
         """The program's start order: the constructor, show, then the
-        deferred fit (main())."""
+        deferred fit (main()). ``window_class``: a subclass of the program's
+        window (default: the program's window)."""
         self.area = list(area)
         for patcher in (patch.object(QProcess, "start"),
                         patch.object(gui.MainWindow, "available_area", lambda _self: tuple(self.area))):
             patcher.start()
             self.addCleanup(patcher.stop)
-        window = gui.MainWindow(settings=settings) if settings is not None else gui.MainWindow()
+        window_class = window_class or gui.MainWindow
+        window = window_class(settings=settings) if settings is not None else window_class()
         window.refresh_timer.stop()
         window.device_controller.lsblk_timeout_timer.stop()
         window.show()
@@ -225,6 +227,129 @@ class WindowSizeTests(unittest.TestCase):
         for value in ("false", False, None, "maybe", "", "1"):
             with self.subTest(maximized=value):
                 self.assertFalse(ui_helpers.saved_maximized(value))
+
+
+class MaximizedNormalSizeTests(unittest.TestCase):
+    """The normal size under a maximized window (T9, H14; the maintainer's R1
+    on KDE Plasma Wayland, 2026-12-09: after a maximized close and start,
+    restoring gave almost the maximized size, not the saved normal size).
+
+    The window keeps its last normal size itself. A maximize by the window
+    manager (double click on the title bar) does not go through
+    QWidget.setWindowState: offscreen it is emulated with
+    QWindow.setWindowStates, which gives the resize with the maximized size
+    before the state change (measured offscreen; the order on Wayland is
+    not verified). Then QWidget.normalGeometry() is the maximized geometry.
+    """
+
+    NORMAL = (900, 650)
+    # The helpers of WindowSizeTests (its tests are not inherited).
+    setUpClass = classmethod(WindowSizeTests.setUpClass.__func__)
+    settings = WindowSizeTests.settings
+    make_window = WindowSizeTests.make_window
+    run_events = staticmethod(WindowSizeTests.run_events)
+    close = WindowSizeTests.close
+    client = staticmethod(WindowSizeTests.client)
+
+    def maximize(self, window, how):
+        if how == "window manager":
+            window.windowHandle().setWindowStates(Qt.WindowState.WindowMaximized)
+        else:
+            window.showMaximized()
+        self.run_events()
+        self.assertTrue(window.isMaximized())
+
+    def restore(self, window, how):
+        if how == "window manager":
+            window.windowHandle().setWindowStates(Qt.WindowState.WindowNoState)
+        else:
+            window.showNormal()
+        self.run_events()
+        self.assertFalse(window.isMaximized())
+
+    def saved(self, settings):
+        return int(settings.value("window/width")), int(settings.value("window/height"))
+
+    def normal_window(self, settings):
+        window = self.make_window(settings)
+        window.resize(*self.NORMAL)
+        self.run_events()
+        self.assertEqual(self.client(window), self.NORMAL)
+        return window
+
+    def test_a_a_maximized_close_saves_the_normal_size(self):
+        for how in ("window manager", "program"):
+            with self.subTest(maximized_by=how):
+                settings = self.settings()
+                window = self.normal_window(settings)
+                self.maximize(window, how)
+                self.assertNotEqual(self.client(window), self.NORMAL)
+                self.close(window)
+                self.assertEqual(self.saved(settings), self.NORMAL)
+                self.assertEqual(str(settings.value("window/maximized")).lower(), "true")
+
+    def test_b_after_a_maximized_start_restoring_gives_the_saved_normal_size(self):
+        for maximized_by in ("window manager", "program"):
+            for restored_by in ("window manager", "program"):
+                with self.subTest(maximized_by=maximized_by, restored_by=restored_by):
+                    settings = self.settings()
+                    first = self.normal_window(settings)
+                    self.maximize(first, maximized_by)
+                    self.close(first)
+                    second = self.make_window(settings)
+                    self.assertTrue(second.isMaximized())
+                    self.restore(second, restored_by)
+                    self.assertEqual(self.client(second), self.NORMAL)
+                    # Closed again after the restore: the same normal size.
+                    self.close(second)
+                    self.assertEqual(self.saved(settings), self.NORMAL)
+                    self.assertEqual(str(settings.value("window/maximized")).lower(), "false")
+
+    def test_d_a_maximized_start_sets_the_normal_size_before_it_maximizes(self):
+        # The start order (H14): the saved normal size first, then the
+        # maximize, and no resize after it; the normal size is the saved one.
+        calls = []
+
+        class Recording(gui.MainWindow):
+            def resize(self, *args):  # noqa: N802 - Qt naming
+                size = args[0].toTuple() if len(args) == 1 else tuple(args)
+                calls.append(("resize", size, self.isMaximized()))
+                super().resize(*args)
+
+            def showMaximized(self):  # noqa: N802 - Qt naming
+                calls.append(("showMaximized", self.size().toTuple(), self.isMaximized()))
+                super().showMaximized()
+
+        settings = self.settings({"window/width": self.NORMAL[0], "window/height": self.NORMAL[1],
+                                  "window/maximized": True})
+        window = self.make_window(settings, window_class=Recording)
+        self.assertTrue(window.isMaximized())
+        names = [name for name, _size, _maximized in calls]
+        self.assertEqual(names.count("showMaximized"), 1, msg=calls)
+        maximize = names.index("showMaximized")
+        self.assertGreater(maximize, 0, msg=calls)
+        self.assertEqual(calls[maximize - 1], ("resize", self.NORMAL, False), msg=calls)
+        self.assertEqual(calls[maximize], ("showMaximized", self.NORMAL, False), msg=calls)
+        self.assertNotIn("resize", names[maximize + 1:], msg=calls)
+        self.assertEqual(window.normalGeometry().size().toTuple(), self.NORMAL)
+        self.close(window)
+        self.assertEqual(self.saved(settings), self.NORMAL)
+
+    def test_c_maximize_and_restore_twice_keeps_the_normal_size(self):
+        for how in ("window manager", "program"):
+            with self.subTest(how=how):
+                settings = self.settings()
+                window = self.normal_window(settings)
+                for _ in range(2):
+                    self.maximize(window, how)
+                    self.restore(window, how)
+                    self.assertEqual(self.client(window), self.NORMAL)
+                self.maximize(window, how)
+                self.close(window)
+                self.assertEqual(self.saved(settings), self.NORMAL)
+                second = self.make_window(settings)
+                self.restore(second, how)
+                self.assertEqual(self.client(second), self.NORMAL)
 
 
 if __name__ == "__main__":
