@@ -1259,8 +1259,135 @@ class DeviceCardMessageTests(LayoutTestCase):
             self.assertIn("nincs látható címke", self.shown_whole(window, text)[0])
 
 
+# --------------------------------------------------------------------------- drive detail line (T14)
+# A drive with a long serial number and a long model name (synthetic values;
+# the maintainer's drive had a serial number of more than 20 characters).
+LONG_SERIAL = "AA00BB11CC22DD33EE44FF55"
+LONG_MODEL_NAME = "Very Long Vendor Model Name USB 3.2 Flash Drive"
+
+
+class DriveDetailLineTests(LayoutTestCase):
+    """The drive card's detail line (the Debian row of T14, the maintainer's
+    decision B, 2026-12-09): "Kapacitás: <size> • Azonosító: <value>" on one
+    line. The captions and the separator are always whole; only the
+    identifier value may be shortened, by a fixed rule: "…" and its last six
+    characters. The full line, the model included, is in the tooltip."""
+
+    FONTS = (("DejaVu Sans", None, 10), ("DejaVu Sans", 13, None), ("DejaVu Sans", 15, None),
+             ("Noto Sans", None, 10), ("Noto Sans", 13, None), ("Noto Sans", 15, None),
+             ("Adwaita Sans", None, 10), ("Adwaita Sans", 13, None), ("Adwaita Sans", 15, None))
+
+    def select_drive(self, window, serial=LONG_SERIAL, model=LONG_MODEL_NAME):
+        disk = {"path": "/dev/sdx", "name": "/dev/sdx", "type": "disk", "size": 4_000_000_000, "model": model,
+                "vendor": "Vendor", "serial": serial, "wwn": "", "tran": "usb", "rm": True, "ro": False,
+                "maj:min": "8:16", "children": []}
+        with patch.object(devices, "read_diskseq", return_value="1"), \
+                patch.object(devices, "device_by_id", return_value=""):
+            window.device_controller._populate_devices([disk], None, True)
+        QApplication.processEvents()
+
+    def check_line(self, window, size, serial, model):
+        detail = window.device_detail
+        capacity = devices.human_size(4_000_000_000)
+        whole = f"Kapacitás: {capacity} • Azonosító: {serial}"
+        short = f"Kapacitás: {capacity} • Azonosító: …{serial[-6:]}"
+        shown = QLabel.text(detail)
+        context = f"{size} {self.font_context()} shown {shown!r}"
+        self.assertTrue(detail.isVisible(), msg=context)
+        self.assertIn(shown, (whole, short), msg=context)
+        # One line, and the shown text fits the width it got (nothing clipped).
+        self.assertFalse(detail.wordWrap())
+        self.assertNotIn("\n", shown)
+        self.assertLessEqual(detail.fontMetrics().horizontalAdvance(shown), detail.contentsRect().width(),
+                             msg=context)
+        # The whole value whenever it fits.
+        if detail.fontMetrics().horizontalAdvance(whole) <= detail.contentsRect().width():
+            self.assertEqual(shown, whole, msg=context)
+        self.assertNotIn("Eszköz", shown)
+        self.assertEqual(detail.toolTip(), f"{whole} • Eszköz: {model}\nEszközútvonal: /dev/sdx")
+
+    def set_font(self, family, pixels, points):
+        font = self.qt_app.font()
+        font.setFamily(family)
+        if pixels:
+            font.setPixelSize(pixels)
+        else:
+            font.setPointSizeF(points)
+        self.qt_app.setFont(font)
+        self.assertEqual(QFontInfo(font).family(), family, msg=FONT_HINT)
+
+    def font_context(self):
+        font = self.qt_app.font()
+        return f"{font.family()} {font.pixelSize()}px/{font.pointSizeF()}pt"
+
+    def test_the_captions_stay_whole_on_one_line(self):
+        checked = 0
+        for family, pixels, points in self.FONTS:
+            self.set_font(family, pixels, points)
+            window = self.make_window()
+            self.select_drive(window)
+            minimum = window_minimum(window)
+            height = max(605, minimum[1])
+            for size in (minimum, (812, height), (880, height)):
+                with self.subTest(font=self.font_context(), size=size):
+                    self.settle(window, *size)
+                    self.check_line(window, size, LONG_SERIAL, LONG_MODEL_NAME)
+                    checked += 1
+        self.assertEqual(checked, len(self.FONTS) * 3)
+
+    def test_the_reported_case_keeps_the_identifier_caption(self):
+        # The maintainer's report (Debian 13 XFCE, 2026-12-09): DejaVu Sans
+        # 10 pt, a short model and a long serial; at 812 px the middle "…"
+        # cut the caption ("Azonosít…").
+        self.set_font("DejaVu Sans", None, 10)
+        window = self.make_window()
+        self.select_drive(window, model="USB Disk")
+        self.settle(window, 812, 605)
+        shown = QLabel.text(window.device_detail)
+        self.assertIn(" • Azonosító: ", shown)
+        self.check_line(window, (812, 605), LONG_SERIAL, "USB Disk")
+
+    def test_a_wide_window_shows_the_whole_value(self):
+        self.set_font("Noto Sans", 15, None)
+        window = self.make_window()
+        self.select_drive(window)
+        self.settle(window, 1100, 605)
+        self.assertFalse(window.device_detail.is_elided())
+        self.check_line(window, (1100, 605), LONG_SERIAL, LONG_MODEL_NAME)
+
+    def test_the_shortening_rule_of_the_label(self):
+        root = QWidget()
+        self.addCleanup(root.deleteLater)
+        label = widgets.ElidedLabel("", root)
+        label.setGeometry(0, 0, 400, 30)
+        root.show()
+        prefix = "Kapacitás: 3.7 GiB • Azonosító: "
+        metrics = label.fontMetrics()
+        label.set_identifier_text(prefix, LONG_SERIAL)
+        for width, wanted in ((metrics.horizontalAdvance(prefix + LONG_SERIAL) + 4, prefix + LONG_SERIAL),
+                              (metrics.horizontalAdvance(prefix + "…" + LONG_SERIAL[-6:]) + 4,
+                               prefix + "…" + LONG_SERIAL[-6:])):
+            with self.subTest(width=width):
+                label.resize(width, 30)
+                QApplication.processEvents()
+                self.assertEqual(QLabel.text(label), wanted)
+                self.assertEqual(label.text(), prefix + LONG_SERIAL)
+        # Narrower than the short form: still the same fixed short form,
+        # never a cut caption.
+        label.resize(20, 30)
+        QApplication.processEvents()
+        self.assertEqual(QLabel.text(label), prefix + "…" + LONG_SERIAL[-6:])
+        # A value of at most seven characters is never shortened (the short
+        # form would not be shorter).
+        label.set_identifier_text(prefix, "1234567")
+        self.assertEqual(QLabel.text(label), prefix + "1234567")
+        # A plain text afterwards is elided as before.
+        label.setText("x" * 200)
+        self.assertTrue(label.is_elided())
+
+
 # --------------------------------------------------------------------------- status line (T6)
-LONG_NUMBER = "137,438,953,472"  # a 128 GiB drive, in the worker's {:,} format
+LONG_NUMBER ="137,438,953,472"  # a 128 GiB drive, in the worker's {:,} format
 
 
 def worker_status_messages():

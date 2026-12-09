@@ -22,17 +22,36 @@ from PySide6.QtWidgets import (
 )
 
 
+ELLIPSIS = "\u2026"
+
 class ElidedLabel(QLabel):
-    """One-line label that shortens long text with "…" instead of clipping."""
+    """One-line label that shortens long text with "…" instead of clipping.
+
+    A plain text (setText) is shortened in the middle. A text of fixed
+    captions and one identifier value (set_identifier_text) keeps the
+    captions whole: only the value is shortened, by a fixed rule, to "…"
+    and its last IDENTIFIER_TAIL characters (the drive card's detail line,
+    the Debian row of T14).
+    """
+
+    IDENTIFIER_TAIL = 6
 
     def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._full_text = ""
+        self._identifier: tuple[str, str] | None = None
         self._auto_tooltip = False
         self.setText(text)
 
     def setText(self, text: str) -> None:  # noqa: N802 - Qt naming
         self._full_text = text or ""
+        self._identifier = None
+        self._elide()
+
+    def set_identifier_text(self, captions: str, value: str) -> None:
+        """Show ``captions`` followed by ``value``; only ``value`` may be shortened."""
+        self._full_text = captions + value
+        self._identifier = (captions, value)
         self._elide()
 
     def text(self) -> str:
@@ -60,9 +79,18 @@ class ElidedLabel(QLabel):
         if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
             self._elide()
 
+    def _shown_text(self, width: int) -> str:
+        if self._identifier is None:
+            return self.fontMetrics().elidedText(self._full_text, Qt.TextElideMode.ElideMiddle, width)
+        captions, value = self._identifier
+        if (self.fontMetrics().horizontalAdvance(self._full_text) <= width
+                or len(value) <= self.IDENTIFIER_TAIL + 1):
+            return self._full_text
+        return captions + ELLIPSIS + value[-self.IDENTIFIER_TAIL:]
+
     def _elide(self) -> None:
         width = max(0, self.contentsRect().width())
-        shown = self.fontMetrics().elidedText(self._full_text, Qt.TextElideMode.ElideMiddle, width)
+        shown = self._shown_text(width)
         QLabel.setText(self, shown)
         if shown != self._full_text and (self._auto_tooltip or not self.toolTip()):
             QLabel.setToolTip(self, self._full_text)

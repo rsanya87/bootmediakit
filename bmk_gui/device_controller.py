@@ -442,10 +442,14 @@ class DeviceController(QObject):
         model = self.current_device.get("model_display") or self.current_device.get("model") or "Ismeretlen eszköz"
         serial = self.current_device.get("serial_display") or "ismeretlen"
         capacity = devices.human_size(self.current_device["size"])
-        summary = f"Kapacitás: {capacity} • Azonosító: {serial} • Eszköz: {model}"
-        self.device_detail.setText(summary)
+        # The line shows capacity and identifier; the model is in the list
+        # and, with the whole line, in the tooltip. Only the identifier value
+        # may be shortened (the maintainer's decision B, the Debian row of T14).
+        captions = f"Kapacitás: {capacity} • Azonosító: "
+        self.device_detail.set_identifier_text(captions, serial)
         self.device_detail.setToolTip(
-            f"{summary}\nEszközútvonal: {self.current_device.get('path') or 'ismeretlen'}"
+            f"{captions}{serial} • Eszköz: {model}\n"
+            f"Eszközútvonal: {self.current_device.get('path') or 'ismeretlen'}"
         )
 
         partitions = self.current_device.get("partitions") or []

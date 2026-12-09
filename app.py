@@ -486,9 +486,10 @@ class MainWindow(QMainWindow):
         self.device_combo.setPlaceholderText(texts.gui_text("gui.device.choose"))
         self.device_combo.setAccessibleName(tr("Célmeghajtó"))
         device_layout.addWidget(self.device_combo)
-        # The selected drive's identifiers (capacity, serial, model): the only
-        # text of the card that may be shortened with "…", the full text is
-        # in its tooltip (the fix before T8). Shown only with a drive selected.
+        # The selected drive's capacity and identifier: only the identifier
+        # value may be shortened ("…" and its last characters), the captions
+        # stay whole; the full line, with the model, is in its tooltip (the
+        # fix before T8, the Debian row of T14). Shown only with a drive selected.
         self.device_detail = widgets.ElidedLabel("")
         self.device_detail.setObjectName("muted")
         self.device_detail.setWordWrap(False)

@@ -106,7 +106,11 @@ class PrivilegedPackagingTests(unittest.TestCase):
         self.assertIn('self.partition_info_button.setText("i")', app)
         self.assertIn("self.partition_info_button.setToolTip(tooltip)", controller)
         self.assertIn("self.partition_info_button.setToolTipDuration(15000)", controller)
-        self.assertIn('summary = f"Kapacitás: {capacity} • Azonosító: {serial} • Eszköz: {model}"', controller)
+        # The detail line: capacity and identifier, only the identifier value
+        # may be shortened; the model is in the tooltip (T14, Debian row).
+        self.assertIn('captions = f"Kapacitás: {capacity} • Azonosító: "', controller)
+        self.assertIn("self.device_detail.set_identifier_text(captions, serial)", controller)
+        self.assertIn('f"{captions}{serial} • Eszköz: {model}\\n"', controller)
         self.assertIn('f"Fájlrendszer: {fs}<br>"', controller)
         self.assertIn('f"Címke: {label}<br>"', controller)
         self.assertIn('f"Méret: {size}<br>"', controller)
