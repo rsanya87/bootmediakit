@@ -15,6 +15,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# The default settings file (theme.open_settings) of this module's windows is
+# in a temporary folder of its own: run alone it does not read or check the
+# user's real settings, and it does not depend on another test module having
+# set this before it.
+TEST_CONFIG_HOME = tempfile.mkdtemp(prefix="bmk-test-config-")
+os.environ["XDG_CONFIG_HOME"] = TEST_CONFIG_HOME
 
 from PySide6.QtCore import QEvent, QProcess, QRect, QSettings, Qt  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
@@ -212,6 +218,14 @@ class WindowSizeTests(unittest.TestCase):
         source = (ROOT / "app.py").read_text(encoding="utf-8")
         main = source[source.index("def main() -> int:"):]
         self.assertIn("MainWindow(theme_controller, settings=theme_controller.settings)", main)
+
+    def test_l_the_default_settings_file_is_a_temporary_one(self):
+        # H13: the default settings file is this module's own, never the
+        # user's (the maintainer's real [window] group made test_g fail when
+        # this module ran alone).
+        self.assertEqual(os.environ.get("XDG_CONFIG_HOME"), TEST_CONFIG_HOME)
+        path = Path(theme.open_settings().fileName()).resolve()
+        self.assertTrue(path.is_relative_to(Path(TEST_CONFIG_HOME).resolve()), msg=str(path))
 
     def test_k_saved_size_parsing(self):
         valid = ui_helpers.saved_window_size
